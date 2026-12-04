@@ -3,6 +3,9 @@ import request from 'supertest';
 import app from '../../src/app.js';
 import { setupTestDB } from '../setup.js';
 import { seedDatabase } from '../../src/scripts/seed.js';
+import { PosShift, VOUCHER_TYPES } from '../../src/modules/shifts/posShift.model.js';
+import { WarrantyTicket, WARRANTY_STATUS } from '../../src/modules/warranty/warranty.model.js';
+import { Serial, SERIAL_STATUS } from '../../src/modules/serials/serial.model.js';
 
 setupTestDB();
 
@@ -133,5 +136,65 @@ describe('Seed Script Smoke Test: Full 3-Tier Expansion Data', () => {
 
     expect(recsRes.status).toBe(200);
     expect(recsRes.body.data.products.length).toBeGreaterThanOrEqual(1);
+
+    // Wave 1 Seed Invariant Check: Toàn bộ PosShift phải khớp 100% công thức quỹ két
+    const allShifts = await PosShift.find({}).lean();
+    expect(allShifts.length).toBeGreaterThanOrEqual(3);
+    for (const sh of allShifts) {
+      const drops = (sh.cashDrops || []).reduce((s, d) => s + Number(d.amount || 0), 0);
+      const vIn = (sh.cashVouchers || [])
+        .filter((v) => v.type === VOUCHER_TYPES.IN)
+        .reduce((s, v) => s + Number(v.amount || 0), 0);
+      const vOut = (sh.cashVouchers || [])
+        .filter((v) => v.type === VOUCHER_TYPES.OUT)
+        .reduce((s, v) => s + Number(v.amount || 0), 0);
+      const expected =
+        Number(sh.openingBalance || 0) +
+        Number(sh.cashSales || 0) +
+        vIn -
+        Number(sh.cashRefunds || 0) -
+        vOut -
+        drops;
+      expect(sh.cashInTotal).toBe(vIn);
+      expect(sh.cashOutTotal).toBe(vOut);
+      expect(sh.expectedEndingBalance).toBe(expected);
+    }
+
+    // Kiểm tra SHF-20261109-Q1 có đúng 1 đơn hàng ORD-POS-261020-001 khớp 34.990.000₫
+    const shiftQ1Closed = allShifts.find((s) => s.shiftCode === 'SHF-20261109-Q1');
+    expect(shiftQ1Closed).toBeDefined();
+    const shiftQ1Detail = await request(app)
+      .get(`/api/v1/shifts/${shiftQ1Closed._id}/detail`)
+      .set('Authorization', `Bearer ${staffToken}`);
+    expect(shiftQ1Detail.status).toBe(200);
+    expect(shiftQ1Detail.body.data.orders.length).toBe(1);
+    expect(shiftQ1Detail.body.data.orders[0].orderCode).toBe('ORD-POS-261020-001');
+
+    // Wave 7 Seed Invariant Checks:
+    // 1. KPI cá nhân Thu ngân Q1 có doanh số, ca trực & bảo hành
+    const myPerfRes = await request(app)
+      .get('/api/v1/analytics/my-performance?range=7d')
+      .set('Authorization', `Bearer ${staffToken}`);
+    expect(myPerfRes.status).toBe(200);
+    expect(myPerfRes.body.data.kpis.totalRevenue).toBeGreaterThan(0);
+    expect(myPerfRes.body.data.kpis.shiftCount).toBeGreaterThanOrEqual(1);
+    expect(myPerfRes.body.data.kpis.warrantyCount).toBeGreaterThanOrEqual(1);
+
+    // 2. Toàn bộ WarrantyTicket đang mở phải khớp Serial.status === WARRANTY
+    const openTickets = await WarrantyTicket.find({
+      status: { $nin: [WARRANTY_STATUS.RETURNED, WARRANTY_STATUS.CANCELLED] }
+    })
+      .select('ticketCode serialNumber')
+      .lean();
+    expect(openTickets.length).toBeGreaterThanOrEqual(1);
+    const ticketSerials = await Serial.find({
+      serialNumber: { $in: openTickets.map((t) => t.serialNumber) }
+    })
+      .select('serialNumber status')
+      .lean();
+    const serialStatusMap = new Map(ticketSerials.map((s) => [s.serialNumber, s.status]));
+    for (const tk of openTickets) {
+      expect(serialStatusMap.get(tk.serialNumber)).toBe(SERIAL_STATUS.WARRANTY);
+    }
   }, 30000);
 });

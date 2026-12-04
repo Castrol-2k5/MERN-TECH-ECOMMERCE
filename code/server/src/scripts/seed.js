@@ -13,6 +13,7 @@ import {
   SERIAL_STATUS,
   Order,
   ORDER_TYPES,
+  FULFILLMENT_METHODS,
   PAYMENT_METHODS,
   PAYMENT_STATUS,
   ORDER_STATUS,
@@ -147,6 +148,8 @@ export async function seedDatabase({ connect = true, disconnect = true } = {}) {
     isHeadquarter: false,
     region: BRANCH_REGIONS.HCM,
     monthlyRevenueTarget: 350000000,
+    requireGpsCheckIn: false,
+    checkInRadiusMeters: 200,
     isActive: true
   });
 
@@ -162,6 +165,8 @@ export async function seedDatabase({ connect = true, disconnect = true } = {}) {
     isHeadquarter: false,
     region: BRANCH_REGIONS.HCM,
     monthlyRevenueTarget: 250000000,
+    requireGpsCheckIn: true,
+    checkInRadiusMeters: 200,
     isActive: true
   });
 
@@ -204,6 +209,8 @@ export async function seedDatabase({ connect = true, disconnect = true } = {}) {
       passwordHash: '123456',
       role: USER_ROLES.STAFF,
       branchId: branchQ1._id,
+      monthlyKpiTarget: 150000000,
+      commissionRate: 0.8,
       isActive: true
     },
     {
@@ -213,6 +220,8 @@ export async function seedDatabase({ connect = true, disconnect = true } = {}) {
       passwordHash: '123456',
       role: USER_ROLES.STAFF,
       branchId: branchQ1._id,
+      monthlyKpiTarget: 100000000,
+      commissionRate: 0.5,
       isActive: true
     },
     {
@@ -222,6 +231,8 @@ export async function seedDatabase({ connect = true, disconnect = true } = {}) {
       passwordHash: '123456',
       role: USER_ROLES.STAFF,
       branchId: branchTDuc._id,
+      monthlyKpiTarget: 120000000,
+      commissionRate: 0.6,
       isActive: true
     },
     {
@@ -1677,7 +1688,9 @@ export async function seedDatabase({ connect = true, disconnect = true } = {}) {
     totalAmount: 34990000,
     paymentMethod: PAYMENT_METHODS.CASH,
     paymentStatus: PAYMENT_STATUS.PAID,
-    orderStatus: ORDER_STATUS.COMPLETED
+    orderStatus: ORDER_STATUS.COMPLETED,
+    completedAt: new Date(Date.now() - 5 * 24 * 60 * 60 * 1000),
+    createdAt: new Date(Date.now() - 5 * 24 * 60 * 60 * 1000)
   });
 
   if (rogExpiredSerial) {
@@ -1693,6 +1706,7 @@ export async function seedDatabase({ connect = true, disconnect = true } = {}) {
   const b2cOrder = await Order.create({
     orderCode: 'ORD-B2C-261028-088',
     orderType: ORDER_TYPES.B2C_ONLINE,
+    fulfillmentMethod: FULFILLMENT_METHODS.DELIVERY,
     branchId: branchQ1._id,
     customerId: customerUser._id,
     customerInfo: {
@@ -1803,13 +1817,13 @@ export async function seedDatabase({ connect = true, disconnect = true } = {}) {
     notes: 'Điều chuyển bổ sung iPhone 15 Xanh sang chi nhánh Thủ Đức đang hết hàng'
   });
 
-  const shiftYesterday = new Date(Date.now() - 24 * 60 * 60 * 1000);
+  const shiftQ1Base = posOrder.createdAt ? new Date(posOrder.createdAt) : new Date(Date.now() - 5 * 24 * 60 * 60 * 1000);
   const shiftQ1 = await PosShift.create({
     shiftCode: 'SHF-20261109-Q1',
     branchId: branchQ1._id,
     cashierId: staffQ1User._id,
-    openedAt: new Date(shiftYesterday.getTime() - 8 * 60 * 60 * 1000),
-    closedAt: shiftYesterday,
+    openedAt: new Date(shiftQ1Base.getTime() - 2 * 60 * 60 * 1000),
+    closedAt: new Date(shiftQ1Base.getTime() + 4 * 60 * 60 * 1000),
     status: SHIFT_STATUS.CLOSED,
     openingBalance: 2000000,
     cashSales: 34990000,
@@ -1818,7 +1832,7 @@ export async function seedDatabase({ connect = true, disconnect = true } = {}) {
       {
         amount: 30000000,
         reason: 'Nộp két sắt an toàn cuối ngày',
-        performedAt: new Date(shiftYesterday.getTime() - 60 * 60 * 1000),
+        performedAt: new Date(shiftQ1Base.getTime() + 3 * 60 * 60 * 1000),
         performedById: staffQ1User._id
       }
     ],
@@ -1829,6 +1843,8 @@ export async function seedDatabase({ connect = true, disconnect = true } = {}) {
     approvedById: managerQ1User._id,
     totalOrdersCount: 1
   });
+
+  const shiftYesterday = new Date(Date.now() - 24 * 60 * 60 * 1000);
 
   const shiftTDuc = await PosShift.create({
     shiftCode: 'SHF-20261109-TD',

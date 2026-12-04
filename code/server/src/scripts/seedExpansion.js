@@ -5,6 +5,7 @@ import {
   SERIAL_STATUS,
   Order,
   ORDER_TYPES,
+  FULFILLMENT_METHODS,
   PAYMENT_METHODS,
   PAYMENT_STATUS,
   ORDER_STATUS,
@@ -194,6 +195,7 @@ export async function seedExpansionData({
     {
       orderCode: 'ORD-B2C-Q1-PICKUP',
       orderType: ORDER_TYPES.B2C_ONLINE,
+      fulfillmentMethod: FULFILLMENT_METHODS.CLICK_COLLECT,
       branchId: branchQ1._id,
       customerId: customerUser._id,
       customerInfo: {
@@ -220,6 +222,35 @@ export async function seedExpansionData({
       orderStatus: ORDER_STATUS.PROCESSING
     },
     {
+      orderCode: 'ORD-B2C-Q1-PICKUP-PAID',
+      orderType: ORDER_TYPES.B2C_ONLINE,
+      fulfillmentMethod: FULFILLMENT_METHODS.CLICK_COLLECT,
+      branchId: branchQ1._id,
+      customerId: customerUser._id,
+      customerInfo: {
+        fullName: 'Trần Minh Tuấn (Click & Collect)',
+        phone: '0908111222',
+        address: 'Nhận tại cửa hàng Quận 1'
+      },
+      items: [
+        {
+          productId: pMap['chuot-logitech-g502-hero']._id,
+          productSkuId: p21Sku1Id,
+          productName: pMap['chuot-logitech-g502-hero'].name,
+          sku: g502Sku.sku,
+          quantity: 1,
+          unitPrice: g502Sku.salePrice,
+          costPrice: g502Sku.costPrice,
+          subtotal: g502Sku.salePrice,
+          serialsAssigned: []
+        }
+      ],
+      totalAmount: g502Sku.salePrice,
+      paymentMethod: PAYMENT_METHODS.VNPAY,
+      paymentStatus: PAYMENT_STATUS.PAID,
+      orderStatus: ORDER_STATUS.READY_FOR_PICKUP
+    },
+    {
       orderCode: 'ORD-POS-TD-OK01',
       orderType: ORDER_TYPES.POS_STORE,
       branchId: branchTDuc._id,
@@ -235,14 +266,15 @@ export async function seedExpansionData({
           unitPrice: ip16Sku.salePrice,
           costPrice: ip16Sku.costPrice,
           subtotal: ip16Sku.salePrice * 3,
-          serialsAssigned: []
+          serialsAssigned: ['TD-IP16-SOLD-01', 'TD-IP16-SOLD-02', 'TD-IP16-SOLD-03']
         }
       ],
       totalAmount: ip16Sku.salePrice * 3,
       paymentMethod: PAYMENT_METHODS.CASH,
       paymentStatus: PAYMENT_STATUS.PAID,
       orderStatus: ORDER_STATUS.COMPLETED,
-      completedAt: daysAgo(1)
+      completedAt: daysAgo(3),
+      createdAt: daysAgo(3)
     },
     {
       orderCode: 'ORD-POS-TD-RET01',
@@ -261,7 +293,7 @@ export async function seedExpansionData({
           costPrice: ip16Sku.costPrice,
           subtotal: ip16Sku.salePrice,
           returnedQuantity: 1,
-          serialsAssigned: []
+          serialsAssigned: ['TD-IP16-RET-01']
         }
       ],
       totalAmount: ip16Sku.salePrice,
@@ -269,6 +301,89 @@ export async function seedExpansionData({
       paymentMethod: PAYMENT_METHODS.CASH,
       paymentStatus: PAYMENT_STATUS.REFUNDED,
       orderStatus: ORDER_STATUS.RETURNED
+    },
+    {
+      orderCode: 'ORD-POS-Q1-DISCOUNT-01',
+      orderType: ORDER_TYPES.POS_STORE,
+      branchId: branchQ1._id,
+      staffId: staffQ1User._id,
+      customerId: customerUser._id,
+      customerInfo: {
+        fullName: customerUser.fullName,
+        phone: customerUser.phone,
+        address: 'Quầy Q1'
+      },
+      items: [
+        {
+          productId: pMap['chuot-logitech-g502-hero']._id,
+          productSkuId: p21Sku1Id,
+          productName: pMap['chuot-logitech-g502-hero'].name,
+          sku: g502Sku.sku,
+          quantity: 2,
+          unitPrice: g502Sku.salePrice,
+          costPrice: g502Sku.costPrice,
+          subtotal: g502Sku.salePrice * 2,
+          serialsAssigned: []
+        }
+      ],
+      discountAmount: 200000,
+      totalAmount: Math.max(0, g502Sku.salePrice * 2 - 200000),
+      paymentMethod: PAYMENT_METHODS.BANK_TRANSFER,
+      paymentStatus: PAYMENT_STATUS.PAID,
+      orderStatus: ORDER_STATUS.COMPLETED,
+      completedAt: daysAgo(2),
+      createdAt: daysAgo(2)
+    }
+  ]);
+
+  const tdOrders = await Order.find({
+    orderCode: { $in: ['ORD-POS-TD-OK01', 'ORD-POS-TD-RET01'] }
+  }).select('_id orderCode').lean();
+  const tdOkOrder = tdOrders.find((o) => o.orderCode === 'ORD-POS-TD-OK01');
+  const tdRetOrder = tdOrders.find((o) => o.orderCode === 'ORD-POS-TD-RET01');
+
+  await Serial.insertMany([
+    {
+      serialNumber: 'TD-IP16-SOLD-01',
+      productId: pMap['iphone-16-pro-max']._id,
+      productSkuId: p6Sku1Id,
+      sku: ip16Sku.sku,
+      branchId: branchTDuc._id,
+      status: SERIAL_STATUS.SOLD,
+      soldAt: daysAgo(3),
+      warrantyEndDate: new Date(daysAgo(3).getTime() + 365 * 24 * 60 * 60 * 1000),
+      orderId: tdOkOrder?._id || null
+    },
+    {
+      serialNumber: 'TD-IP16-SOLD-02',
+      productId: pMap['iphone-16-pro-max']._id,
+      productSkuId: p6Sku1Id,
+      sku: ip16Sku.sku,
+      branchId: branchTDuc._id,
+      status: SERIAL_STATUS.SOLD,
+      soldAt: daysAgo(3),
+      warrantyEndDate: new Date(daysAgo(3).getTime() + 365 * 24 * 60 * 60 * 1000),
+      orderId: tdOkOrder?._id || null
+    },
+    {
+      serialNumber: 'TD-IP16-SOLD-03',
+      productId: pMap['iphone-16-pro-max']._id,
+      productSkuId: p6Sku1Id,
+      sku: ip16Sku.sku,
+      branchId: branchTDuc._id,
+      status: SERIAL_STATUS.SOLD,
+      soldAt: daysAgo(3),
+      warrantyEndDate: new Date(daysAgo(3).getTime() + 365 * 24 * 60 * 60 * 1000),
+      orderId: tdOkOrder?._id || null
+    },
+    {
+      serialNumber: 'TD-IP16-RET-01',
+      productId: pMap['iphone-16-pro-max']._id,
+      productSkuId: p6Sku1Id,
+      sku: ip16Sku.sku,
+      branchId: branchTDuc._id,
+      status: SERIAL_STATUS.IN_STOCK,
+      orderId: tdRetOrder?._id || null
     }
   ]);
 
@@ -282,7 +397,7 @@ export async function seedExpansionData({
     openedAt: new Date(now.getTime() - 3 * 60 * 60 * 1000),
     status: SHIFT_STATUS.OPEN,
     openingBalance: 2000000,
-    cashSales: 12500000,
+    cashSales: g502Sku.salePrice * 2,
     cashInTotal: 500000,
     cashOutTotal: 250000,
     cashVouchers: [
@@ -305,15 +420,25 @@ export async function seedExpansionData({
         performedByName: staffQ1User.fullName
       }
     ],
-    expectedEndingBalance: 14750000,
-    totalOrdersCount: 2
+    expectedEndingBalance: 2000000 + g502Sku.salePrice * 2 + 500000 - 250000,
+    totalOrdersCount: 3
+  });
+
+  await Serial.create({
+    serialNumber: 'WAR-REPAIR-MBP-Q1',
+    productId: pMap['macbook-pro-16-m3-max']._id,
+    productSkuId: p1Sku1Id,
+    branchId: branchQ1._id,
+    status: SERIAL_STATUS.WARRANTY,
+    soldAt: daysAgo(45),
+    warrantyEndDate: new Date(now.getTime() + 320 * 24 * 60 * 60 * 1000)
   });
 
   const activeWarranty = await WarrantyTicket.create({
     ticketCode: 'BH-Q1-TODAY-002',
     branchId: branchQ1._id,
     staffId: staffQ1User._id,
-    serialNumber: 'MBA-M4-SOLD-VALID',
+    serialNumber: 'WAR-REPAIR-MBP-Q1',
     productId: pMap['macbook-pro-16-m3-max']._id,
     productSkuId: p1Sku1Id,
     customerInfo: {
@@ -327,6 +452,209 @@ export async function seedExpansionData({
     status: WARRANTY_STATUS.REPAIRING,
     estimatedReturnDate: getVnDateStr(3)
   });
+
+  // Bộ Serial & Phiếu Bảo Hành mẫu cho Thu ngân Q1 (Online Queue, Hết hạn BH, Có phí CASH -> PosShift, Từ chối 0₫, DIAGNOSING & Màn hình)
+  const daysFromNow = (d) => new Date(now.getTime() + d * 24 * 60 * 60 * 1000);
+  const monitorProd = pMap['man-hinh-dell-ultrasharp-u2724d'];
+  const monitorSkuId = monitorProd?.skus?.[0]?._id || p6Sku1Id;
+  await Serial.insertMany([
+    {
+      serialNumber: 'WAR-MON-SOLD-Q1',
+      productId: monitorProd ? monitorProd._id : pMap['iphone-16-pro-max']._id,
+      productSkuId: monitorSkuId,
+      branchId: branchQ1._id,
+      orderId: posOrder?._id || null,
+      status: SERIAL_STATUS.SOLD,
+      soldAt: daysAgo(20),
+      warrantyEndDate: daysFromNow(345)
+    },
+    {
+      serialNumber: 'WAR-DIAG-MON-Q1',
+      productId: monitorProd ? monitorProd._id : pMap['iphone-16-pro-max']._id,
+      productSkuId: monitorSkuId,
+      branchId: branchQ1._id,
+      status: SERIAL_STATUS.WARRANTY,
+      soldAt: daysAgo(90),
+      warrantyEndDate: daysFromNow(275)
+    },
+    {
+      serialNumber: 'WAR-ONLINE-IP16-Q1',
+      productId: pMap['iphone-16-pro-max']._id,
+      productSkuId: p6Sku1Id,
+      branchId: branchQ1._id,
+      status: SERIAL_STATUS.SOLD,
+      soldAt: daysAgo(65),
+      warrantyEndDate: daysFromNow(300)
+    },
+    {
+      serialNumber: 'WAR-EXPIRED-IP16-Q1',
+      productId: pMap['iphone-16-pro-max']._id,
+      productSkuId: p6Sku1Id,
+      branchId: branchQ1._id,
+      status: SERIAL_STATUS.WARRANTY,
+      soldAt: daysAgo(425),
+      warrantyEndDate: daysAgo(60)
+    },
+    {
+      serialNumber: 'WAR-PAID-MBP-Q1',
+      productId: pMap['macbook-pro-16-m3-max']._id,
+      productSkuId: p1Sku1Id,
+      branchId: branchQ1._id,
+      status: SERIAL_STATUS.WARRANTY,
+      soldAt: daysAgo(395),
+      warrantyEndDate: daysAgo(30)
+    },
+    {
+      serialNumber: 'WAR-REJECT-IP16-Q1',
+      productId: pMap['iphone-16-pro-max']._id,
+      productSkuId: p6Sku1Id,
+      branchId: branchQ1._id,
+      status: SERIAL_STATUS.WARRANTY,
+      soldAt: daysAgo(455),
+      warrantyEndDate: daysAgo(90)
+    }
+  ]);
+
+  await Complaint.create({
+    complaintCode: 'CMP-Q1-WAR-ONLINE-01',
+    branchId: branchQ1._id,
+    customerId: customerUser._id,
+    requestType: COMPLAINT_REQUEST_TYPES.WARRANTY_REQUEST,
+    serialNumber: 'WAR-ONLINE-IP16-Q1',
+    customerInfo: {
+      fullName: customerUser.fullName,
+      phone: customerUser.phone
+    },
+    severity: COMPLAINT_SEVERITY.NORMAL,
+    status: COMPLAINT_STATUS.OPEN,
+    description: 'Màn hình thỉnh thoảng bị nhấp nháy nhẹ ở độ sáng thấp, đặt lịch mang máy ra CN Quận 1 kiểm tra',
+    reportedBy: {
+      userId: customerUser._id,
+      fullName: customerUser.fullName
+    }
+  });
+
+  await WarrantyTicket.create([
+    {
+      ticketCode: 'RMA-Q1-EXPIRED-01',
+      branchId: branchQ1._id,
+      staffId: staffQ1User._id,
+      serialNumber: 'WAR-EXPIRED-IP16-Q1',
+      productId: pMap['iphone-16-pro-max']._id,
+      customerInfo: {
+        fullName: 'Phạm Minh Tuấn',
+        phone: '0909123456',
+        address: 'Quận 1, TP.HCM'
+      },
+      issueDescription: 'Pin tụt nhanh dưới 75%, máy hết hạn bảo hành chính hãng',
+      appearanceCondition: 'Viền trầy nhẹ, còn nguyên tem ốc',
+      accessories: ['Thân máy'],
+      status: WARRANTY_STATUS.RECEIVED,
+      estimatedReturnDate: getVnDateStr(3)
+    },
+    {
+      ticketCode: 'RMA-Q1-READY-01',
+      branchId: branchQ1._id,
+      staffId: staffQ1User._id,
+      serialNumber: 'WAR-PAID-MBP-Q1',
+      productId: pMap['macbook-pro-16-m3-max']._id,
+      customerInfo: {
+        fullName: 'Nguyễn Bảo Ngọc',
+        phone: '0918223344',
+        address: 'Quận Bình Thạnh, TP.HCM'
+      },
+      issueDescription: 'Sọc màn hình do va đập ngoài bảo hành',
+      appearanceCondition: 'Cấn nhẹ góc màn hình bên trái',
+      accessories: ['Thân máy MacBook', 'Túi chống sốc'],
+      diagnosis: {
+        serviceCenterName: 'TTBH Apple Care HCM',
+        technicianNotes: 'Lỗi sọc màn hình do va đập ngoài bảo hành',
+        diagnosedAt: daysAgo(2),
+        diagnosedBy: managerQ1User._id
+      },
+      quotation: {
+        isUnderWarranty: false,
+        partsDescription: 'Cụm màn hình Liquid Retina',
+        partsCost: 1200000,
+        laborCost: 300000,
+        totalCost: 1500000
+      },
+      customerApproval: {
+        status: 'APPROVED',
+        approvedVia: 'ONLINE',
+        note: 'Khách hàng đồng ý báo giá thay màn hình',
+        decidedAt: daysAgo(1)
+      },
+      resolution: {
+        repairNotes: 'Đã thay màn hình chính hãng, test TrueTone & cảm biến OK',
+        partsReplaced: ['Màn hình Liquid Retina'],
+        repairedBy: managerQ1User._id,
+        completedAt: daysAgo(0)
+      },
+      status: WARRANTY_STATUS.READY_FOR_PICKUP,
+      estimatedReturnDate: getVnDateStr(0)
+    },
+    {
+      ticketCode: 'RMA-Q1-REJECT-01',
+      branchId: branchQ1._id,
+      staffId: staffQ1User._id,
+      serialNumber: 'WAR-REJECT-IP16-Q1',
+      productId: pMap['iphone-16-pro-max']._id,
+      customerInfo: {
+        fullName: 'Trần Quốc Huy',
+        phone: '0933445566',
+        address: 'Quận 7, TP.HCM'
+      },
+      issueDescription: 'Sập nguồn đột ngột khi mở camera',
+      appearanceCondition: 'Khay SIM có dấu hiệu ẩm nhẹ',
+      accessories: ['Thân máy'],
+      diagnosis: {
+        serviceCenterName: 'Phòng Kỹ thuật Chi nhánh Q1',
+        technicianNotes: 'Hỏng IC nguồn do vào nước',
+        diagnosedAt: daysAgo(1),
+        diagnosedBy: managerQ1User._id
+      },
+      quotation: {
+        isUnderWarranty: false,
+        partsDescription: 'Pin & IC nguồn',
+        partsCost: 900000,
+        laborCost: 300000,
+        totalCost: 1200000
+      },
+      customerApproval: {
+        status: 'REJECTED',
+        approvedVia: 'PHONE',
+        note: 'Khách thấy phí cao, xin nhận lại máy nguyên trạng',
+        decidedAt: daysAgo(0)
+      },
+      status: WARRANTY_STATUS.REPAIR_REJECTED,
+      estimatedReturnDate: getVnDateStr(1)
+    },
+    {
+      ticketCode: 'RMA-Q1-DIAG-01',
+      branchId: branchQ1._id,
+      staffId: staffQ1User._id,
+      serialNumber: 'WAR-DIAG-MON-Q1',
+      productId: monitorProd ? monitorProd._id : pMap['iphone-16-pro-max']._id,
+      customerInfo: {
+        fullName: 'Đỗ Hoàng Nam',
+        phone: '0977889900',
+        address: 'Quận Phú Nhuận, TP.HCM'
+      },
+      issueDescription: 'Màn hình chớp tắt cổng USB-C khi xuất hình 2K 120Hz',
+      appearanceCondition: 'Mặt lưng và chân đế đẹp, không trầy xước',
+      powerStatus: 'Chập chờn / Lúc được lúc không',
+      sealStatus: 'Tem nguyên vẹn, không dấu hiệu ẩm/nước',
+      accessories: ['Thân màn hình', 'Dây nguồn', 'Cáp USB-C zin'],
+      diagnosis: {
+        serviceCenterName: 'TTBH Dell Việt Nam',
+        sentToTechAt: daysAgo(1),
+        sentBy: staffQ1User._id
+      },
+      status: WARRANTY_STATUS.DIAGNOSING,
+      estimatedReturnDate: getVnDateStr(4)
+    }
+  ]);
 
   // ----------------------------------------------------
   // 4. Nghiệp vụ Quản lý Chi nhánh (Stocktake, TransferRequest, RMA, Complaints, Roster)
@@ -427,6 +755,8 @@ export async function seedExpansionData({
   const yesterdayStr = getVnDateStr(-1);
   const todayStr = getVnDateStr(0);
   const tomorrowStr = getVnDateStr(1);
+  const dayPlus2Str = getVnDateStr(2);
+  const dayPlus3Str = getVnDateStr(3);
 
   await WorkSchedule.create([
     {
@@ -437,6 +767,18 @@ export async function seedExpansionData({
       attendanceStatus: ATTENDANCE_STATUS.LATE,
       actualCheckInAt: daysAgo(1),
       actualCheckOutAt: new Date(daysAgo(1).getTime() + 6 * 60 * 60 * 1000),
+      checkInMeta: { lat: 10.7726, lng: 106.6918, distanceMeters: 15, ip: '127.0.0.1' },
+      assignedById: managerQ1User._id
+    },
+    {
+      branchId: branchQ1._id,
+      staffId: staff2Q1User._id,
+      dateStr: yesterdayStr,
+      shiftType: SHIFT_TYPES.AFTERNOON,
+      attendanceStatus: ATTENDANCE_STATUS.COMPLETED,
+      actualCheckInAt: daysAgo(1),
+      actualCheckOutAt: new Date(daysAgo(1).getTime() + 8 * 60 * 60 * 1000),
+      checkInMeta: { lat: 10.7725, lng: 106.6917, distanceMeters: 8, ip: '127.0.0.1' },
       assignedById: managerQ1User._id
     },
     {
@@ -444,7 +786,9 @@ export async function seedExpansionData({
       staffId: staffQ1User._id,
       dateStr: todayStr,
       shiftType: SHIFT_TYPES.MORNING,
-      attendanceStatus: ATTENDANCE_STATUS.SCHEDULED,
+      attendanceStatus: ATTENDANCE_STATUS.CHECKED_IN,
+      actualCheckInAt: new Date(now.getTime() - 2 * 60 * 60 * 1000),
+      checkInMeta: { lat: 10.7725, lng: 106.6917, distanceMeters: 12, ip: '127.0.0.1' },
       assignedById: managerQ1User._id
     },
     {
@@ -467,6 +811,46 @@ export async function seedExpansionData({
         requestedNote: 'Xin đổi ca gãy ngày mai cho Nguyễn Bảo do bận việc gia đình',
         targetStaffId: staff2Q1User._id
       }
+    },
+    {
+      branchId: branchQ1._id,
+      staffId: staffQ1User._id,
+      dateStr: dayPlus2Str,
+      shiftType: SHIFT_TYPES.AFTERNOON,
+      attendanceStatus: ATTENDANCE_STATUS.SCHEDULED,
+      assignedById: managerQ1User._id
+    },
+    {
+      branchId: branchQ1._id,
+      staffId: staff2Q1User._id,
+      dateStr: dayPlus2Str,
+      shiftType: SHIFT_TYPES.MORNING,
+      attendanceStatus: ATTENDANCE_STATUS.SCHEDULED,
+      assignedById: managerQ1User._id
+    },
+    {
+      branchId: branchQ1._id,
+      staffId: staffQ1User._id,
+      dateStr: dayPlus3Str,
+      shiftType: SHIFT_TYPES.MORNING,
+      attendanceStatus: ATTENDANCE_STATUS.SCHEDULED,
+      assignedById: managerQ1User._id
+    },
+    {
+      branchId: branchTDuc._id,
+      staffId: staffTDucUser._id,
+      dateStr: todayStr,
+      shiftType: SHIFT_TYPES.MORNING,
+      attendanceStatus: ATTENDANCE_STATUS.SCHEDULED,
+      assignedById: managerQ1User._id
+    },
+    {
+      branchId: branchTDuc._id,
+      staffId: staffTDucUser._id,
+      dateStr: tomorrowStr,
+      shiftType: SHIFT_TYPES.SPLIT,
+      attendanceStatus: ATTENDANCE_STATUS.SCHEDULED,
+      assignedById: managerQ1User._id
     }
   ]);
 
@@ -732,11 +1116,13 @@ export async function seedExpansionData({
       paymentMethod: PAYMENT_METHODS.CASH,
       paymentStatus: PAYMENT_STATUS.PAID,
       orderStatus: ORDER_STATUS.COMPLETED,
-      completedAt: daysAgo(1)
+      completedAt: daysAgo(3),
+      createdAt: daysAgo(3)
     },
     {
       orderCode: 'ORD-B2C-CUS-DONE',
       orderType: ORDER_TYPES.B2C_ONLINE,
+      fulfillmentMethod: FULFILLMENT_METHODS.DELIVERY,
       branchId: branchQ1._id,
       staffId: staff2Q1User._id,
       customerId: customerUser._id,
@@ -848,4 +1234,265 @@ export async function seedExpansionData({
       reportedBy: { userId: customerUser._id, fullName: customerUser.fullName }
     }
   ]);
+
+  // ----------------------------------------------------
+  // 6. Dữ liệu bổ sung chuyên sâu để test toàn bộ luồng Thu ngân (STAFF)
+  // ----------------------------------------------------
+  const thirtyMinsAgo = new Date(now.getTime() - 30 * 60 * 1000);
+  const oneHourAgo = new Date(now.getTime() - 60 * 60 * 1000);
+  const fortyFiveMinsAgo = new Date(now.getTime() - 45 * 60 * 1000);
+  const twentyMinsAgo = new Date(now.getTime() - 20 * 60 * 1000);
+
+  // Serial dự phòng IN_STOCK + 1 Serial SOLD + 1 Serial RESERVED (Click & Collect) tại BR-Q1
+  await Serial.create([
+    {
+      serialNumber: 'IP16PM-Q1-TEST-01',
+      productId: pMap['iphone-16-pro-max']._id,
+      productSkuId: p6Sku1Id,
+      branchId: branchQ1._id,
+      status: SERIAL_STATUS.IN_STOCK
+    },
+    {
+      serialNumber: 'IP16PM-Q1-TEST-02',
+      productId: pMap['iphone-16-pro-max']._id,
+      productSkuId: p6Sku1Id,
+      branchId: branchQ1._id,
+      status: SERIAL_STATUS.IN_STOCK
+    },
+    {
+      serialNumber: 'IP16PM-Q1-TEST-03',
+      productId: pMap['iphone-16-pro-max']._id,
+      productSkuId: p6Sku1Id,
+      branchId: branchQ1._id,
+      status: SERIAL_STATUS.IN_STOCK
+    },
+    {
+      serialNumber: 'IP16PM-Q1-SOLD-QR01',
+      productId: pMap['iphone-16-pro-max']._id,
+      productSkuId: p6Sku1Id,
+      branchId: branchQ1._id,
+      status: SERIAL_STATUS.SOLD,
+      soldAt: fortyFiveMinsAgo,
+      warrantyEndDate: new Date(now.getTime() + 365 * 24 * 60 * 60 * 1000)
+    },
+    {
+      serialNumber: 'IP16PM-Q1-CC-RESV01',
+      productId: pMap['iphone-16-pro-max']._id,
+      productSkuId: p6Sku1Id,
+      branchId: branchQ1._id,
+      status: SERIAL_STATUS.RESERVED
+    }
+  ]);
+
+  // Đảm bảo tồn kho G502 & IP16PM tại Q1 đủ lớn để thu ngân test thêm/đổi sản phẩm
+  await BranchInventory.updateOne(
+    { branchId: branchQ1._id, productSkuId: p6Sku1Id },
+    { $inc: { quantity: 3 } }
+  );
+
+  // Đơn hàng trong ca activeShiftQ1 (Tiền mặt + VietQR + VNPAY) + Đơn Click & Collect PAID có Serial RESERVED + Đơn trả 1 phần
+  const [shiftCashOrder, shiftQrOrder, shiftVnpayOrder, ccPaidSerialOrder, partialReturnOrder] = await Order.create([
+    {
+      orderCode: 'ORD-POS-Q1-SHIFT-CASH',
+      orderType: ORDER_TYPES.POS_STORE,
+      branchId: branchQ1._id,
+      staffId: staffQ1User._id,
+      customerInfo: { fullName: 'Nguyễn Văn Minh (Test Đổi/Trả <= 5tr)', phone: '0912345111', address: 'Quầy Q1' },
+      items: [
+        {
+          productId: pMap['chuot-logitech-g502-hero']._id,
+          productSkuId: p21Sku1Id,
+          productName: pMap['chuot-logitech-g502-hero'].name,
+          sku: g502Sku.sku,
+          quantity: 2,
+          unitPrice: g502Sku.salePrice,
+          costPrice: g502Sku.costPrice,
+          subtotal: g502Sku.salePrice * 2,
+          serialsAssigned: []
+        }
+      ],
+      totalAmount: g502Sku.salePrice * 2,
+      paymentMethod: PAYMENT_METHODS.CASH,
+      paymentStatus: PAYMENT_STATUS.PAID,
+      orderStatus: ORDER_STATUS.COMPLETED,
+      completedAt: oneHourAgo,
+      createdAt: oneHourAgo
+    },
+    {
+      orderCode: 'ORD-POS-Q1-SHIFT-QR',
+      orderType: ORDER_TYPES.POS_STORE,
+      branchId: branchQ1._id,
+      staffId: staffQ1User._id,
+      customerInfo: { fullName: 'Trần Thị Lan (Test Hoàn > 5tr & VietQR)', phone: '0912345222', address: 'Quầy Q1' },
+      items: [
+        {
+          productId: pMap['iphone-16-pro-max']._id,
+          productSkuId: p6Sku1Id,
+          productName: pMap['iphone-16-pro-max'].name,
+          sku: ip16Sku.sku,
+          quantity: 1,
+          unitPrice: ip16Sku.salePrice,
+          costPrice: ip16Sku.costPrice,
+          subtotal: ip16Sku.salePrice,
+          serialsAssigned: ['IP16PM-Q1-SOLD-QR01']
+        }
+      ],
+      totalAmount: ip16Sku.salePrice,
+      paymentMethod: PAYMENT_METHODS.BANK_TRANSFER,
+      paymentStatus: PAYMENT_STATUS.PAID,
+      orderStatus: ORDER_STATUS.COMPLETED,
+      completedAt: fortyFiveMinsAgo,
+      createdAt: fortyFiveMinsAgo
+    },
+    {
+      orderCode: 'ORD-POS-Q1-SHIFT-VNPAY',
+      orderType: ORDER_TYPES.POS_STORE,
+      branchId: branchQ1._id,
+      staffId: staffQ1User._id,
+      customerInfo: { fullName: 'Lê Hoàng Nam (VNPAY trong ca)', phone: '0912345333', address: 'Quầy Q1' },
+      items: [
+        {
+          productId: pMap['chuot-logitech-g502-hero']._id,
+          productSkuId: p21Sku1Id,
+          productName: pMap['chuot-logitech-g502-hero'].name,
+          sku: g502Sku.sku,
+          quantity: 1,
+          unitPrice: g502Sku.salePrice,
+          costPrice: g502Sku.costPrice,
+          subtotal: g502Sku.salePrice,
+          serialsAssigned: []
+        }
+      ],
+      totalAmount: g502Sku.salePrice,
+      paymentMethod: PAYMENT_METHODS.VNPAY,
+      paymentStatus: PAYMENT_STATUS.PAID,
+      orderStatus: ORDER_STATUS.COMPLETED,
+      completedAt: twentyMinsAgo,
+      createdAt: twentyMinsAgo
+    },
+    {
+      orderCode: 'ORD-B2C-Q1-CC-PAID-SR',
+      orderType: ORDER_TYPES.B2C_ONLINE,
+      fulfillmentMethod: FULFILLMENT_METHODS.CLICK_COLLECT,
+      branchId: branchQ1._id,
+      customerId: customerUser._id,
+      customerInfo: {
+        fullName: 'Phạm Quốc Bảo (C&C Đã Trả Online + Có Serial)',
+        phone: '0908222333',
+        address: 'Nhận tại cửa hàng Quận 1'
+      },
+      items: [
+        {
+          productId: pMap['iphone-16-pro-max']._id,
+          productSkuId: p6Sku1Id,
+          productName: pMap['iphone-16-pro-max'].name,
+          sku: ip16Sku.sku,
+          quantity: 1,
+          unitPrice: ip16Sku.salePrice,
+          costPrice: ip16Sku.costPrice,
+          subtotal: ip16Sku.salePrice,
+          serialsAssigned: ['IP16PM-Q1-CC-RESV01']
+        }
+      ],
+      totalAmount: ip16Sku.salePrice,
+      paymentMethod: PAYMENT_METHODS.VNPAY,
+      paymentStatus: PAYMENT_STATUS.PAID,
+      orderStatus: ORDER_STATUS.READY_FOR_PICKUP
+    },
+    {
+      orderCode: 'ORD-POS-Q1-PARTIAL-RET',
+      orderType: ORDER_TYPES.POS_STORE,
+      branchId: branchQ1._id,
+      staffId: staffQ1User._id,
+      customerInfo: { fullName: 'Đỗ Hải Yến (Đã trả 1/2)', phone: '0912345444', address: 'Quầy Q1' },
+      items: [
+        {
+          productId: pMap['chuot-logitech-g502-hero']._id,
+          productSkuId: p21Sku1Id,
+          productName: pMap['chuot-logitech-g502-hero'].name,
+          sku: g502Sku.sku,
+          quantity: 2,
+          unitPrice: g502Sku.salePrice,
+          costPrice: g502Sku.costPrice,
+          subtotal: g502Sku.salePrice * 2,
+          returnedQuantity: 1,
+          serialsAssigned: []
+        }
+      ],
+      totalAmount: g502Sku.salePrice * 2,
+      refundedAmount: g502Sku.salePrice,
+      paymentMethod: PAYMENT_METHODS.CASH,
+      paymentStatus: PAYMENT_STATUS.PAID,
+      orderStatus: ORDER_STATUS.PARTIALLY_RETURNED,
+      completedAt: daysAgo(2),
+      createdAt: daysAgo(2),
+      returnHistory: [
+        {
+          returnCode: 'RTN-SEED-Q1-001',
+          returnedAt: daysAgo(1),
+          processedById: staffQ1User._id,
+          processedByName: staffQ1User.fullName,
+          refundMethod: 'CASH',
+          refundAmount: g502Sku.salePrice,
+          reason: 'Khách mua dư 1 chuột, trả lại 1 cái',
+          items: [
+            {
+              productSkuId: p21Sku1Id,
+              sku: g502Sku.sku,
+              productName: pMap['chuot-logitech-g502-hero'].name,
+              quantity: 1,
+              unitPrice: g502Sku.salePrice,
+              subtotalRefund: g502Sku.salePrice,
+              condition: 'GOOD',
+              serialsReturned: []
+            }
+          ]
+        }
+      ]
+    }
+  ]);
+
+  // Gắn orderId cho Serial SOLD & RESERVED vừa tạo
+  await Serial.updateOne({ serialNumber: 'IP16PM-Q1-SOLD-QR01' }, { $set: { orderId: shiftQrOrder._id } });
+  await Serial.updateOne({ serialNumber: 'IP16PM-Q1-CC-RESV01' }, { $set: { orderId: ccPaidSerialOrder._id } });
+
+  // Bổ sung 1 yêu cầu APPROVED & 1 REJECTED gần đây cho staffQ1User để test Chuông phản hồi 2 chiều
+  await ApprovalRequest.create([
+    {
+      requestCode: 'APR-STF-Q1-OK01',
+      branchId: branchQ1._id,
+      type: APPROVAL_TYPES.LARGE_CASH_OUT,
+      approvalLevel: APPROVAL_LEVELS.BRANCH_MANAGER,
+      status: APPROVAL_STATUS.APPROVED,
+      requestedBy: { userId: staffQ1User._id, fullName: staffQ1User.fullName, role: staffQ1User.role },
+      targetModel: 'PosShift',
+      targetId: activeShiftQ1._id,
+      targetCode: activeShiftQ1.shiftCode,
+      estimatedAmount: 1200000,
+      reason: 'Chi tiền mặt mua dây cáp HDMI & túi đựng máy cho quầy Q1',
+      payload: { category: 'Vật tư đóng gói', amount: 1200000 },
+      reviewedBy: { userId: managerQ1User._id, fullName: managerQ1User.fullName, role: managerQ1User.role },
+      reviewedAt: thirtyMinsAgo,
+      reviewNote: 'Đã duyệt chi, lưu hóa đơn đỏ cuối ca'
+    },
+    {
+      requestCode: 'APR-STF-Q1-REJ02',
+      branchId: branchQ1._id,
+      type: APPROVAL_TYPES.VOID_POS_ORDER,
+      approvalLevel: APPROVAL_LEVELS.BRANCH_MANAGER,
+      status: APPROVAL_STATUS.REJECTED,
+      requestedBy: { userId: staffQ1User._id, fullName: staffQ1User.fullName, role: staffQ1User.role },
+      targetModel: 'Order',
+      targetId: shiftVnpayOrder._id,
+      targetCode: shiftVnpayOrder.orderCode,
+      estimatedAmount: shiftVnpayOrder.totalAmount,
+      reason: 'Khách báo nhầm phương thức thanh toán sau khi đã quét VNPAY',
+      reviewedBy: { userId: managerQ1User._id, fullName: managerQ1User.fullName, role: managerQ1User.role },
+      reviewedAt: thirtyMinsAgo,
+      reviewNote: 'Tiền VNPAY đã vào hệ thống, không thể hủy ngang đơn'
+    }
+  ]);
+
+  void shiftCashOrder;
+  void partialReturnOrder;
 }
