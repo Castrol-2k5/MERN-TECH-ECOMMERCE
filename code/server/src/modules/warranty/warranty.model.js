@@ -9,7 +9,8 @@ export const WARRANTY_STATUS = {
   REPAIRING: 'REPAIRING',                     // Bước 5: Đang sửa chữa / thay linh kiện
   REPAIR_REJECTED: 'REPAIR_REJECTED',         // Bước 4: Khách từ chối báo giá, hoàn trả máy
   READY_FOR_PICKUP: 'READY_FOR_PICKUP',       // Bước 5: Đã sửa xong / chuẩn bị xong, chờ khách nhận
-  RETURNED: 'RETURNED'                        // Bước 5/6: Đã bàn giao lại cho khách & đóng phiếu
+  RETURNED: 'RETURNED',                       // Bước 5/6: Đã bàn giao lại cho khách & đóng phiếu
+  CANCELLED: 'CANCELLED'                      // Khách rút máy về sớm ở giai đoạn tiếp nhận/kiểm tra (0₫)
 };
 
 const warrantyTicketSchema = new Schema(
@@ -58,6 +59,11 @@ const warrantyTicketSchema = new Schema(
       ref: 'Branch',
       required: [true, 'Chi nhánh tiếp nhận (branchId) là bắt buộc']
     },
+    sourceComplaintId: {
+      type: Schema.Types.ObjectId,
+      ref: 'Complaint',
+      default: null
+    },
     staffId: {
       type: Schema.Types.ObjectId,
       ref: 'User',
@@ -79,7 +85,16 @@ const warrantyTicketSchema = new Schema(
     },
     powerStatus: {
       type: String,
-      default: 'Lên nguồn bình thường'
+      default: 'Hoạt động / Lên nguồn bình thường'
+    },
+    sealStatus: {
+      type: String,
+      trim: true,
+      default: 'Tem nguyên vẹn, không dấu hiệu ẩm/nước'
+    },
+    dataBackupAcknowledged: {
+      type: Boolean,
+      default: false
     },
     accessories: {
       type: [String],
@@ -90,7 +105,10 @@ const warrantyTicketSchema = new Schema(
       default: ''
     },
     diagnosis: {
+      serviceCenterName: { type: String, trim: true, default: '' },
       technicianNotes: { type: String, trim: true, default: '' },
+      sentToTechAt: { type: Date, default: null },
+      sentBy: { type: Schema.Types.ObjectId, ref: 'User', default: null },
       diagnosedAt: { type: Date, default: null },
       diagnosedBy: { type: Schema.Types.ObjectId, ref: 'User', default: null }
     },
@@ -126,6 +144,8 @@ const warrantyTicketSchema = new Schema(
       staffId: { type: Schema.Types.ObjectId, ref: 'User', default: null },
       paymentMethod: { type: String, default: 'NONE' },
       amountPaid: { type: Number, default: 0, min: 0 },
+      shiftId: { type: Schema.Types.ObjectId, ref: 'PosShift', default: null },
+      voucherCode: { type: String, trim: true, default: '' },
       customerNotes: { type: String, trim: true, default: '' }
     },
     status: {

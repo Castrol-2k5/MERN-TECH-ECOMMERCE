@@ -6,36 +6,71 @@ import { OrderReview } from '../reviews/orderReview.model.js';
 import { User, USER_ROLES } from '../users/user.model.js';
 import { AppError } from '../../utils/appError.js';
 
-const VALID_RANGES = new Set(['today', '7d', '30d']);
+const VALID_RANGES = new Set(['today', '7d', '30d', 'month', 'quarter']);
 
 export class StaffAnalyticsService {
   /**
    * Chuẩn hóa khoảng thời gian lọc báo cáo cá nhân
    */
-  static resolveDateRange(range = '7d') {
+  static resolveDateRange(range = '7d', query = {}) {
     const normalized = VALID_RANGES.has(range) ? range : '7d';
     const endDate = new Date();
-    const startDate = new Date(endDate);
-    startDate.setHours(0, 0, 0, 0);
+    const todayVnStr = endDate.toLocaleDateString('en-CA', { timeZone: 'Asia/Ho_Chi_Minh' });
+    const [vnYear, vnMonth] = todayVnStr.split('-').map(Number);
+    const pad = (n) => String(n).padStart(2, '0');
+    const vnDayStart = (dateStr) => new Date(`${dateStr}T00:00:00.000+07:00`);
+    const todayStart = vnDayStart(todayVnStr);
 
     if (normalized === '7d') {
-      startDate.setDate(startDate.getDate() - 6);
-    } else if (normalized === '30d') {
-      startDate.setDate(startDate.getDate() - 29);
+      return {
+        range: normalized,
+        startDate: new Date(todayStart.getTime() - 6 * 86400000),
+        endDate
+      };
+    }
+    if (normalized === '30d') {
+      return {
+        range: normalized,
+        startDate: new Date(todayStart.getTime() - 29 * 86400000),
+        endDate
+      };
+    }
+    if (normalized === 'month') {
+      const [yStr, mStr] = String(query.month || '').split('-');
+      const year = Number(yStr) || vnYear;
+      const monthNum = Math.min(12, Math.max(1, Number(mStr) || vnMonth));
+      const lastDay = new Date(Date.UTC(year, monthNum, 0)).getUTCDate();
+      return {
+        range: normalized,
+        startDate: new Date(`${year}-${pad(monthNum)}-01T00:00:00.000+07:00`),
+        endDate: new Date(`${year}-${pad(monthNum)}-${pad(lastDay)}T23:59:59.999+07:00`)
+      };
+    }
+    if (normalized === 'quarter') {
+      const year = Number(query.year) || vnYear;
+      const q = Math.min(4, Math.max(1, Number(query.quarter) || Math.floor((vnMonth - 1) / 3) + 1));
+      const startMonth = (q - 1) * 3 + 1;
+      const endMonth = q * 3;
+      const lastDay = new Date(Date.UTC(year, endMonth, 0)).getUTCDate();
+      return {
+        range: normalized,
+        startDate: new Date(`${year}-${pad(startMonth)}-01T00:00:00.000+07:00`),
+        endDate: new Date(`${year}-${pad(endMonth)}-${pad(lastDay)}T23:59:59.999+07:00`)
+      };
     }
 
-    return { range: normalized, startDate, endDate };
+    return { range: normalized, startDate: todayStart, endDate };
   }
 
   /**
    * Thống kê doanh số & giao dịch cá nhân nghiêm ngặt theo staffId === userId (UC-POS-14)
    */
-  static async getMyPerformance(userId, rawRange = '7d') {
+  static async getMyPerformance(userId, rawRange = '7d', query = {}) {
     if (!userId || !mongoose.Types.ObjectId.isValid(userId)) {
       throw new AppError('Không xác định được tài khoản nhân viên.', 401, 'UNAUTHORIZED');
     }
 
-    const { range, startDate, endDate } = this.resolveDateRange(rawRange);
+    const { range, startDate, endDate } = this.resolveDateRange(rawRange, query);
     const staffObjectId = new mongoose.Types.ObjectId(userId);
 
     const completedOrderMatch = {
@@ -44,7 +79,7 @@ export class StaffAnalyticsService {
       createdAt: { $gte: startDate, $lte: endDate }
     };
 
-    const [kpiAgg, dailyChartAgg, categoryAgg, shiftCount, warrantyCount, recentOrders, reviewAgg] = await Promise.all([
+    const [kpiAgg, dailyChartAgg, categoryAgg, shiftCount, warrantyCount, recentOrders, reviewAgg, returnAgg, staffProfile] = await Promise.all([
       Order.aggregate([
         { $match: completedOrderMatch },
         {
@@ -123,8 +158,23 @@ export class StaffAnalyticsService {
             categoryName: {
               $ifNull: [{ $arrayElemAt: ['$categoryDoc.name', 0] }, 'Sản phẩm công nghệ']
             },
-            itemRevenue: { $ifNull: ['$items.subtotal', 0] },
-            itemQty: { $ifNull: ['$items.quantity', 1] }
+            itemRevenue: {
+              $multiply: [
+                { $ifNull: ['$items.unitPrice', 0] },
+                {
+                  $max: [
+                    0,
+                    { $subtract: [{ $ifNull: ['$items.quantity', 1] }, { $ifNull: ['$items.returnedQuantity', 0] }] }
+                  ]
+                }
+              ]
+            },
+            itemQty: {
+              $max: [
+                0,
+                { $subtract: [{ $ifNull: ['$items.quantity', 1] }, { $ifNull: ['$items.returnedQuantity', 0] }] }
+              ]
+            }
           }
         },
         {
@@ -168,7 +218,27 @@ export class StaffAnalyticsService {
             avgRating: { $avg: '$rating' }
           }
         }
-      ])
+      ]),
+      Order.aggregate([
+        {
+          $match: {
+            staffId: staffObjectId,
+            createdAt: { $gte: startDate, $lte: endDate },
+            $or: [
+              { orderStatus: { $in: [ORDER_STATUS.PARTIALLY_RETURNED, ORDER_STATUS.RETURNED] } },
+              { refundedAmount: { $gt: 0 } }
+            ]
+          }
+        },
+        {
+          $group: {
+            _id: null,
+            returnedOrdersCount: { $sum: 1 },
+            returnedAmount: { $sum: { $ifNull: ['$refundedAmount', 0] } }
+          }
+        }
+      ]),
+      User.findById(staffObjectId).select('monthlyKpiTarget commissionRate').lean()
     ]);
 
     const kpiRaw = kpiAgg[0] || {
@@ -195,6 +265,13 @@ export class StaffAnalyticsService {
     const avgCustomerRating =
       reviewRaw.totalReviewsCount > 0 ? Number(Number(reviewRaw.avgRating || 0).toFixed(1)) : 0;
 
+    const returnRaw = returnAgg[0] || { returnedOrdersCount: 0, returnedAmount: 0 };
+    const monthlyKpiTarget = Number(staffProfile?.monthlyKpiTarget || 0);
+    const commissionRate = Number(staffProfile?.commissionRate ?? 0.5);
+    const kpiAchievementPercent =
+      monthlyKpiTarget > 0 ? Number(((kpiRaw.totalRevenue / monthlyKpiTarget) * 100).toFixed(1)) : 0;
+    const estimatedCommission = Math.round(kpiRaw.totalRevenue * (commissionRate / 100));
+
     return {
       range,
       period: { startDate, endDate },
@@ -205,6 +282,12 @@ export class StaffAnalyticsService {
         avgOrderValue,
         shiftCount,
         warrantyCount,
+        returnedOrdersCount: returnRaw.returnedOrdersCount,
+        returnedAmount: returnRaw.returnedAmount,
+        monthlyKpiTarget,
+        commissionRate,
+        kpiAchievementPercent,
+        estimatedCommission,
         totalReviewsCount: reviewRaw.totalReviewsCount,
         fiveStarReviewsCount: reviewRaw.fiveStarReviewsCount,
         avgCustomerRating
@@ -236,7 +319,7 @@ export class StaffAnalyticsService {
     }
 
     const staffList = await User.find(staffFilter)
-      .select('fullName email phone role isActive branchId')
+      .select('fullName email phone role isActive branchId monthlyKpiTarget commissionRate')
       .populate('branchId', 'name branchCode')
       .lean();
 
@@ -411,7 +494,9 @@ export class StaffAnalyticsService {
           warrantyCount: warrantyMap.get(key) || 0,
           totalReviewsCount: rStat.totalReviewsCount,
           fiveStarReviewsCount: rStat.fiveStarReviewsCount,
-          avgCustomerRating
+          avgCustomerRating,
+          monthlyKpiTarget: Number(member.monthlyKpiTarget || 0),
+          commissionRate: Number(member.commissionRate ?? 0.5)
         };
       })
       .sort((a, b) => b.netRevenue - a.netRevenue || b.completedOrders - a.completedOrders)

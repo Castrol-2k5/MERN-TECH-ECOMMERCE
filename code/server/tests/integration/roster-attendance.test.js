@@ -5,9 +5,11 @@ import { setupTestDB } from '../setup.js';
 import { User, USER_ROLES } from '../../src/modules/users/user.model.js';
 import { Branch } from '../../src/modules/branches/branch.model.js';
 import {
+  WorkSchedule,
   SHIFT_TYPES,
   ATTENDANCE_STATUS,
-  SWAP_STATUS
+  SWAP_STATUS,
+  SWAP_MODES
 } from '../../src/modules/roster/workSchedule.model.js';
 
 setupTestDB();
@@ -190,5 +192,149 @@ describe('Branch Manager Wave 5: Lite Shift Roster & Attendance (UC-BM-09)', () 
     expect(reviewRes.status).toBe(200);
     expect(reviewRes.body.data.schedule.swapRequest.status).toBe(SWAP_STATUS.APPROVED);
     expect(String(reviewRes.body.data.schedule.staffId._id)).toBe(String(staffA2._id));
+  });
+
+  it('Hỗ trợ GET /colleagues cho STAFF và tự động hoán đổi lịch khi duyệt SWAP_WITH_SHIFT và CHANGE_SLOT', async () => {
+    const colRes = await request(app)
+      .get('/api/v1/roster/colleagues')
+      .set('Authorization', `Bearer ${staffA1Token}`);
+    expect(colRes.status).toBe(200);
+    expect(colRes.body.data.colleagues.length).toBeGreaterThanOrEqual(3);
+
+    const day2Str = new Date(Date.now() + 2 * 86400000).toISOString().slice(0, 10);
+    const day3Str = new Date(Date.now() + 3 * 86400000).toISOString().slice(0, 10);
+    const day4Str = new Date(Date.now() + 4 * 86400000).toISOString().slice(0, 10);
+
+    // 1. SWAP_WITH_SHIFT: A1 (day2 AFTERNOON) <-> A2 (day2 MORNING)
+    const sA1 = (
+      await request(app)
+        .post('/api/v1/roster')
+        .set('Authorization', `Bearer ${managerAToken}`)
+        .send({ staffId: staffA1._id.toString(), dateStr: day2Str, shiftType: SHIFT_TYPES.AFTERNOON })
+    ).body.data.schedule;
+
+    const sA2 = (
+      await request(app)
+        .post('/api/v1/roster')
+        .set('Authorization', `Bearer ${managerAToken}`)
+        .send({ staffId: staffA2._id.toString(), dateStr: day2Str, shiftType: SHIFT_TYPES.MORNING })
+    ).body.data.schedule;
+
+    const swapCrossReq = await request(app)
+      .post(`/api/v1/roster/${sA1._id}/swap-request`)
+      .set('Authorization', `Bearer ${staffA1Token}`)
+      .send({
+        mode: SWAP_MODES.SWAP_WITH_SHIFT,
+        targetScheduleId: sA2._id,
+        requestedNote: 'Đổi chéo ca sáng/chiều với A2'
+      });
+    expect(swapCrossReq.status).toBe(200);
+    expect(swapCrossReq.body.data.schedule.swapRequest.mode).toBe(SWAP_MODES.SWAP_WITH_SHIFT);
+
+    const approveCross = await request(app)
+      .patch(`/api/v1/roster/${sA1._id}/swap-review`)
+      .set('Authorization', `Bearer ${managerAToken}`)
+      .send({ decision: 'APPROVED', reviewNote: 'Đồng ý đổi chéo 2 ca' });
+    expect(approveCross.status).toBe(200);
+
+    const [afterA1, afterA2] = await Promise.all([
+      WorkSchedule.findById(sA1._id).lean(),
+      WorkSchedule.findById(sA2._id).lean()
+    ]);
+    expect(String(afterA1.staffId)).toBe(String(staffA2._id));
+    expect(String(afterA2.staffId)).toBe(String(staffA1._id));
+
+    // 2. CHANGE_SLOT: A1 (day3 MORNING) -> (day4 SPLIT)
+    const sA1Move = (
+      await request(app)
+        .post('/api/v1/roster')
+        .set('Authorization', `Bearer ${managerAToken}`)
+        .send({ staffId: staffA1._id.toString(), dateStr: day3Str, shiftType: SHIFT_TYPES.MORNING })
+    ).body.data.schedule;
+
+    const moveReq = await request(app)
+      .post(`/api/v1/roster/${sA1Move._id}/swap-request`)
+      .set('Authorization', `Bearer ${staffA1Token}`)
+      .send({
+        mode: SWAP_MODES.CHANGE_SLOT,
+        desiredDateStr: day4Str,
+        desiredShiftType: SHIFT_TYPES.SPLIT,
+        requestedNote: 'Xin dời ca sáng sang ca gãy ngày hôm sau'
+      });
+    expect(moveReq.status).toBe(200);
+
+    const approveMove = await request(app)
+      .patch(`/api/v1/roster/${sA1Move._id}/swap-review`)
+      .set('Authorization', `Bearer ${managerAToken}`)
+      .send({ decision: 'APPROVED' });
+    expect(approveMove.status).toBe(200);
+    expect(approveMove.body.data.schedule.dateStr).toBe(day4Str);
+    expect(approveMove.body.data.schedule.shiftType).toBe(SHIFT_TYPES.SPLIT);
+  });
+
+  it('Wave 6: Chặn STAFF Check-in ca ngày khác (CHECKIN_WRONG_DATE), chặn đổi ca quá khứ (PAST_SHIFT_SWAP_FORBIDDEN) & phát hiện trùng lịch sớm (409)', async () => {
+    const vnDate = (offsetDays = 0) =>
+      new Date(Date.now() + offsetDays * 86400000).toLocaleDateString('en-CA', {
+        timeZone: 'Asia/Ho_Chi_Minh'
+      });
+    const yesterdayStr = vnDate(-1);
+    const tomorrowStr = vnDate(1);
+
+    const tomorrowShift = await WorkSchedule.create({
+      branchId: branchA._id,
+      staffId: staffA1._id,
+      dateStr: tomorrowStr,
+      shiftType: SHIFT_TYPES.MORNING,
+      attendanceStatus: ATTENDANCE_STATUS.SCHEDULED
+    });
+
+    // 1. STAFF check-in ca ngày mai -> 400 CHECKIN_WRONG_DATE
+    const wrongDateRes = await request(app)
+      .post(`/api/v1/roster/${tomorrowShift._id}/check-in`)
+      .set('Authorization', `Bearer ${staffA1Token}`);
+    expect(wrongDateRes.status).toBe(400);
+    expect(wrongDateRes.body.errorCode).toBe('CHECKIN_WRONG_DATE');
+
+    // 2. Xin chuyển ca sang ngày quá khứ -> 400 PAST_SHIFT_SWAP_FORBIDDEN
+    const pastSlotRes = await request(app)
+      .post(`/api/v1/roster/${tomorrowShift._id}/swap-request`)
+      .set('Authorization', `Bearer ${staffA1Token}`)
+      .send({
+        mode: SWAP_MODES.CHANGE_SLOT,
+        desiredDateStr: yesterdayStr,
+        desiredShiftType: SHIFT_TYPES.AFTERNOON,
+        requestedNote: 'Xin chuyển về hôm qua'
+      });
+    expect(pastSlotRes.status).toBe(400);
+    expect(pastSlotRes.body.errorCode).toBe('PAST_SHIFT_SWAP_FORBIDDEN');
+
+    // 3. SWAP_WITH_SHIFT trùng lịch -> phát hiện ngay 409 TARGET_STAFF_CONFLICT
+    const a2SameMorning = await WorkSchedule.create({
+      branchId: branchA._id,
+      staffId: staffA2._id,
+      dateStr: tomorrowStr,
+      shiftType: SHIFT_TYPES.MORNING,
+      attendanceStatus: ATTENDANCE_STATUS.SCHEDULED
+    });
+    const day2Str = vnDate(2);
+    const a2OtherDay = await WorkSchedule.create({
+      branchId: branchA._id,
+      staffId: staffA2._id,
+      dateStr: day2Str,
+      shiftType: SHIFT_TYPES.AFTERNOON,
+      attendanceStatus: ATTENDANCE_STATUS.SCHEDULED
+    });
+
+    const conflictSwapRes = await request(app)
+      .post(`/api/v1/roster/${tomorrowShift._id}/swap-request`)
+      .set('Authorization', `Bearer ${staffA1Token}`)
+      .send({
+        mode: SWAP_MODES.SWAP_WITH_SHIFT,
+        targetScheduleId: a2OtherDay._id.toString(),
+        requestedNote: 'Đổi chéo nhưng A2 đã kẹt ca sáng mai'
+      });
+    expect(conflictSwapRes.status).toBe(409);
+    expect(conflictSwapRes.body.errorCode).toBe('TARGET_STAFF_CONFLICT');
+    void a2SameMorning;
   });
 });

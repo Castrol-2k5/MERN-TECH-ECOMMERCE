@@ -11,6 +11,7 @@ const router = Router();
 router.use(protect);
 router.use(authorize(USER_ROLES.STAFF, USER_ROLES.BRANCH_MANAGER, USER_ROLES.SUPER_ADMIN));
 
+router.get('/colleagues', scopeBranch, RosterController.getColleagues);
 router.get('/', scopeBranch, RosterController.getWeeklyRoster);
 
 router.post(

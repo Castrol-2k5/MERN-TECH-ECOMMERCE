@@ -64,6 +64,15 @@ const branchSchema = new Schema(
       default: 0,
       min: [0, 'Chỉ tiêu doanh thu tháng không được âm']
     },
+    requireGpsCheckIn: {
+      type: Boolean,
+      default: false
+    },
+    checkInRadiusMeters: {
+      type: Number,
+      default: 200,
+      min: 10
+    },
     bankInfo: {
       bankBin: { type: String, trim: true, default: '' },
       bankName: { type: String, trim: true, default: '' },

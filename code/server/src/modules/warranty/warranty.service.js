@@ -2,10 +2,66 @@ import crypto from 'crypto';
 import { WarrantyTicket, WARRANTY_STATUS } from './warranty.model.js';
 import { Serial, SERIAL_STATUS } from '../serials/serial.model.js';
 import { Order } from '../orders/order.model.js';
+import { OrderService } from '../orders/order.service.js';
 import { User, USER_ROLES } from '../users/user.model.js';
+import { Branch } from '../branches/branch.model.js';
+import {
+  Complaint,
+  COMPLAINT_REQUEST_TYPES,
+  COMPLAINT_STATUS
+} from '../complaints/complaint.model.js';
+import { PosShiftService } from '../shifts/posShift.service.js';
+import { VOUCHER_TYPES } from '../shifts/posShift.model.js';
 import { AppError } from '../../utils/appError.js';
 
 export class WarrantyService {
+  /**
+   * Kiểm tra quyền thao tác đúng chi nhánh (trừ SUPER_ADMIN)
+   */
+  static assertBranchScope(doc, currentUser) {
+    if (
+      currentUser &&
+      currentUser.role !== USER_ROLES.SUPER_ADMIN &&
+      currentUser.branchId &&
+      doc?.branchId &&
+      doc.branchId.toString() !== currentUser.branchId.toString()
+    ) {
+      throw new AppError(
+        'Bạn không có quyền thao tác dữ liệu bảo hành của chi nhánh khác.',
+        403,
+        'CROSS_BRANCH_ACCESS_DENIED'
+      );
+    }
+  }
+
+  /**
+   * Bổ sung thông tin hạn bảo hành từ Serial cho danh sách/chi tiết phiếu RMA
+   */
+  static async enrichTicketsWithSerialMeta(ticketsOrTicket) {
+    const isArray = Array.isArray(ticketsOrTicket);
+    const list = isArray ? ticketsOrTicket : ticketsOrTicket ? [ticketsOrTicket] : [];
+    if (list.length === 0) return ticketsOrTicket;
+
+    const serialNumbers = [...new Set(list.map((t) => t.serialNumber).filter(Boolean))];
+    const serialDocs = await Serial.find({ serialNumber: { $in: serialNumbers } })
+      .select('serialNumber warrantyEndDate status')
+      .lean();
+    const serialMap = new Map(serialDocs.map((s) => [s.serialNumber, s]));
+    const now = new Date();
+
+    const enriched = list.map((t) => {
+      const serialMeta = serialMap.get(t.serialNumber);
+      const warrantyEndDate = serialMeta?.warrantyEndDate || null;
+      const isSerialExpired = Boolean(warrantyEndDate && new Date(warrantyEndDate) < now);
+      return {
+        ...t,
+        serialWarrantyEndDate: warrantyEndDate,
+        isSerialExpired
+      };
+    });
+
+    return isArray ? enriched : enriched[0];
+  }
   /**
    * Sinh mã phiếu tiếp nhận bảo hành duy nhất dạng RMA-YYYYMMDD-XXXX
    */
@@ -27,6 +83,8 @@ export class WarrantyService {
       appearanceCondition,
       devicePassword,
       powerStatus,
+      sealStatus,
+      dataBackupAcknowledged,
       accessories,
       estimatedReturnDate,
       notes
@@ -48,6 +106,21 @@ export class WarrantyService {
       );
     }
 
+    // 2b. Chặn tạo trùng phiếu RMA đang mở cho cùng một Serial
+    const existingActive = await WarrantyTicket.findOne({
+      serialNumber: cleanSerial,
+      status: { $nin: [WARRANTY_STATUS.RETURNED, WARRANTY_STATUS.CANCELLED] }
+    })
+      .select('ticketCode status')
+      .lean();
+    if (existingActive) {
+      throw new AppError(
+        `Thiết bị Serial ${cleanSerial} đang có phiếu bảo hành ${existingActive.ticketCode} chưa hoàn tất.`,
+        400,
+        'ACTIVE_WARRANTY_TICKET_EXISTS'
+      );
+    }
+
     // 3. Sinh mã ticketCode không trùng lặp
     let ticketCode;
     let isCodeUnique = false;
@@ -64,7 +137,11 @@ export class WarrantyService {
     let customerId = null;
     const phone = customerInfo?.phone?.trim();
     if (phone) {
-      const foundUser = await User.findOne({ phone }).lean();
+      const phoneVariants = OrderService.buildPhoneVariants(phone);
+      const foundUser =
+        phoneVariants.length > 0
+          ? await User.findOne({ phone: { $in: phoneVariants } }).lean()
+          : null;
       if (foundUser) customerId = foundUser._id;
     }
 
@@ -72,6 +149,15 @@ export class WarrantyService {
       const order = await Order.findById(serial.orderId).lean();
       if (order?.customerId) customerId = order.customerId;
     }
+
+    // 5b. Tìm các yêu cầu bảo hành Online (Complaint) đang OPEN cho Serial này (xuyên chi nhánh)
+    const openOnlineRequests = await Complaint.find({
+      requestType: COMPLAINT_REQUEST_TYPES.WARRANTY_REQUEST,
+      serialNumber: cleanSerial,
+      status: COMPLAINT_STATUS.OPEN
+    })
+      .select('_id')
+      .lean();
 
     // 6. Tạo bản ghi WarrantyTicket với trạng thái RECEIVED
     const ticket = await WarrantyTicket.create({
@@ -85,19 +171,38 @@ export class WarrantyService {
         address: customerInfo?.address || ''
       },
       branchId,
+      sourceComplaintId: openOnlineRequests[0]?._id || null,
       staffId: currentUser._id || currentUser.id,
       issueDescription,
       appearanceCondition: appearanceCondition || '',
       devicePassword: devicePassword || '',
-      powerStatus: powerStatus || 'Lên nguồn bình thường',
+      powerStatus: powerStatus || 'Hoạt động / Lên nguồn bình thường',
+      sealStatus: sealStatus || 'Tem nguyên vẹn, không dấu hiệu ẩm/nước',
+      dataBackupAcknowledged: Boolean(dataBackupAcknowledged),
       accessories: Array.isArray(accessories) ? accessories : [],
       estimatedReturnDate: estimatedReturnDate || '',
       status: WARRANTY_STATUS.RECEIVED,
       notes: notes || ''
     });
 
-    // 7. Chuyển trạng thái Serial sang WARRANTY
+    // 7. Chuyển trạng thái Serial sang WARRANTY (giữ nguyên branchId bán hàng gốc trên Serial)
     await Serial.updateOne({ _id: serial._id }, { status: SERIAL_STATUS.WARRANTY });
+
+    // 7b. Đồng bộ tự động các yêu cầu bảo hành Online sang trạng thái INVESTIGATING
+    if (openOnlineRequests.length > 0) {
+      const branchDoc = await Branch.findById(branchId).select('name branchCode').lean();
+      const branchLabel = branchDoc?.name || 'chi nhánh tiếp nhận';
+      await Complaint.updateMany(
+        { _id: { $in: openOnlineRequests.map((c) => c._id) } },
+        {
+          $set: {
+            warrantyTicketId: ticket._id,
+            status: COMPLAINT_STATUS.INVESTIGATING,
+            resolutionNote: `Đã tiếp nhận phiếu bảo hành ${ticketCode} tại ${branchLabel}`
+          }
+        }
+      );
+    }
 
     const populatedTicket = await WarrantyTicket.findById(ticket._id)
       .populate('productId', 'name slug images brand')
@@ -105,7 +210,86 @@ export class WarrantyService {
       .populate('staffId', 'fullName email')
       .lean();
 
-    return populatedTicket || ticket;
+    return this.enrichTicketsWithSerialMeta(populatedTicket || ticket.toObject());
+  }
+
+  /**
+   * Lấy hàng chờ Yêu cầu bảo hành Online (Complaint loại WARRANTY_REQUEST đang OPEN)
+   */
+  static async getOnlineRequests(query = {}, currentUser) {
+    const filter = {
+      requestType: COMPLAINT_REQUEST_TYPES.WARRANTY_REQUEST,
+      status: COMPLAINT_STATUS.OPEN,
+      warrantyTicketId: null
+    };
+
+    if (currentUser && currentUser.role !== USER_ROLES.SUPER_ADMIN && currentUser.branchId) {
+      filter.branchId = currentUser.branchId;
+    } else if (query.branchId) {
+      filter.branchId = query.branchId;
+    }
+
+    if (query.search && query.search.trim()) {
+      const regex = new RegExp(query.search.trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i');
+      filter.$or = [
+        { complaintCode: regex },
+        { serialNumber: regex },
+        { 'customerInfo.fullName': regex },
+        { 'customerInfo.phone': regex },
+        { description: regex }
+      ];
+    }
+
+    const page = Math.max(1, parseInt(query.page, 10) || 1);
+    const limit = Math.max(1, Math.min(200, parseInt(query.limit, 10) || 50));
+    const skip = (page - 1) * limit;
+
+    const [total, requests] = await Promise.all([
+      Complaint.countDocuments(filter),
+      Complaint.find(filter)
+        .populate('branchId', 'name branchCode')
+        .populate('orderId', 'orderCode')
+        .sort({ createdAt: -1 })
+        .skip(skip)
+        .limit(limit)
+        .lean()
+    ]);
+
+    return {
+      requests,
+      pagination: {
+        page,
+        limit,
+        total,
+        totalPages: Math.ceil(total / limit)
+      }
+    };
+  }
+
+  /**
+   * Đóng/hủy yêu cầu bảo hành Online khi khách không mang máy đến hoặc yêu cầu không hợp lệ
+   */
+  static async dismissOnlineRequest(complaintId, payload, currentUser) {
+    const complaint = await Complaint.findById(complaintId);
+    if (!complaint) {
+      throw new AppError('Không tìm thấy yêu cầu bảo hành online.', 404, 'COMPLAINT_NOT_FOUND');
+    }
+
+    this.assertBranchScope(complaint, currentUser);
+
+    if (
+      complaint.requestType !== COMPLAINT_REQUEST_TYPES.WARRANTY_REQUEST ||
+      complaint.status !== COMPLAINT_STATUS.OPEN
+    ) {
+      throw new AppError('Chỉ có thể đóng yêu cầu bảo hành online đang ở trạng thái OPEN.', 400, 'INVALID_COMPLAINT_STATE');
+    }
+
+    complaint.status = COMPLAINT_STATUS.CLOSED;
+    complaint.resolutionNote = payload.reason;
+    complaint.resolvedAt = new Date();
+    await complaint.save();
+
+    return complaint.toObject();
   }
 
   /**
@@ -139,8 +323,10 @@ export class WarrantyService {
         .lean()
     ]);
 
+    const enrichedTickets = await this.enrichTicketsWithSerialMeta(tickets);
+
     return {
-      tickets,
+      tickets: enrichedTickets,
       pagination: {
         page,
         limit,
@@ -179,7 +365,7 @@ export class WarrantyService {
     }
     await ticket.save();
 
-    if (payload.status === WARRANTY_STATUS.RETURNED) {
+    if ([WARRANTY_STATUS.RETURNED, WARRANTY_STATUS.CANCELLED].includes(payload.status)) {
       await Serial.updateOne(
         { serialNumber: ticket.serialNumber },
         { status: SERIAL_STATUS.SOLD }
@@ -197,11 +383,55 @@ export class WarrantyService {
       .populate('staffId', 'fullName email')
       .lean();
 
-    return populated;
+    return this.enrichTicketsWithSerialMeta(populated);
   }
 
   /**
-   * Bước 4: Kỹ thuật viên chẩn đoán lỗi & đưa ra phương án/báo giá
+   * Bước 3b: Thu ngân chuyển thiết bị từ Quầy sang Bộ phận Kỹ thuật / TTBH kiểm tra (RECEIVED -> DIAGNOSING)
+   */
+  static async startDiagnosis(ticketId, payload, currentUser) {
+    const ticket = await WarrantyTicket.findById(ticketId);
+    if (!ticket) {
+      throw new AppError('Không tìm thấy phiếu bảo hành.', 404, 'WARRANTY_TICKET_NOT_FOUND');
+    }
+
+    this.assertBranchScope(ticket, currentUser);
+
+    if (ticket.status !== WARRANTY_STATUS.RECEIVED) {
+      throw new AppError(
+        `Chỉ có thể chuyển kỹ thuật kiểm tra khi phiếu ở trạng thái RECEIVED (Hiện tại: ${ticket.status}).`,
+        400,
+        'INVALID_WARRANTY_TRANSITION'
+      );
+    }
+
+    ticket.status = WARRANTY_STATUS.DIAGNOSING;
+    ticket.diagnosis = {
+      ...(ticket.diagnosis?.toObject ? ticket.diagnosis.toObject() : ticket.diagnosis || {}),
+      serviceCenterName: payload.serviceCenterName.trim(),
+      sentToTechAt: new Date(),
+      sentBy: currentUser?._id || currentUser?.id
+    };
+    if (payload.notes && payload.notes.trim()) {
+      ticket.notes = ticket.notes
+        ? `${ticket.notes} | Chuyển KT: ${payload.notes.trim()}`
+        : `Chuyển KT: ${payload.notes.trim()}`;
+    }
+
+    await ticket.save();
+
+    const populated = await WarrantyTicket.findById(ticket._id)
+      .populate('productId', 'name slug images brand')
+      .populate('branchId', 'name branchCode')
+      .populate('staffId', 'fullName email')
+      .populate('diagnosis.sentBy', 'fullName email')
+      .lean();
+
+    return this.enrichTicketsWithSerialMeta(populated);
+  }
+
+  /**
+   * Bước 4: Cập nhật kết quả kiểm tra kỹ thuật / TTBH & báo giá
    */
   static async diagnoseTicket(ticketId, payload, currentUser) {
     const ticket = await WarrantyTicket.findById(ticketId);
@@ -209,7 +439,24 @@ export class WarrantyService {
       throw new AppError('Không tìm thấy phiếu bảo hành.', 404, 'WARRANTY_TICKET_NOT_FOUND');
     }
 
+    this.assertBranchScope(ticket, currentUser);
+
+    if (
+      ![
+        WARRANTY_STATUS.RECEIVED,
+        WARRANTY_STATUS.DIAGNOSING,
+        WARRANTY_STATUS.QUOTATION_PENDING
+      ].includes(ticket.status)
+    ) {
+      throw new AppError(
+        `Không thể cập nhật kết quả kỹ thuật khi phiếu đang ở trạng thái ${ticket.status}.`,
+        400,
+        'INVALID_WARRANTY_TRANSITION'
+      );
+    }
+
     const {
+      serviceCenterName = '',
       technicianNotes,
       isUnderWarranty,
       partsDescription = '',
@@ -217,10 +464,26 @@ export class WarrantyService {
       laborCost = 0
     } = payload;
 
+    // Chống gian lận: không cho STAFF tự duyệt miễn phí 0₫ cho thiết bị đã hết hạn bảo hành
+    const serialDoc = await Serial.findOne({ serialNumber: ticket.serialNumber })
+      .select('warrantyEndDate')
+      .lean();
+    const isExpired = Boolean(serialDoc?.warrantyEndDate && new Date(serialDoc.warrantyEndDate) < new Date());
+    if (isExpired && Boolean(isUnderWarranty) && currentUser?.role === USER_ROLES.STAFF) {
+      throw new AppError(
+        'Thiết bị đã hết hạn bảo hành chính hãng. Thu ngân không thể tự duyệt miễn phí 0₫ — cần Quản lý Chi nhánh xác nhận ngoại lệ.',
+        403,
+        'WARRANTY_EXPIRED_OVERRIDE_FORBIDDEN'
+      );
+    }
+
     const totalCost = isUnderWarranty ? 0 : Number(partsCost || 0) + Number(laborCost || 0);
 
     ticket.diagnosis = {
+      serviceCenterName: (serviceCenterName || ticket.diagnosis?.serviceCenterName || '').trim(),
       technicianNotes,
+      sentToTechAt: ticket.diagnosis?.sentToTechAt || null,
+      sentBy: ticket.diagnosis?.sentBy || null,
       diagnosedAt: new Date(),
       diagnosedBy: currentUser?._id || currentUser?.id
     };
@@ -255,12 +518,14 @@ export class WarrantyService {
 
     await ticket.save();
 
-    return WarrantyTicket.findById(ticket._id)
+    const populated = await WarrantyTicket.findById(ticket._id)
       .populate('productId', 'name slug images brand')
       .populate('branchId', 'name branchCode')
       .populate('staffId', 'fullName email')
       .populate('diagnosis.diagnosedBy', 'fullName email')
       .lean();
+
+    return this.enrichTicketsWithSerialMeta(populated);
   }
 
   /**
@@ -272,6 +537,18 @@ export class WarrantyService {
     const ticket = await WarrantyTicket.findOne(query);
     if (!ticket) {
       throw new AppError('Không tìm thấy phiếu bảo hành.', 404, 'WARRANTY_TICKET_NOT_FOUND');
+    }
+
+    if (currentUser) {
+      this.assertBranchScope(ticket, currentUser);
+    }
+
+    if (![WARRANTY_STATUS.QUOTATION_PENDING, WARRANTY_STATUS.REPAIR_REJECTED].includes(ticket.status)) {
+      throw new AppError(
+        `Không thể ghi nhận phản hồi báo giá khi phiếu đang ở trạng thái ${ticket.status}.`,
+        400,
+        'INVALID_WARRANTY_TRANSITION'
+      );
     }
 
     const { approved, approvedVia = 'PHONE', note = '', phone = '' } = payload;
@@ -306,20 +583,32 @@ export class WarrantyService {
 
     await ticket.save();
 
-    return WarrantyTicket.findById(ticket._id)
+    const populated = await WarrantyTicket.findById(ticket._id)
       .populate('productId', 'name slug images brand')
       .populate('branchId', 'name branchCode')
       .populate('staffId', 'fullName email')
       .lean();
+
+    return this.enrichTicketsWithSerialMeta(populated);
   }
 
   /**
-   * Bước 5: Kỹ thuật viên hoàn tất sửa chữa -> Chuyển sang READY_FOR_PICKUP
+   * Bước 5: Xác nhận máy đã sửa xong & về lại quầy -> Chuyển sang READY_FOR_PICKUP
    */
   static async completeRepair(ticketId, payload, currentUser) {
     const ticket = await WarrantyTicket.findById(ticketId);
     if (!ticket) {
       throw new AppError('Không tìm thấy phiếu bảo hành.', 404, 'WARRANTY_TICKET_NOT_FOUND');
+    }
+
+    this.assertBranchScope(ticket, currentUser);
+
+    if (ticket.status !== WARRANTY_STATUS.REPAIRING) {
+      throw new AppError(
+        `Chỉ có thể xác nhận hoàn tất sửa chữa khi phiếu đang ở trạng thái REPAIRING (Hiện tại: ${ticket.status}).`,
+        400,
+        'INVALID_WARRANTY_TRANSITION'
+      );
     }
 
     const { repairNotes, partsReplaced = [] } = payload;
@@ -334,16 +623,79 @@ export class WarrantyService {
 
     await ticket.save();
 
-    return WarrantyTicket.findById(ticket._id)
+    const populated = await WarrantyTicket.findById(ticket._id)
       .populate('productId', 'name slug images brand')
       .populate('branchId', 'name branchCode')
       .populate('staffId', 'fullName email')
       .populate('resolution.repairedBy', 'fullName email')
       .lean();
+
+    return this.enrichTicketsWithSerialMeta(populated);
   }
 
   /**
-   * Bước 5 & 6: Bàn giao máy cho khách tại quầy -> Thu tiền nếu có -> Đóng phiếu RETURNED
+   * Khách rút máy về sớm ở giai đoạn RECEIVED / DIAGNOSING (0₫)
+   */
+  static async cancelTicket(ticketId, payload, currentUser) {
+    const ticket = await WarrantyTicket.findById(ticketId);
+    if (!ticket) {
+      throw new AppError('Không tìm thấy phiếu bảo hành.', 404, 'WARRANTY_TICKET_NOT_FOUND');
+    }
+
+    this.assertBranchScope(ticket, currentUser);
+
+    if (![WARRANTY_STATUS.RECEIVED, WARRANTY_STATUS.DIAGNOSING].includes(ticket.status)) {
+      throw new AppError(
+        `Chỉ có thể hủy/rút máy khi phiếu đang ở trạng thái RECEIVED hoặc DIAGNOSING (Hiện tại: ${ticket.status}).`,
+        400,
+        'INVALID_WARRANTY_TRANSITION'
+      );
+    }
+
+    ticket.status = WARRANTY_STATUS.CANCELLED;
+    ticket.handover = {
+      returnedAt: new Date(),
+      staffId: currentUser?._id || currentUser?.id,
+      paymentMethod: 'NONE',
+      amountPaid: 0,
+      shiftId: null,
+      voucherCode: '',
+      customerNotes: payload.reason
+    };
+
+    await ticket.save();
+
+    await Serial.updateOne(
+      { serialNumber: ticket.serialNumber },
+      { status: SERIAL_STATUS.SOLD }
+    );
+
+    await Complaint.updateMany(
+      {
+        warrantyTicketId: ticket._id,
+        status: { $in: [COMPLAINT_STATUS.OPEN, COMPLAINT_STATUS.INVESTIGATING] }
+      },
+      {
+        $set: {
+          status: COMPLAINT_STATUS.CLOSED,
+          resolutionNote: `Khách rút máy / Hủy bảo hành phiếu ${ticket.ticketCode}: ${payload.reason}`,
+          resolvedAt: new Date()
+        }
+      }
+    );
+
+    const populated = await WarrantyTicket.findById(ticket._id)
+      .populate('productId', 'name slug images brand')
+      .populate('branchId', 'name branchCode')
+      .populate('staffId', 'fullName email')
+      .populate('handover.staffId', 'fullName email')
+      .lean();
+
+    return this.enrichTicketsWithSerialMeta(populated);
+  }
+
+  /**
+   * Bước 5 & 6: Bàn giao máy cho khách tại quầy -> Thu tiền (nối PosShift nếu CASH) -> Đóng phiếu RETURNED
    */
   static async handoverTicket(ticketId, payload, currentUser) {
     const ticket = await WarrantyTicket.findById(ticketId);
@@ -351,18 +703,77 @@ export class WarrantyService {
       throw new AppError('Không tìm thấy phiếu bảo hành.', 404, 'WARRANTY_TICKET_NOT_FOUND');
     }
 
-    const {
-      paymentMethod = 'NONE',
-      amountPaid = 0,
-      customerNotes = ''
-    } = payload;
+    this.assertBranchScope(ticket, currentUser);
+
+    if (![WARRANTY_STATUS.READY_FOR_PICKUP, WARRANTY_STATUS.REPAIR_REJECTED].includes(ticket.status)) {
+      throw new AppError(
+        `Chỉ có thể bàn giao thiết bị khi phiếu ở trạng thái READY_FOR_PICKUP hoặc REPAIR_REJECTED (Hiện tại: ${ticket.status}).`,
+        400,
+        'INVALID_WARRANTY_TRANSITION'
+      );
+    }
+
+    const isRejected = ticket.status === WARRANTY_STATUS.REPAIR_REJECTED;
+    const finalAmount = isRejected ? 0 : Number(ticket.quotation?.totalCost || 0);
+    const finalPaymentMethod = finalAmount > 0 ? (payload.paymentMethod || 'NONE') : 'NONE';
+
+    if (finalAmount > 0 && finalPaymentMethod === 'NONE') {
+      throw new AppError(
+        'Vui lòng chọn hình thức thanh toán cho chi phí sửa chữa.',
+        400,
+        'PAYMENT_METHOD_REQUIRED'
+      );
+    }
+
+    let shiftId = null;
+    let voucherCode = '';
+
+    if (finalAmount > 0 && finalPaymentMethod === 'CASH') {
+      const activeShift = await PosShiftService.getCurrentShift(currentUser, {
+        branchId: ticket.branchId
+      });
+      if (!activeShift) {
+        throw new AppError(
+          'Vui lòng mở Ca POS trước khi thu tiền mặt dịch vụ bảo hành để tránh lệch quỹ két tiền.',
+          400,
+          'POS_SHIFT_REQUIRED'
+        );
+      }
+
+      if (finalAmount >= 1000) {
+        const updatedShift = await PosShiftService.recordCashVoucher(
+          activeShift._id,
+          {
+            type: VOUCHER_TYPES.IN,
+            category: 'Thu phí dịch vụ bảo hành',
+            amount: finalAmount,
+            reason: `Thu phí sửa chữa phiếu ${ticket.ticketCode} (Serial: ${ticket.serialNumber})`
+          },
+          currentUser
+        );
+        shiftId = updatedShift._id;
+        voucherCode =
+          updatedShift.cashVouchers?.[updatedShift.cashVouchers.length - 1]?.voucherCode || '';
+      } else {
+        shiftId = activeShift._id;
+      }
+    } else if (finalAmount > 0) {
+      const activeShift = await PosShiftService.getCurrentShift(currentUser, {
+        branchId: ticket.branchId
+      });
+      if (activeShift) {
+        shiftId = activeShift._id;
+      }
+    }
 
     ticket.handover = {
       returnedAt: new Date(),
       staffId: currentUser?._id || currentUser?.id,
-      paymentMethod,
-      amountPaid: Number(amountPaid || 0),
-      customerNotes
+      paymentMethod: finalPaymentMethod,
+      amountPaid: finalAmount,
+      shiftId,
+      voucherCode,
+      customerNotes: payload.customerNotes || ''
     };
     ticket.status = WARRANTY_STATUS.RETURNED;
 
@@ -374,12 +785,31 @@ export class WarrantyService {
       { status: SERIAL_STATUS.SOLD }
     );
 
-    return WarrantyTicket.findById(ticket._id)
+    // Đóng các yêu cầu bảo hành Online liên kết nếu có
+    await Complaint.updateMany(
+      {
+        warrantyTicketId: ticket._id,
+        status: { $in: [COMPLAINT_STATUS.OPEN, COMPLAINT_STATUS.INVESTIGATING] }
+      },
+      {
+        $set: {
+          status: COMPLAINT_STATUS.RESOLVED,
+          resolutionNote: isRejected
+            ? `Đã bàn giao hoàn trả nguyên trạng 0₫ phiếu ${ticket.ticketCode}`
+            : `Đã hoàn tất bảo hành & bàn giao thiết bị phiếu ${ticket.ticketCode}`,
+          resolvedAt: new Date()
+        }
+      }
+    );
+
+    const populated = await WarrantyTicket.findById(ticket._id)
       .populate('productId', 'name slug images brand')
       .populate('branchId', 'name branchCode')
       .populate('staffId', 'fullName email')
       .populate('handover.staffId', 'fullName email')
       .lean();
+
+    return this.enrichTicketsWithSerialMeta(populated);
   }
 
   /**

@@ -18,8 +18,8 @@ export class AnalyticsController {
   });
 
   static getMyPerformance = catchAsync(async (req, res) => {
-    const { range } = req.query;
-    const performance = await StaffAnalyticsService.getMyPerformance(req.user.id, range);
+    const { range, month, quarter, year } = req.query;
+    const performance = await StaffAnalyticsService.getMyPerformance(req.user.id, range, { month, quarter, year });
 
     return sendSuccess(res, {
       statusCode: 200,

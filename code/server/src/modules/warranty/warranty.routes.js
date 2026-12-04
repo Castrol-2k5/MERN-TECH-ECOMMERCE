@@ -5,10 +5,14 @@ import {
   getWarrantyTicketsQuerySchema,
   updateWarrantyStatusSchema,
   diagnoseTicketSchema,
+  startDiagnosisSchema,
   approveQuotationSchema,
   completeRepairSchema,
   handoverTicketSchema,
-  trackWarrantyPublicSchema
+  trackWarrantyPublicSchema,
+  cancelTicketSchema,
+  dismissOnlineRequestSchema,
+  getOnlineRequestsQuerySchema
 } from './warranty.dto.js';
 import { validateDto } from '../../middlewares/validate.middleware.js';
 import { protect } from '../../middlewares/auth.middleware.js';
@@ -39,6 +43,19 @@ router.use(protect);
 router.use(authorize(USER_ROLES.SUPER_ADMIN, USER_ROLES.BRANCH_MANAGER, USER_ROLES.STAFF));
 router.use(scopeBranch);
 
+// Hàng chờ yêu cầu bảo hành Online (Complaint WARRANTY_REQUEST đang OPEN)
+router.get(
+  '/online-requests',
+  validateDto(getOnlineRequestsQuerySchema, 'query'),
+  WarrantyController.getOnlineRequests
+);
+
+router.patch(
+  '/online-requests/:complaintId/dismiss',
+  validateDto(dismissOnlineRequestSchema),
+  WarrantyController.dismissOnlineRequest
+);
+
 // Tiếp nhận thiết bị bảo hành (Bước 3)
 router.post(
   '/',
@@ -51,6 +68,20 @@ router.get(
   '/',
   validateDto(getWarrantyTicketsQuerySchema, 'query'),
   WarrantyController.getTickets
+);
+
+// Khách rút máy sớm ở giai đoạn tiếp nhận/kiểm tra
+router.patch(
+  '/:id/cancel',
+  validateDto(cancelTicketSchema),
+  WarrantyController.cancelTicket
+);
+
+// Chuyển thiết bị sang Kỹ thuật / TTBH kiểm tra (RECEIVED -> DIAGNOSING)
+router.patch(
+  '/:id/start-diagnosis',
+  validateDto(startDiagnosisSchema),
+  WarrantyController.startDiagnosis
 );
 
 // Chẩn đoán lỗi & Báo giá (Bước 4)
@@ -81,9 +112,10 @@ router.patch(
   WarrantyController.handoverTicket
 );
 
-// Cập nhật trạng thái thủ công dự phòng
+// Cập nhật trạng thái thủ công dự phòng (chỉ Quản lý / Admin)
 router.patch(
   '/:id/status',
+  authorize(USER_ROLES.SUPER_ADMIN, USER_ROLES.BRANCH_MANAGER),
   validateDto(updateWarrantyStatusSchema),
   WarrantyController.updateTicketStatus
 );

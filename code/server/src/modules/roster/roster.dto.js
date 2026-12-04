@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { SHIFT_TYPES } from './workSchedule.model.js';
+import { SHIFT_TYPES, SWAP_MODES } from './workSchedule.model.js';
 
 const objectIdRegex = /^[0-9a-fA-F]{24}$/;
 
@@ -11,8 +11,12 @@ export const assignShiftSchema = z.object({
 });
 
 export const swapRequestSchema = z.object({
+  mode: z.enum(Object.values(SWAP_MODES)).optional(),
   requestedNote: z.string().trim().min(2, 'Vui lòng nhập lý do xin đổi ca / đi muộn').max(300),
-  targetStaffId: z.string().regex(objectIdRegex).optional().nullable()
+  targetStaffId: z.string().regex(objectIdRegex).optional().nullable(),
+  targetScheduleId: z.string().regex(objectIdRegex).optional().nullable(),
+  desiredDateStr: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional().nullable(),
+  desiredShiftType: z.enum(Object.values(SHIFT_TYPES)).optional().nullable()
 });
 
 export const reviewSwapSchema = z.object({

@@ -9,7 +9,7 @@ export { Stocktake, STOCKTAKE_STATUS } from '../modules/inventory/stocktake.mode
 export { TransferRequest, TRANSFER_REQUEST_STATUS } from '../modules/inventory/transferRequest.model.js';
 export { RmaOutbound } from '../modules/inventory/rmaOutbound.model.js';
 export { Serial, SERIAL_STATUS } from '../modules/serials/serial.model.js';
-export { Order, ORDER_TYPES, PAYMENT_METHODS, PAYMENT_STATUS, ORDER_STATUS } from '../modules/orders/order.model.js';
+export { Order, ORDER_TYPES, FULFILLMENT_METHODS, PAYMENT_METHODS, PAYMENT_STATUS, ORDER_STATUS } from '../modules/orders/order.model.js';
 export { WarrantyTicket, WARRANTY_STATUS } from '../modules/warranty/warranty.model.js';
 export { PosShift, SHIFT_STATUS, VOUCHER_TYPES } from '../modules/shifts/posShift.model.js';
 export {

@@ -3,6 +3,15 @@ import { catchAsync } from '../../utils/catchAsync.js';
 import { sendSuccess } from '../../utils/response.js';
 
 export class RosterController {
+  static getColleagues = catchAsync(async (req, res) => {
+    const colleagues = await RosterService.getBranchColleagues(req.user, req.query);
+    return sendSuccess(res, {
+      statusCode: 200,
+      message: 'Lấy danh sách nhân sự chi nhánh thành công',
+      data: { colleagues }
+    });
+  });
+
   static getWeeklyRoster = catchAsync(async (req, res) => {
     const schedules = await RosterService.getWeeklyRoster(req.query, req.user);
     return sendSuccess(res, {
@@ -31,7 +40,13 @@ export class RosterController {
   });
 
   static checkInShift = catchAsync(async (req, res) => {
-    const schedule = await RosterService.checkInShift(req.params.id, req.user);
+    const meta = {
+      lat: req.body?.lat,
+      lng: req.body?.lng,
+      ip: req.ip,
+      userAgent: req.get('user-agent') || ''
+    };
+    const schedule = await RosterService.checkInShift(req.params.id, req.user, meta);
     return sendSuccess(res, {
       statusCode: 200,
       message: 'Check-in vào ca làm việc thành công',

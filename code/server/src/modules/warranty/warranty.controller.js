@@ -24,12 +24,53 @@ export class WarrantyController {
     });
   });
 
+  static getOnlineRequests = catchAsync(async (req, res) => {
+    const result = await WarrantyService.getOnlineRequests(req.query, req.user);
+
+    return sendSuccess(res, {
+      statusCode: 200,
+      message: 'Lấy danh sách yêu cầu bảo hành online thành công',
+      data: result.requests,
+      meta: { pagination: result.pagination }
+    });
+  });
+
+  static dismissOnlineRequest = catchAsync(async (req, res) => {
+    const request = await WarrantyService.dismissOnlineRequest(req.params.complaintId, req.body, req.user);
+
+    return sendSuccess(res, {
+      statusCode: 200,
+      message: 'Đóng yêu cầu bảo hành online thành công',
+      data: request
+    });
+  });
+
+  static cancelTicket = catchAsync(async (req, res) => {
+    const ticket = await WarrantyService.cancelTicket(req.params.id, req.body, req.user);
+
+    return sendSuccess(res, {
+      statusCode: 200,
+      message: 'Hủy tiếp nhận và hoàn trả thiết bị cho khách thành công',
+      data: ticket
+    });
+  });
+
   static updateTicketStatus = catchAsync(async (req, res) => {
     const ticket = await WarrantyService.updateTicketStatus(req.params.id, req.body, req.user);
 
     return sendSuccess(res, {
       statusCode: 200,
       message: 'Cập nhật trạng thái phiếu bảo hành thành công',
+      data: ticket
+    });
+  });
+
+  static startDiagnosis = catchAsync(async (req, res) => {
+    const ticket = await WarrantyService.startDiagnosis(req.params.id, req.body, req.user);
+
+    return sendSuccess(res, {
+      statusCode: 200,
+      message: 'Đã chuyển thiết bị sang bộ phận kỹ thuật kiểm tra',
       data: ticket
     });
   });

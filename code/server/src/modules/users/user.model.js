@@ -81,6 +81,17 @@ const userSchema = new Schema(
       type: Date,
       default: null,
       select: false
+    },
+    monthlyKpiTarget: {
+      type: Number,
+      default: 0,
+      min: 0
+    },
+    commissionRate: {
+      type: Number,
+      default: 0.5,
+      min: 0,
+      max: 100
     }
   },
   {

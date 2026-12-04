@@ -238,6 +238,14 @@ export class UserService {
       user.fullName = payload.fullName;
     }
 
+    if (payload.monthlyKpiTarget !== undefined) {
+      user.monthlyKpiTarget = Math.max(0, Number(payload.monthlyKpiTarget) || 0);
+    }
+
+    if (payload.commissionRate !== undefined) {
+      user.commissionRate = Math.min(100, Math.max(0, Number(payload.commissionRate) || 0));
+    }
+
     const oldRole = user.role;
     if (payload.role) {
       user.role = payload.role;

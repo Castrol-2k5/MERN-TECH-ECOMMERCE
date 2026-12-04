@@ -29,6 +29,12 @@ export const SWAP_STATUS = {
   REJECTED: 'REJECTED'
 };
 
+export const SWAP_MODES = {
+  SWAP_WITH_SHIFT: 'SWAP_WITH_SHIFT',
+  HANDOVER_TO_STAFF: 'HANDOVER_TO_STAFF',
+  CHANGE_SLOT: 'CHANGE_SLOT'
+};
+
 const workScheduleSchema = new Schema(
   {
     branchId: {
@@ -64,6 +70,13 @@ const workScheduleSchema = new Schema(
       type: Date,
       default: null
     },
+    checkInMeta: {
+      lat: { type: Number, default: null },
+      lng: { type: Number, default: null },
+      distanceMeters: { type: Number, default: null },
+      ip: { type: String, trim: true, default: '' },
+      userAgent: { type: String, trim: true, default: '' }
+    },
     assignedById: {
       type: Schema.Types.ObjectId,
       ref: 'User',
@@ -75,8 +88,16 @@ const workScheduleSchema = new Schema(
         enum: Object.values(SWAP_STATUS),
         default: SWAP_STATUS.NONE
       },
+      mode: {
+        type: String,
+        enum: Object.values(SWAP_MODES),
+        default: SWAP_MODES.HANDOVER_TO_STAFF
+      },
       requestedNote: { type: String, trim: true, default: '' },
       targetStaffId: { type: Schema.Types.ObjectId, ref: 'User', default: null },
+      targetScheduleId: { type: Schema.Types.ObjectId, ref: 'WorkSchedule', default: null },
+      desiredDateStr: { type: String, default: '' },
+      desiredShiftType: { type: String, default: '' },
       reviewedById: { type: Schema.Types.ObjectId, ref: 'User', default: null },
       reviewNote: { type: String, trim: true, default: '' }
     }

@@ -57,6 +57,8 @@ export const updateUserSchema = z.object({
     })
     .optional(),
   password: z.string().min(6, 'Mật khẩu phải có ít nhất 6 ký tự').optional(),
+  monthlyKpiTarget: z.coerce.number().min(0, 'Mục tiêu KPI không được âm').optional(),
+  commissionRate: z.coerce.number().min(0).max(100, 'Tỷ lệ hoa hồng từ 0 đến 100%').optional(),
   role: z
     .enum([
       USER_ROLES.SUPER_ADMIN,

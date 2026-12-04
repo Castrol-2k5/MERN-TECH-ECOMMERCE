@@ -37,9 +37,26 @@ export const createWarrantyTicketSchema = z
       .default({ fullName: '', phone: '', address: '' }),
     appearanceCondition: z.string().trim().optional().default(''),
     devicePassword: z.string().trim().optional().default(''),
-    powerStatus: z.string().trim().optional().default('Lên nguồn bình thường'),
+    powerStatus: z.string().trim().optional().default('Hoạt động / Lên nguồn bình thường'),
+    sealStatus: z.string().trim().optional().default('Tem nguyên vẹn, không dấu hiệu ẩm/nước'),
+    dataBackupAcknowledged: z.boolean().optional().default(false),
     accessories: z.array(z.string().trim()).optional().default([]),
     estimatedReturnDate: z.string().trim().optional().default(''),
+    notes: z.string().trim().optional().default('')
+  })
+  .strict();
+
+export const startDiagnosisSchema = z
+  .object({
+    branchId: z
+      .string()
+      .trim()
+      .regex(OBJECT_ID_REGEX, 'Mã chi nhánh (branchId) không hợp lệ')
+      .optional(),
+    serviceCenterName: z
+      .string({ required_error: 'Đơn vị kỹ thuật / TTBH tiếp nhận là bắt buộc' })
+      .trim()
+      .min(1, 'Vui lòng nhập tên đơn vị kỹ thuật / TTBH tiếp nhận'),
     notes: z.string().trim().optional().default('')
   })
   .strict();
@@ -51,6 +68,7 @@ export const diagnoseTicketSchema = z
       .trim()
       .regex(OBJECT_ID_REGEX, 'Mã chi nhánh (branchId) không hợp lệ')
       .optional(),
+    serviceCenterName: z.string().trim().optional().default(''),
     technicianNotes: z
       .string({ required_error: 'Kết luận chẩn đoán lỗi của kỹ thuật viên là bắt buộc' })
       .trim()
@@ -134,6 +152,45 @@ export const getWarrantyTicketsQuerySchema = z.object({
   serialNumber: z.string().trim().optional(),
   ticketCode: z.string().trim().optional(),
   status: z.enum(Object.values(WARRANTY_STATUS)).optional(),
+  branchId: z
+    .string()
+    .trim()
+    .regex(OBJECT_ID_REGEX, 'Mã chi nhánh không hợp lệ')
+    .optional(),
+  page: z.coerce.number().int().min(1).optional().default(1),
+  limit: z.coerce.number().int().min(1).max(200).optional().default(50)
+});
+
+export const cancelTicketSchema = z
+  .object({
+    branchId: z
+      .string()
+      .trim()
+      .regex(OBJECT_ID_REGEX, 'Mã chi nhánh (branchId) không hợp lệ')
+      .optional(),
+    reason: z
+      .string({ required_error: 'Lý do hủy/rút máy là bắt buộc' })
+      .trim()
+      .min(1, 'Vui lòng nhập lý do hủy/rút máy')
+  })
+  .strict();
+
+export const dismissOnlineRequestSchema = z
+  .object({
+    branchId: z
+      .string()
+      .trim()
+      .regex(OBJECT_ID_REGEX, 'Mã chi nhánh (branchId) không hợp lệ')
+      .optional(),
+    reason: z
+      .string({ required_error: 'Lý do đóng yêu cầu là bắt buộc' })
+      .trim()
+      .min(1, 'Vui lòng nhập lý do đóng yêu cầu')
+  })
+  .strict();
+
+export const getOnlineRequestsQuerySchema = z.object({
+  search: z.string().trim().optional(),
   branchId: z
     .string()
     .trim()
