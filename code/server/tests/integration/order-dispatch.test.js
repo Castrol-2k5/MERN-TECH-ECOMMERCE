@@ -167,11 +167,11 @@ describe('Order Dispatch & Fulfillment Integration Tests (UC-BM-04 -> UC-BM-06)'
     expect(res.body.success).toBe(true);
     expect(res.body.data.order.orderStatus).toBe(ORDER_STATUS.READY_FOR_SHIPPING);
 
-    // Kiểm tra serial đã chuyển sang SOLD và kích hoạt bảo hành
+    // Kiểm tra serial đã giữ chỗ RESERVED (bảo hành chỉ kích hoạt khi hoàn tất bàn giao)
     const updatedSerial = await Serial.findOne({ serialNumber: testSerial.serialNumber });
-    expect(updatedSerial.status).toBe(SERIAL_STATUS.SOLD);
-    expect(updatedSerial.soldAt).toBeDefined();
-    expect(updatedSerial.warrantyEndDate).toBeDefined();
+    expect(updatedSerial.status).toBe(SERIAL_STATUS.RESERVED);
+    expect(updatedSerial.orderId.toString()).toBe(order._id.toString());
+    expect(updatedSerial.warrantyEndDate).toBeNull();
   });
 
   it('UC-BM07 & UC-BM08: Hỗ trợ đóng gói đơn nhiều dòng sản phẩm (multi-item) và tìm kiếm đơn chi nhánh', async () => {

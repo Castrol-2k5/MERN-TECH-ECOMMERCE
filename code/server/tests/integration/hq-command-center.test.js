@@ -217,6 +217,12 @@ describe('HQ Chain Director Wave 1: Scalability, SKU Cost Price Security & Comma
       status: SERIAL_STATUS.IN_STOCK
     });
 
+    const shiftOpenRes = await request(app)
+      .post('/api/v1/shifts/open')
+      .set('Authorization', `Bearer ${staffToken}`)
+      .send({ openingBalance: 1000000 });
+    expect(shiftOpenRes.status).toBe(201);
+
     const checkoutRes = await request(app)
       .post('/api/v1/orders/pos/checkout')
       .set('Authorization', `Bearer ${staffToken}`)

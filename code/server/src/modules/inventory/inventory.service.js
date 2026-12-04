@@ -402,7 +402,7 @@ export class InventoryService {
     }
 
     // Chuẩn hóa danh sách mặt hàng (Multi-SKU items)
-    let rawItems = [];
+    let rawItems;
     if (Array.isArray(items) && items.length > 0) {
       rawItems = items;
     } else if (productId && productSkuId) {
