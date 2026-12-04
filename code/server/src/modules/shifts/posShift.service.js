@@ -1,19 +1,24 @@
 import crypto from 'crypto';
 import mongoose from 'mongoose';
 import { PosShift, SHIFT_STATUS, VOUCHER_TYPES } from './posShift.model.js';
+import { Order, ORDER_STATUS, PAYMENT_METHODS } from '../orders/order.model.js';
 import { Branch } from '../branches/branch.model.js';
 import { AppError } from '../../utils/appError.js';
 import { USER_ROLES } from '../users/user.model.js';
 import { AuditLogService } from '../audit/auditLog.service.js';
 import { AUDIT_ACTIONS } from '../audit/auditLog.model.js';
 import { APPROVAL_THRESHOLDS } from '../approvals/approval.model.js';
+import { RosterService } from '../roster/roster.service.js';
 
 export class PosShiftService {
   /**
-   * Mở ca thu ngân mới
+   * Mở ca thu ngân mới (tự động Check-in lịch ca hôm nay nếu có)
    */
-  static async openShift(payload, currentUser) {
-    const branchId = payload.branchId || currentUser.branchId;
+  static async openShift(payload, currentUser, meta = {}) {
+    const branchId =
+      currentUser.role === USER_ROLES.SUPER_ADMIN
+        ? payload.branchId || currentUser.branchId
+        : currentUser.branchId;
 
     if (!branchId) {
       throw new AppError(
@@ -77,6 +82,8 @@ export class PosShiftService {
         notes: `Mở ca tại chi nhánh ${branch.branchCode || branch.name}`
       }
     });
+
+    await RosterService.autoCheckInTodayShift(currentUser, meta);
 
     return shift;
   }
@@ -161,6 +168,7 @@ export class PosShiftService {
     PosShiftService.recalculateExpectedBalance(shift);
 
     await shift.save();
+
     return shift;
   }
 
@@ -188,6 +196,7 @@ export class PosShiftService {
     PosShiftService.recalculateExpectedBalance(shift);
 
     await shift.save();
+
     return shift;
   }
 
@@ -204,9 +213,28 @@ export class PosShiftService {
       throw new AppError('Ca làm việc này đã được chốt, không thể thực hiện rút tiền.', 400, 'SHIFT_ALREADY_CLOSED');
     }
 
+    const isOwner = shift.cashierId.toString() === currentUser.id.toString();
+    const isManager =
+      currentUser.role === USER_ROLES.SUPER_ADMIN ||
+      (currentUser.role === USER_ROLES.BRANCH_MANAGER &&
+        currentUser.branchId?.toString() === shift.branchId.toString());
+
+    if (!isOwner && !isManager) {
+      throw new AppError('Bạn không có quyền rút tiền trên ca làm việc của người khác.', 403, 'ACCESS_DENIED');
+    }
+
     const dropAmount = Number(payload.amount);
     if (dropAmount <= 0) {
       throw new AppError('Số tiền rút phải lớn hơn 0.', 400, 'INVALID_AMOUNT');
+    }
+
+    const currentExpected = PosShiftService.recalculateExpectedBalance(shift);
+    if (dropAmount > currentExpected) {
+      throw new AppError(
+        `Số tiền mặt hiện có trong két (${currentExpected.toLocaleString('vi-VN')} ₫) không đủ để rút nộp két ${dropAmount.toLocaleString('vi-VN')} ₫.`,
+        400,
+        'INSUFFICIENT_DRAWER_CASH'
+      );
     }
 
     shift.cashDrops.push({
@@ -239,6 +267,7 @@ export class PosShiftService {
       }
     });
 
+
     return shift;
   }
 
@@ -255,13 +284,15 @@ export class PosShiftService {
       throw new AppError('Ca làm việc này đã chốt, không thể lập phiếu thu/chi.', 400, 'SHIFT_ALREADY_CLOSED');
     }
 
-    // Kiểm tra quyền chi nhánh nếu là nhân sự chi nhánh
-    if (
-      currentUser.role !== USER_ROLES.SUPER_ADMIN &&
-      currentUser.branchId &&
-      shift.branchId.toString() !== currentUser.branchId.toString()
-    ) {
-      throw new AppError('Bạn không có quyền lập phiếu cho ca của chi nhánh khác.', 403, 'CROSS_BRANCH_ACCESS_DENIED');
+    // Chỉ chính thu ngân mở ca, hoặc quản lý cùng chi nhánh / Super Admin mới được lập phiếu
+    const isOwner = shift.cashierId.toString() === currentUser.id.toString();
+    const isManager =
+      currentUser.role === USER_ROLES.SUPER_ADMIN ||
+      (currentUser.role === USER_ROLES.BRANCH_MANAGER &&
+        currentUser.branchId?.toString() === shift.branchId.toString());
+
+    if (!isOwner && !isManager) {
+      throw new AppError('Bạn không có quyền lập phiếu thu/chi cho ca của người khác.', 403, 'ACCESS_DENIED');
     }
 
     const amount = Number(payload.amount);
@@ -332,6 +363,7 @@ export class PosShiftService {
       }
     });
 
+
     return shift;
   }
 
@@ -360,13 +392,37 @@ export class PosShiftService {
     }
 
     const actualEndingBalance = Number(payload.actualEndingBalance) || 0;
+    const denominations = Array.isArray(payload.denominations) ? payload.denominations : [];
+    if (denominations.length > 0) {
+      const denomSum = denominations.reduce(
+        (s, d) => s + Number(d.denomination || 0) * Number(d.count || 0),
+        0
+      );
+      if (denomSum !== actualEndingBalance) {
+        throw new AppError(
+          `Tổng tiền kiểm đếm theo mệnh giá (${denomSum.toLocaleString('vi-VN')} ₫) không khớp với số tiền chốt ca (${actualEndingBalance.toLocaleString('vi-VN')} ₫).`,
+          400,
+          'DENOMINATION_MISMATCH'
+        );
+      }
+    }
+
     const expected = PosShiftService.recalculateExpectedBalance(shift);
+    const discrepancy = actualEndingBalance - expected;
+
+    if (discrepancy !== 0 && (!payload.discrepancyNote || payload.discrepancyNote.trim().length < 3)) {
+      throw new AppError(
+        'Két tiền có chênh lệch. Vui lòng nhập lý do giải trình tối thiểu 3 ký tự trước khi chốt ca.',
+        400,
+        'DISCREPANCY_NOTE_REQUIRED'
+      );
+    }
 
     shift.expectedEndingBalance = expected;
     shift.actualEndingBalance = actualEndingBalance;
-    shift.discrepancy = actualEndingBalance - expected;
-    shift.discrepancyNote = payload.discrepancyNote || '';
-    shift.denominations = Array.isArray(payload.denominations) ? payload.denominations : [];
+    shift.discrepancy = discrepancy;
+    shift.discrepancyNote = (payload.discrepancyNote || '').trim();
+    shift.denominations = denominations;
     shift.status = SHIFT_STATUS.CLOSED;
     shift.closedAt = new Date();
 
@@ -401,6 +457,7 @@ export class PosShiftService {
           : 'Chốt ca cân đối két tiền thành công'
       }
     });
+
 
     return shift;
   }
@@ -455,7 +512,7 @@ export class PosShiftService {
         .sort({ openedAt: -1 })
         .skip(skip)
         .limit(limitNum)
-        .populate('branchId', 'name code address')
+        .populate('branchId', 'name branchCode address')
         .populate('cashierId', 'fullName email phone')
         .populate('approvedById', 'fullName email')
         .lean(),
@@ -470,6 +527,72 @@ export class PosShiftService {
         total,
         totalPages: Math.ceil(total / limitNum) || 1
       }
+    };
+  }
+
+  /**
+   * Lấy chi tiết 1 ca thu ngân kèm danh sách đơn hàng, phiếu thu/chi và đối soát chuyển khoản/VNPAY
+   */
+  static async getShiftDetail(shiftId, currentUser) {
+    if (!mongoose.Types.ObjectId.isValid(shiftId)) {
+      throw new AppError('Mã ca làm việc không hợp lệ.', 400, 'INVALID_SHIFT_ID');
+    }
+
+    const shift = await PosShift.findById(shiftId)
+      .populate('branchId', 'name branchCode address')
+      .populate('cashierId', 'fullName email phone')
+      .populate('approvedById', 'fullName email')
+      .lean();
+
+    if (!shift) {
+      throw new AppError('Không tìm thấy ca thu ngân.', 404, 'SHIFT_NOT_FOUND');
+    }
+
+    const shiftBranchId = String(shift.branchId?._id || shift.branchId || '');
+    const shiftCashierId = String(shift.cashierId?._id || shift.cashierId || '');
+
+    if (currentUser.role === USER_ROLES.STAFF && shiftCashierId !== String(currentUser.id)) {
+      throw new AppError('Bạn không có quyền xem chi tiết ca của thu ngân khác.', 403, 'FORBIDDEN');
+    }
+    if (currentUser.role === USER_ROLES.BRANCH_MANAGER && shiftBranchId !== String(currentUser.branchId || '')) {
+      throw new AppError('Bạn không có quyền xem ca của chi nhánh khác.', 403, 'CROSS_BRANCH_ACCESS_DENIED');
+    }
+
+    const endWindow = shift.closedAt ? new Date(shift.closedAt) : new Date();
+    const orders = await Order.find({
+      branchId: shiftBranchId,
+      staffId: shiftCashierId,
+      createdAt: { $gte: new Date(shift.openedAt), $lte: endWindow }
+    })
+      .select('orderCode orderType fulfillmentMethod orderStatus paymentMethod paymentStatus totalAmount refundedAmount customerInfo items createdAt')
+      .sort({ createdAt: -1 })
+      .lean();
+
+    const bankTransferSummary = { count: 0, totalAmount: 0 };
+    const vnpaySummary = { count: 0, totalAmount: 0 };
+    const cashOrdersSummary = { count: 0, totalAmount: 0 };
+
+    for (const ord of orders) {
+      if (ord.orderStatus === ORDER_STATUS.CANCELLED) continue;
+      const net = Math.max(0, Number(ord.totalAmount || 0) - Number(ord.refundedAmount || 0));
+      if (ord.paymentMethod === PAYMENT_METHODS.BANK_TRANSFER) {
+        bankTransferSummary.count += 1;
+        bankTransferSummary.totalAmount += net;
+      } else if (ord.paymentMethod === PAYMENT_METHODS.VNPAY) {
+        vnpaySummary.count += 1;
+        vnpaySummary.totalAmount += net;
+      } else {
+        cashOrdersSummary.count += 1;
+        cashOrdersSummary.totalAmount += net;
+      }
+    }
+
+    return {
+      shift,
+      orders,
+      bankTransferSummary,
+      vnpaySummary,
+      cashOrdersSummary
     };
   }
 
@@ -545,6 +668,17 @@ export class PosShiftService {
       throw new AppError('Chỉ có thể lập biên bản xử lý lệch tiền cho ca đã chốt.', 400, 'SHIFT_NOT_CLOSED');
     }
 
+    if (
+      shift.cashierId.toString() === currentUser.id.toString() &&
+      currentUser.role !== USER_ROLES.SUPER_ADMIN
+    ) {
+      throw new AppError(
+        'Vi phạm kiểm soát kép (Dual-Control): Quản lý không thể tự phê duyệt xử lý lệch két cho ca do chính mình đứng bán.',
+        400,
+        'DUAL_CONTROL_VIOLATION'
+      );
+    }
+
     if (!shift.discrepancy || shift.discrepancy === 0) {
       throw new AppError('Ca làm việc này cân đối (không có chênh lệch két).', 400, 'NO_DISCREPANCY_TO_RESOLVE');
     }
@@ -585,6 +719,7 @@ export class PosShiftService {
         notes: `Xử lý chênh lệch ${shift.discrepancy.toLocaleString('vi-VN')} ₫ theo hình thức ${payload.resolutionType}`
       }
     });
+
 
     return shift;
   }

@@ -1,14 +1,18 @@
 import crypto from 'crypto';
 import mongoose from 'mongoose';
 import { Order, ORDER_STATUS, PAYMENT_STATUS } from './order.model.js';
+import { OrderService } from './order.service.js';
 import { BranchInventory } from '../inventory/inventory.model.js';
 import { Serial, SERIAL_STATUS } from '../serials/serial.model.js';
 import { AppError } from '../../utils/appError.js';
 import { USER_ROLES } from '../users/user.model.js';
 import { PosShiftService } from '../shifts/posShift.service.js';
+import { PosShift, SHIFT_STATUS } from '../shifts/posShift.model.js';
 import { AuditLogService } from '../audit/auditLog.service.js';
 import { AUDIT_ACTIONS } from '../audit/auditLog.model.js';
-import { APPROVAL_THRESHOLDS } from '../approvals/approval.model.js';
+import { APPROVAL_THRESHOLDS, APPROVAL_TYPES } from '../approvals/approval.model.js';
+import { ApprovalService } from '../approvals/approval.service.js';
+import { Product } from '../products/product.model.js';
 
 export class OrderReturnService {
   /**
@@ -150,6 +154,20 @@ export class OrderReturnService {
       });
     }
 
+    // Chuẩn hóa hoàn tiền theo tỷ lệ giảm giá & chặn trần không vượt quá (order.totalAmount - previousRefunded)
+    const grossItemsTotal = (order.items || []).reduce(
+      (sum, it) => sum + Number(it.unitPrice || 0) * Number(it.quantity || 1),
+      0
+    );
+    const orderDiscount = Math.max(0, Number(order.discountAmount || 0));
+    if (orderDiscount > 0 && grossItemsTotal > 0) {
+      totalRefundAmount = Math.round(
+        (totalRefundAmount * Math.max(0, grossItemsTotal - orderDiscount)) / grossItemsTotal
+      );
+    }
+    const maxRemainingRefundable = Math.max(0, Number(order.totalAmount || 0) - previousRefunded);
+    totalRefundAmount = Math.min(totalRefundAmount, maxRemainingRefundable);
+
     if (
       !options.bypassApproval &&
       currentUser?.role === USER_ROLES.STAFF &&
@@ -160,6 +178,18 @@ export class OrderReturnService {
         403,
         'APPROVAL_REQUIRED'
       );
+    }
+
+    const refundMethodPrecheck = payload.refundMethod || 'CASH';
+    if (!options.skipShiftRecord && !options.bypassApproval && refundMethodPrecheck === 'CASH' && order.branchId) {
+      const openShift = await PosShift.findOne({ branchId: order.branchId, status: SHIFT_STATUS.OPEN }).lean();
+      if (!openShift) {
+        throw new AppError(
+          'Vui lòng mở ca bán hàng trước khi thực hiện hoàn tiền mặt tại quầy.',
+          400,
+          'SHIFT_NOT_OPEN'
+        );
+      }
     }
 
     // 4. Thực thi hoàn kho & cập nhật trạng thái Serial
@@ -259,7 +289,7 @@ export class OrderReturnService {
 
     // 6. Ghi nhận giảm quỹ tiền mặt vào Ca POS đang mở (nếu hoàn tiền mặt)
     let shiftAdjusted = false;
-    if (refundMethod === 'CASH') {
+    if (!options.skipShiftRecord && refundMethod === 'CASH') {
       try {
         const updatedShift = await PosShiftService.recordCashRefund(
           order.branchId,
@@ -302,6 +332,248 @@ export class OrderReturnService {
     return {
       order: populated,
       returnRecord,
+      shiftAdjusted
+    };
+  }
+
+  /**
+   * Đổi / Trả hàng trực tiếp trên Tab POS (hạch toán 2 vế trong 1 giao dịch):
+   * - Vế 1: Ghi nhận trả hàng trên đơn gốc (PARTIALLY_RETURNED / RETURNED)
+   * - Vế 2: Nếu có sản phẩm lấy thêm/đổi mới -> tạo đơn POS mới (COMPLETED + kích hoạt bảo hành)
+   * - Két tiền ca POS: chỉ cộng/trừ đúng netDelta = newOrderTotal - totalRefundAmount
+   */
+  static async processPosExchange(orderId, payload, currentUser, options = {}) {
+    const preCheckOrder = await Order.findById(orderId).lean();
+    if (!preCheckOrder) {
+      throw new AppError('Không tìm thấy đơn hàng cần đổi / trả.', 404, 'ORDER_NOT_FOUND');
+    }
+
+    if (
+      currentUser &&
+      currentUser.role !== USER_ROLES.SUPER_ADMIN &&
+      currentUser.branchId &&
+      preCheckOrder.branchId?.toString() !== currentUser.branchId.toString()
+    ) {
+      throw new AppError(
+        'Bạn không có quyền xử lý đổi / trả cho đơn thuộc chi nhánh khác.',
+        403,
+        'CROSS_BRANCH_ACCESS_DENIED'
+      );
+    }
+
+    if (![ORDER_STATUS.COMPLETED, ORDER_STATUS.PARTIALLY_RETURNED].includes(preCheckOrder.orderStatus)) {
+      throw new AppError(
+        `Chỉ có thể đổi / trả hàng cho đơn đã hoàn tất (COMPLETED). Trạng thái hiện tại: ${preCheckOrder.orderStatus}.`,
+        400,
+        'INVALID_ORDER_STATUS'
+      );
+    }
+
+    if (preCheckOrder.branchId) {
+      const openShift = await PosShift.findOne({
+        branchId: preCheckOrder.branchId,
+        status: SHIFT_STATUS.OPEN
+      }).lean();
+      if (!openShift) {
+        throw new AppError(
+          'Vui lòng mở ca bán hàng trước khi xử lý Đổi / Trả hàng tại quầy POS.',
+          400,
+          'SHIFT_NOT_OPEN'
+        );
+      }
+    }
+
+    if (!options.bypassApproval && currentUser?.role === USER_ROLES.STAFF) {
+      let estimatedRefund = 0;
+      for (const reqIt of payload.returnItems || []) {
+        const matchedItem = (preCheckOrder.items || []).find((it) =>
+          reqIt.orderItemId
+            ? String(it._id) === String(reqIt.orderItemId)
+            : String(it.productSkuId) === String(reqIt.productSkuId)
+        );
+        if (matchedItem) {
+          estimatedRefund += Number(matchedItem.unitPrice || 0) * Number(reqIt.quantity || 0);
+        }
+      }
+
+      const preGrossTotal = (preCheckOrder.items || []).reduce(
+        (sum, it) => sum + Number(it.unitPrice || 0) * Number(it.quantity || 1),
+        0
+      );
+      const preDiscount = Math.max(0, Number(preCheckOrder.discountAmount || 0));
+      if (preDiscount > 0 && preGrossTotal > 0) {
+        estimatedRefund = Math.round(
+          (estimatedRefund * Math.max(0, preGrossTotal - preDiscount)) / preGrossTotal
+        );
+      }
+      estimatedRefund = Math.min(
+        estimatedRefund,
+        Math.max(0, Number(preCheckOrder.totalAmount || 0) - Number(preCheckOrder.refundedAmount || 0))
+      );
+
+      let estimatedNewTotal = 0;
+      for (const newIt of payload.newItems || []) {
+        const prod = await Product.findOne({ 'skus._id': newIt.productSkuId }).select('skus').lean();
+        const sku = prod?.skus?.find((s) => String(s._id) === String(newIt.productSkuId));
+        if (sku) {
+          estimatedNewTotal += Number(sku.salePrice || sku.price || 0) * Number(newIt.quantity || 1);
+        }
+      }
+
+      const estimatedNetDelta = estimatedNewTotal - estimatedRefund;
+      if (estimatedNetDelta < -APPROVAL_THRESHOLDS.HIGH_VALUE_RETURN_VND) {
+        const approvalRequest = await ApprovalService.createRequest(
+          {
+            type: APPROVAL_TYPES.HIGH_VALUE_RETURN,
+            targetModel: 'Order',
+            targetId: preCheckOrder._id.toString(),
+            targetCode: preCheckOrder.orderCode,
+            estimatedAmount: Math.abs(estimatedNetDelta),
+            reason: payload.reason || 'Hoàn tiền Đổi / Trả giá trị lớn tại POS',
+            payload: {
+              mode: 'POS_EXCHANGE',
+              items: payload.returnItems,
+              returnItems: payload.returnItems,
+              newItems: payload.newItems || [],
+              paymentMethod: payload.paymentMethod || 'CASH',
+              reason: payload.reason || 'Đổi / Trả hàng trực tiếp tại quầy POS'
+            }
+          },
+          currentUser
+        );
+        return {
+          approvalPending: true,
+          request: approvalRequest,
+          estimatedRefund,
+          estimatedNewTotal,
+          netDelta: estimatedNetDelta
+        };
+      }
+    }
+
+    const paymentMethod = payload.paymentMethod || 'CASH';
+    const refundMethod = paymentMethod === 'CASH' ? 'CASH' : 'TRANSFER';
+
+    // Pre-flight validate Vế 2 (newItems) trước khi ghi nhận Vế 1 (processReturn) để tránh lệch trạng thái khi Vế 2 lỗi
+    if (Array.isArray(payload.newItems) && payload.newItems.length > 0) {
+      const returningGoodQtyBySku = new Map();
+      for (const retIt of payload.returnItems || []) {
+        if ((retIt.condition || 'GOOD') === 'GOOD' && retIt.productSkuId) {
+          const k = String(retIt.productSkuId);
+          returningGoodQtyBySku.set(k, (returningGoodQtyBySku.get(k) || 0) + Number(retIt.quantity || 0));
+        }
+      }
+
+      for (const newIt of payload.newItems) {
+        const prod = await Product.findById(newIt.productId).lean();
+        if (!prod || !prod.isActive) {
+          throw new AppError('Sản phẩm đổi mới không tồn tại hoặc đã ngừng kinh doanh.', 404, 'PRODUCT_NOT_FOUND');
+        }
+        const sku = prod.skus?.find((s) => String(s._id) === String(newIt.productSkuId));
+        if (!sku || !sku.isActive) {
+          throw new AppError(`Biến thể SKU của '${prod.name}' không tồn tại.`, 400, 'SKU_NOT_FOUND');
+        }
+
+        const reqQty = Number(newIt.quantity || 1);
+        const inv = await BranchInventory.findOne({
+          branchId: preCheckOrder.branchId,
+          productSkuId: newIt.productSkuId
+        }).lean();
+        const availableQty = Number(inv?.quantity || 0) + (returningGoodQtyBySku.get(String(newIt.productSkuId)) || 0);
+        if (availableQty < reqQty) {
+          throw new AppError(
+            `Tồn kho chi nhánh không đủ cho sản phẩm đổi mới '${prod.name}' (khả dụng: ${availableQty}).`,
+            409,
+            'PRODUCT_OUT_OF_STOCK'
+          );
+        }
+
+        const isSerialManaged = prod.isSerialManaged !== false;
+        const cleanNewSerials = Array.isArray(newIt.serialsAssigned)
+          ? newIt.serialsAssigned.map((s) => String(s).trim().toUpperCase()).filter(Boolean)
+          : [];
+        if (isSerialManaged && cleanNewSerials.length !== reqQty) {
+          throw new AppError(
+            `Sản phẩm đổi mới '${prod.name}' quản lý theo Serial, cần gán đủ ${reqQty} mã Serial.`,
+            400,
+            'SERIAL_COUNT_MISMATCH'
+          );
+        }
+        if (cleanNewSerials.length > 0) {
+          if (new Set(cleanNewSerials).size !== cleanNewSerials.length) {
+            throw new AppError('Danh sách Serial sản phẩm đổi mới bị trùng lặp.', 400, 'VALIDATION_ERROR');
+          }
+          const dbSerials = await Serial.find({ serialNumber: { $in: cleanNewSerials } }).lean();
+          if (dbSerials.length !== cleanNewSerials.length) {
+            throw new AppError('Một số mã Serial sản phẩm đổi mới không tồn tại trong kho.', 400, 'SERIAL_NOT_FOUND');
+          }
+          for (const s of dbSerials) {
+            if (s.branchId?.toString() !== preCheckOrder.branchId?.toString()) {
+              throw new AppError(`Mã Serial '${s.serialNumber}' không thuộc chi nhánh này.`, 400, 'CROSS_BRANCH_ACCESS_DENIED');
+            }
+            if (s.status !== SERIAL_STATUS.IN_STOCK) {
+              throw new AppError(`Mã Serial '${s.serialNumber}' không khả dụng (${s.status}).`, 400, 'INVALID_SERIAL_STATUS');
+            }
+          }
+        }
+      }
+    }
+
+    const returnResult = await this.processReturn(
+      orderId,
+      {
+        items: payload.returnItems,
+        refundMethod,
+        reason: payload.reason || 'Đổi / Trả hàng trực tiếp tại quầy POS'
+      },
+      currentUser,
+      { skipShiftRecord: true, bypassApproval: true }
+    );
+
+    const originalOrder = returnResult.order;
+    const totalRefundAmount = Number(returnResult.returnRecord?.refundAmount || 0);
+
+    let newOrder = null;
+    if (Array.isArray(payload.newItems) && payload.newItems.length > 0) {
+      newOrder = await OrderService.createPosOrder(
+        {
+          branchId: originalOrder.branchId?._id || originalOrder.branchId,
+          items: payload.newItems,
+          paymentMethod,
+          customerInfo: originalOrder.customerInfo || {}
+        },
+        currentUser,
+        { skipShiftRecord: true, skipShiftCheck: true }
+      );
+    }
+
+    const newOrderTotal = Number(newOrder?.totalAmount || 0);
+    const netDelta = newOrderTotal - totalRefundAmount;
+    let shiftAdjusted = false;
+
+    if (paymentMethod === 'CASH' && netDelta !== 0) {
+      const branchId = originalOrder.branchId?._id || originalOrder.branchId;
+      const staffId = currentUser?.id || currentUser?._id;
+      try {
+        if (netDelta > 0) {
+          const updated = await PosShiftService.recordCashSale(branchId, staffId, netDelta);
+          shiftAdjusted = Boolean(updated);
+        } else {
+          const updated = await PosShiftService.recordCashRefund(branchId, staffId, Math.abs(netDelta));
+          shiftAdjusted = Boolean(updated);
+        }
+      } catch (err) {
+        console.warn('Could not record POS exchange net delta to shift:', err.message);
+      }
+    }
+
+    return {
+      originalOrder,
+      newOrder,
+      returnRecord: returnResult.returnRecord,
+      totalRefundAmount,
+      newOrderTotal,
+      netDelta,
       shiftAdjusted
     };
   }

@@ -12,7 +12,13 @@ import { sendSuccess } from '../../utils/response.js';
 export class PosShiftController {
   static openShift = catchAsync(async (req, res) => {
     const validated = openShiftSchema.parse(req.body);
-    const shift = await PosShiftService.openShift(validated, req.user);
+    const meta = {
+      lat: req.body?.lat,
+      lng: req.body?.lng,
+      ip: req.ip,
+      userAgent: req.get('user-agent') || ''
+    };
+    const shift = await PosShiftService.openShift(validated, req.user, meta);
 
     return sendSuccess(res, {
       statusCode: 201,
@@ -92,6 +98,16 @@ export class PosShiftController {
       statusCode: 200,
       message: 'Đã lưu biên bản xử lý chênh lệch két tiền cuối ca',
       data: { shift }
+    });
+  });
+
+  static getShiftDetail = catchAsync(async (req, res) => {
+    const data = await PosShiftService.getShiftDetail(req.params.id, req.user);
+
+    return sendSuccess(res, {
+      statusCode: 200,
+      message: 'Lấy chi tiết ca thu ngân thành công',
+      data
     });
   });
 }

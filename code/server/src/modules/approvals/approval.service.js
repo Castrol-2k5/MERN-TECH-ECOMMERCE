@@ -68,8 +68,29 @@ export class ApprovalService {
         if (!orderItem) {
           throw new AppError('Sản phẩm hoàn trả không tồn tại trong đơn.', 404, 'ORDER_ITEM_NOT_FOUND');
         }
-        estimatedAmount += Number(orderItem.unitPrice || 0) * Number(reqItem.quantity || 1);
+        const qtyToReturn = Number(reqItem.quantity || 1);
+        const remainingQty = Number(orderItem.quantity || 1) - Number(orderItem.returnedQuantity || 0);
+        if (qtyToReturn <= 0 || qtyToReturn > remainingQty) {
+          throw new AppError(
+            `Số lượng hoàn trả (${qtyToReturn}) vượt quá số lượng còn lại có thể trả (${remainingQty}).`,
+            400,
+            'RETURN_QUANTITY_EXCEEDED'
+          );
+        }
+        estimatedAmount += Number(orderItem.unitPrice || 0) * qtyToReturn;
       }
+      const grossItemsTotal = (order.items || []).reduce(
+        (sum, it) => sum + Number(it.unitPrice || 0) * Number(it.quantity || 1),
+        0
+      );
+      const orderDiscount = Math.max(0, Number(order.discountAmount || 0));
+      if (orderDiscount > 0 && grossItemsTotal > 0) {
+        estimatedAmount = Math.round(
+          (estimatedAmount * Math.max(0, grossItemsTotal - orderDiscount)) / grossItemsTotal
+        );
+      }
+      const maxRemainingRefundable = Math.max(0, Number(order.totalAmount || 0) - Number(order.refundedAmount || 0));
+      estimatedAmount = Math.min(estimatedAmount, maxRemainingRefundable);
       branchId = order.branchId;
       targetModel = 'Order';
       targetCode = order.orderCode;
@@ -77,9 +98,19 @@ export class ApprovalService {
         approvalLevel = APPROVAL_LEVELS.EXECUTIVE;
       }
     } else if (type === APPROVAL_TYPES.EXECUTIVE_EXPENSE) {
+      if (currentUser.role === USER_ROLES.STAFF) {
+        throw new AppError('Thu ngân không có quyền gửi yêu cầu chi phí cấp điều hành.', 403, 'FORBIDDEN');
+      }
       const expense = await BranchExpense.findById(targetId).lean();
       if (!expense) {
         throw new AppError('Không tìm thấy phiếu chi phí vận hành.', 404, 'EXPENSE_NOT_FOUND');
+      }
+      if (
+        currentUser.role !== USER_ROLES.SUPER_ADMIN &&
+        currentUser.branchId &&
+        expense.branchId?.toString() !== currentUser.branchId.toString()
+      ) {
+        throw new AppError('Bạn không thể gửi yêu cầu chi phí cho chi nhánh khác.', 403, 'CROSS_BRANCH_ACCESS_DENIED');
       }
       branchId = expense.branchId;
       targetModel = 'BranchExpense';
@@ -100,6 +131,12 @@ export class ApprovalService {
         shift.branchId.toString() !== currentUser.branchId.toString()
       ) {
         throw new AppError('Bạn không thể gửi yêu cầu chi tiền cho ca của chi nhánh khác.', 403, 'CROSS_BRANCH_ACCESS_DENIED');
+      }
+      if (
+        currentUser.role === USER_ROLES.STAFF &&
+        shift.cashierId?.toString() !== (currentUser.id || currentUser._id)?.toString()
+      ) {
+        throw new AppError('Bạn chỉ có thể gửi yêu cầu chi két cho ca trực do chính bạn mở.', 403, 'ACCESS_DENIED');
       }
       const amt = Number(payload.amount || 0);
       if (amt < 1000) {
@@ -238,10 +275,32 @@ export class ApprovalService {
   /**
    * Polling nhẹ lấy số yêu cầu đang chờ duyệt (ApprovalAlertBell)
    */
-  static async getAlerts(targetBranchId) {
+  static async getAlerts(targetBranchId, currentUser = null) {
+    if (currentUser?.role === USER_ROLES.STAFF) {
+      const since = new Date(Date.now() - 24 * 60 * 60 * 1000);
+      const staffFilter = {
+        'requestedBy.userId': currentUser.id,
+        status: { $in: [APPROVAL_STATUS.APPROVED, APPROVAL_STATUS.REJECTED] },
+        reviewedAt: { $gte: since }
+      };
+      const [pendingCount, alerts] = await Promise.all([
+        ApprovalRequest.countDocuments(staffFilter),
+        ApprovalRequest.find(staffFilter)
+          .select('requestCode type status targetCode estimatedAmount reason reviewNote reviewedBy reviewedAt branchId createdAt')
+          .populate('branchId', 'name branchCode')
+          .sort({ reviewedAt: -1 })
+          .limit(5)
+          .lean()
+      ]);
+      return { pendingCount, alerts, mode: 'STAFF_DECISIONS' };
+    }
+
     const filter = { status: APPROVAL_STATUS.PENDING };
     if (targetBranchId) {
       filter.branchId = targetBranchId;
+    }
+    if (currentUser?.role === USER_ROLES.BRANCH_MANAGER) {
+      filter.approvalLevel = APPROVAL_LEVELS.BRANCH_MANAGER;
     }
 
     const [pendingCount, alerts] = await Promise.all([
@@ -254,7 +313,7 @@ export class ApprovalService {
         .lean()
     ]);
 
-    return { pendingCount, alerts };
+    return { pendingCount, alerts, mode: 'MANAGER_PENDING' };
   }
 
   static assertReviewPermission(request, currentUser) {
@@ -303,21 +362,42 @@ export class ApprovalService {
       request.type === APPROVAL_TYPES.HIGH_VALUE_RETURN ||
       request.type === APPROVAL_TYPES.EXECUTIVE_HIGH_REFUND
     ) {
-      const res = await OrderReturnService.processReturn(
-        request.targetId.toString(),
-        {
-          items: request.payload?.items || [],
-          refundMethod: request.payload?.refundMethod || 'CASH',
-          reason: request.reason
-        },
-        currentUser,
-        { bypassApproval: true }
-      );
-      executionResult = {
-        returnCode: res.returnRecord?.returnCode,
-        refundAmount: res.returnRecord?.refundAmount,
-        orderStatus: res.order?.orderStatus
-      };
+      if (request.payload?.mode === 'POS_EXCHANGE') {
+        const res = await OrderReturnService.processPosExchange(
+          request.targetId.toString(),
+          {
+            returnItems: request.payload.returnItems || [],
+            newItems: request.payload.newItems || [],
+            paymentMethod: request.payload.paymentMethod || 'CASH',
+            reason: request.reason
+          },
+          currentUser,
+          { bypassApproval: true }
+        );
+        executionResult = {
+          returnCode: res.returnRecord?.returnCode,
+          refundAmount: res.totalRefundAmount,
+          newOrderCode: res.newOrder?.orderCode || null,
+          netDelta: res.netDelta,
+          orderStatus: res.originalOrder?.orderStatus
+        };
+      } else {
+        const res = await OrderReturnService.processReturn(
+          request.targetId.toString(),
+          {
+            items: request.payload?.items || [],
+            refundMethod: request.payload?.refundMethod || 'CASH',
+            reason: request.reason
+          },
+          currentUser,
+          { bypassApproval: true }
+        );
+        executionResult = {
+          returnCode: res.returnRecord?.returnCode,
+          refundAmount: res.returnRecord?.refundAmount,
+          orderStatus: res.order?.orderStatus
+        };
+      }
     } else if (request.type === APPROVAL_TYPES.LARGE_CASH_OUT) {
       const updatedShift = await PosShiftService.recordCashVoucher(
         request.targetId.toString(),

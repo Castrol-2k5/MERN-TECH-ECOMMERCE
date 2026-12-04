@@ -184,7 +184,11 @@ export class SerialService {
     const cleanSerial = serialNumber.trim().toUpperCase();
 
     const serial = await Serial.findOne({ serialNumber: cleanSerial })
-      .populate('productId', 'name slug images brand skus')
+      .populate({
+        path: 'productId',
+        select: 'name slug images brand skus categoryId',
+        populate: { path: 'categoryId', select: 'name slug' }
+      })
       .populate('branchId', 'name branchCode address')
       .populate('orderId', 'customerInfo shippingAddress orderCode createdAt')
       .lean();
@@ -234,6 +238,10 @@ export class SerialService {
       serialNumber: serial.serialNumber,
       productId: serial.productId?._id || null,
       productName: serial.productId?.name || '',
+      categoryName: serial.productId?.categoryId?.name || '',
+      categorySlug: serial.productId?.categoryId?.slug || '',
+      orderId: serial.orderId?._id || null,
+      orderCode: serial.orderId?.orderCode || '',
       image: sku?.images?.[0] || serial.productId?.images?.[0] || '',
       branchId: serial.branchId?._id || serial.branchId || null,
       branchPurchased: serial.branchId?.name

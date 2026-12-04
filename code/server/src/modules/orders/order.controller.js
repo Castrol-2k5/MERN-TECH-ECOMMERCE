@@ -177,6 +177,19 @@ export class OrderController {
     });
   });
 
+  static posExchangeOrder = catchAsync(async (req, res) => {
+    const { id } = req.params;
+    const result = await OrderReturnService.processPosExchange(id, req.body, req.user);
+
+    return sendSuccess(res, {
+      statusCode: result?.approvalPending ? 202 : 200,
+      message: result?.approvalPending
+        ? 'Số tiền hoàn vượt ngưỡng 5.000.000 ₫ — đã gửi yêu cầu chờ Quản lý chi nhánh phê duyệt.'
+        : 'Xử lý Đổi / Trả hàng tại quầy POS thành công',
+      data: result
+    });
+  });
+
   static createVnpayPaymentUrl = catchAsync(async (req, res) => {
     const { id } = req.params;
     const ipAddr =

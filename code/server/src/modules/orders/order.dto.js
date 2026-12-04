@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { PAYMENT_METHODS } from './order.model.js';
+import { PAYMENT_METHODS, FULFILLMENT_METHODS } from './order.model.js';
 
 const VIETNAMESE_PHONE_REGEX = /^(0|\+84)(3|5|7|8|9)[0-9]{8}$/;
 const OBJECT_ID_REGEX = /^[0-9a-fA-F]{24}$/;
@@ -58,6 +58,7 @@ export const posCheckoutSchema = z
       })
       .optional()
       .default(PAYMENT_METHODS.CASH),
+    discountAmount: z.number().min(0, 'Giảm giá không được âm').optional().default(0),
     customerInfo: z
       .object({
         fullName: z.string().trim().optional().default(''),
@@ -113,7 +114,11 @@ export const b2cCheckoutSchema = z
       .strict(),
     paymentMethod: z.enum([PAYMENT_METHODS.CASH, PAYMENT_METHODS.VNPAY, PAYMENT_METHODS.STRIPE], {
       errorMap: () => ({ message: 'Phương thức thanh toán B2C phải là CASH, VNPAY hoặc STRIPE' })
-    })
+    }),
+    fulfillmentMethod: z
+      .enum(Object.values(FULFILLMENT_METHODS))
+      .optional()
+      .default(FULFILLMENT_METHODS.DELIVERY)
   })
   .strict();
 
@@ -135,9 +140,8 @@ export const dispatchOrderSchema = z
       .optional()
       .default([]),
     orderStatus: z
-      .enum(['READY_FOR_SHIPPING', 'SHIPPING', 'COMPLETED'])
+      .enum(['READY_FOR_PICKUP', 'READY_FOR_SHIPPING', 'SHIPPING', 'COMPLETED'])
       .optional()
-      .default('READY_FOR_SHIPPING')
   })
   .strict();
 
@@ -155,12 +159,16 @@ export const trackOrderSchema = z
   .strict();
 export const completeOrderSchema = z
   .object({
+    items: z
+      .array(posOrderItemSchema)
+      .min(1, 'Đơn hàng phải có ít nhất 1 sản phẩm')
+      .optional(),
     serials: z
       .array(z.string().trim().min(1, 'Mã Serial không được để trống'))
       .optional()
       .default([]),
     paymentMethod: z
-      .enum([PAYMENT_METHODS.CASH, PAYMENT_METHODS.VNPAY])
+      .enum([PAYMENT_METHODS.CASH, PAYMENT_METHODS.BANK_TRANSFER, PAYMENT_METHODS.VNPAY])
       .optional(),
     note: z.string().trim().optional()
   })
@@ -229,5 +237,24 @@ export const returnOrderSchema = z
       .trim()
       .min(2, 'Vui lòng nhập lý do trả hàng (tối thiểu 2 ký tự)')
       .max(300, 'Lý do tối đa 300 ký tự')
+  })
+  .strict();
+
+export const posExchangeOrderSchema = z
+  .object({
+    returnItems: z
+      .array(returnOrderItemSchema, { required_error: 'Phải chọn ít nhất 1 sản phẩm trả lại' })
+      .min(1, 'Phải chọn ít nhất 1 sản phẩm để trả hoặc đổi'),
+    newItems: z.array(posOrderItemSchema).optional().default([]),
+    paymentMethod: z
+      .enum([PAYMENT_METHODS.CASH, PAYMENT_METHODS.BANK_TRANSFER, PAYMENT_METHODS.VNPAY])
+      .optional()
+      .default(PAYMENT_METHODS.CASH),
+    reason: z
+      .string()
+      .trim()
+      .max(300, 'Lý do tối đa 300 ký tự')
+      .optional()
+      .default('Đổi / Trả hàng trực tiếp tại quầy POS')
   })
   .strict();

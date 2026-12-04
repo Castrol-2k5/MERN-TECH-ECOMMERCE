@@ -13,6 +13,7 @@ router.use(authorize(USER_ROLES.STAFF, USER_ROLES.BRANCH_MANAGER, USER_ROLES.SUP
 router.post('/open', PosShiftController.openShift);
 router.get('/current', PosShiftController.getCurrentShift);
 router.get('/history', PosShiftController.getShiftHistory);
+router.get('/:id/detail', PosShiftController.getShiftDetail);
 router.get(
   '/monitor',
   authorize(USER_ROLES.BRANCH_MANAGER, USER_ROLES.SUPER_ADMIN),

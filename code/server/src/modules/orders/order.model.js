@@ -7,6 +7,11 @@ export const ORDER_TYPES = {
   POS_STORE: 'POS_STORE'
 };
 
+export const FULFILLMENT_METHODS = {
+  DELIVERY: 'DELIVERY',
+  CLICK_COLLECT: 'CLICK_COLLECT'
+};
+
 export const PAYMENT_METHODS = {
   CASH: 'CASH',
   BANK_TRANSFER: 'BANK_TRANSFER',
@@ -24,6 +29,7 @@ export const PAYMENT_STATUS = {
 export const ORDER_STATUS = {
   PENDING: 'PENDING',
   PROCESSING: 'PROCESSING',
+  READY_FOR_PICKUP: 'READY_FOR_PICKUP',
   READY_FOR_SHIPPING: 'READY_FOR_SHIPPING',
   SHIPPING: 'SHIPPING',
   COMPLETED: 'COMPLETED',
@@ -105,6 +111,14 @@ const orderSchema = new Schema(
       },
       required: [true, 'Loại đơn hàng là bắt buộc']
     },
+    fulfillmentMethod: {
+      type: String,
+      enum: {
+        values: Object.values(FULFILLMENT_METHODS),
+        message: 'Hình thức nhận hàng không hợp lệ'
+      },
+      default: FULFILLMENT_METHODS.DELIVERY
+    },
     customerId: {
       type: Schema.Types.ObjectId,
       ref: 'User',
@@ -144,6 +158,11 @@ const orderSchema = new Schema(
         validator: (v) => Array.isArray(v) && v.length > 0,
         message: 'Đơn hàng phải chứa ít nhất 1 sản phẩm'
       }
+    },
+    discountAmount: {
+      type: Number,
+      default: 0,
+      min: [0, 'Giảm giá không được âm']
     },
     totalAmount: {
       type: Number,

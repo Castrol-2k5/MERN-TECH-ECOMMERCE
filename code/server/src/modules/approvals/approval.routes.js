@@ -13,7 +13,7 @@ router.use(authorize(USER_ROLES.STAFF, USER_ROLES.BRANCH_MANAGER, USER_ROLES.SUP
 
 router.get(
   '/alerts',
-  authorize(USER_ROLES.BRANCH_MANAGER, USER_ROLES.SUPER_ADMIN),
+  authorize(USER_ROLES.STAFF, USER_ROLES.BRANCH_MANAGER, USER_ROLES.SUPER_ADMIN),
   scopeBranch,
   ApprovalController.getAlerts
 );

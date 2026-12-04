@@ -25,7 +25,7 @@ export class ApprovalController {
 
   static getAlerts = catchAsync(async (req, res) => {
     const targetBranchId = req.scopedBranchId || req.query.branchId || null;
-    const data = await ApprovalService.getAlerts(targetBranchId);
+    const data = await ApprovalService.getAlerts(targetBranchId, req.user);
 
     return sendSuccess(res, {
       statusCode: 200,

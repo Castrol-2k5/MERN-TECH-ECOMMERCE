@@ -1,6 +1,6 @@
 import mongoose from 'mongoose';
 import crypto from 'crypto';
-import { Order, ORDER_TYPES, PAYMENT_STATUS, ORDER_STATUS, PAYMENT_METHODS } from './order.model.js';
+import { Order, ORDER_TYPES, FULFILLMENT_METHODS, PAYMENT_STATUS, ORDER_STATUS, PAYMENT_METHODS } from './order.model.js';
 import { BranchInventory } from '../inventory/inventory.model.js';
 import { Serial, SERIAL_STATUS } from '../serials/serial.model.js';
 import { Product } from '../products/product.model.js';
@@ -10,9 +10,11 @@ import { User, USER_ROLES } from '../users/user.model.js';
 import { VnpayService } from './vnpay.service.js';
 import { env } from '../../config/environment.js';
 import { PosShiftService } from '../shifts/posShift.service.js';
+import { PosShift, SHIFT_STATUS } from '../shifts/posShift.model.js';
 import { SettlementService } from '../accounting/settlement.service.js';
 import { AuditLogService } from '../audit/auditLog.service.js';
 import { AUDIT_ACTIONS } from '../audit/auditLog.model.js';
+import { APPROVAL_THRESHOLDS } from '../approvals/approval.model.js';
 
 export class OrderService {
   /**
@@ -33,7 +35,7 @@ export class OrderService {
    * Quyền: STAFF, BRANCH_MANAGER, SUPER_ADMIN
    * Thực thi: Xác thực Serial -> Trừ tồn kho Atomic -> Chuyển Serial sang SOLD & kích hoạt BH -> Tạo Order
    */
-  static async createPosOrder(payload, currentUser) {
+  static async createPosOrder(payload, currentUser, options = {}) {
     let branchId = payload.branchId;
 
     if (currentUser.role === USER_ROLES.STAFF || currentUser.role === USER_ROLES.BRANCH_MANAGER) {
@@ -51,6 +53,13 @@ export class OrderService {
     const branch = await Branch.findById(branchId).lean();
     if (!branch || !branch.isActive) {
       throw new AppError('Chi nhánh không tồn tại hoặc đã tạm dừng hoạt động.', 404, 'BRANCH_NOT_FOUND');
+    }
+
+    if (!options.skipShiftCheck) {
+      const openShift = await PosShift.findOne({ branchId, status: SHIFT_STATUS.OPEN }).lean();
+      if (!openShift) {
+        throw new AppError('Vui lòng mở ca bán hàng trước khi thực hiện thanh toán tại quầy POS.', 400, 'SHIFT_NOT_OPEN');
+      }
     }
 
     const enrichedItems = [];
@@ -171,6 +180,34 @@ export class OrderService {
     }
 
     // 3. Khởi tạo mã đơn và tạo bản ghi Order
+    const rawDiscount = Number(payload.discountAmount || 0);
+    if (rawDiscount < 0 || rawDiscount > calculatedTotal) {
+      throw new AppError('Số tiền giảm giá vượt quá tổng giá trị đơn hàng', 400, 'INVALID_DISCOUNT');
+    }
+    if (currentUser.role === USER_ROLES.STAFF) {
+      const maxStaffDiscount = Math.min(500000, Math.floor(calculatedTotal * 0.05));
+      if (rawDiscount > maxStaffDiscount) {
+        throw new AppError(
+          `Thu ngân chỉ được giảm giá tối đa ${maxStaffDiscount.toLocaleString('vi-VN')}đ (5% hoặc 500.000đ)`,
+          403,
+          'DISCOUNT_LIMIT_EXCEEDED'
+        );
+      }
+    }
+    const finalTotal = Math.max(0, calculatedTotal - rawDiscount);
+    calculatedTotal = finalTotal;
+
+    let linkedCustomerId = null;
+    const rawPhone = payload.customerInfo?.phone?.trim();
+    if (rawPhone) {
+      const phoneVariants = OrderService.buildPhoneVariants(rawPhone);
+      if (phoneVariants.length > 0) {
+        const matchedCustomer = await User.findOne({ phone: { $in: phoneVariants } }).select('_id').lean();
+        if (matchedCustomer) {
+          linkedCustomerId = matchedCustomer._id;
+        }
+      }
+    }
     let orderCode;
     let isCodeUnique = false;
     while (!isCodeUnique) {
@@ -184,7 +221,8 @@ export class OrderService {
       orderType: ORDER_TYPES.POS_STORE,
       branchId,
       staffId: currentUser.id || currentUser._id,
-      customerId: null,
+      customerId: linkedCustomerId,
+      discountAmount: rawDiscount,
       customerInfo: payload.customerInfo || {},
       items: enrichedItems,
       totalAmount: calculatedTotal,
@@ -212,9 +250,9 @@ export class OrderService {
       );
     }
 
-    if (order.paymentMethod === PAYMENT_METHODS.CASH) {
+    if (!options.skipShiftRecord && order.paymentMethod === PAYMENT_METHODS.CASH) {
       try {
-        await PosShiftService.recordCashSale(branchId, currentUser.id || currentUser._id, calculatedTotal);
+        await PosShiftService.recordCashSale(branchId, currentUser.id || currentUser._id, finalTotal);
       } catch (shiftErr) {
         console.warn('Could not record cash sale to POS shift:', shiftErr.message);
       }
@@ -251,7 +289,7 @@ export class OrderService {
    * Thực thi: Atomic Virtual Holding (giữ tồn kho) -> Khởi tạo Order PENDING
    */
   static async createB2cOrder(payload, currentUser) {
-    const { branchId, items, shippingAddress, paymentMethod } = payload;
+    const { branchId, items, shippingAddress, paymentMethod, fulfillmentMethod = FULFILLMENT_METHODS.DELIVERY } = payload;
 
     const branch = await Branch.findById(branchId).lean();
     if (!branch || !branch.isActive) {
@@ -334,6 +372,7 @@ export class OrderService {
     const order = await Order.create({
       orderCode,
       orderType: ORDER_TYPES.B2C_ONLINE,
+      fulfillmentMethod,
       branchId,
       customerId: currentUser?.id || currentUser?._id || null,
       customerInfo: {
@@ -399,6 +438,9 @@ export class OrderService {
     if (query.orderType && Object.values(ORDER_TYPES).includes(query.orderType)) {
       filter.orderType = query.orderType;
     }
+    if (query.fulfillmentMethod) {
+      filter.fulfillmentMethod = query.fulfillmentMethod;
+    }
     if (query.orderStatus && Object.values(ORDER_STATUS).includes(query.orderStatus)) {
       filter.orderStatus = query.orderStatus;
     }
@@ -462,6 +504,9 @@ export class OrderService {
     }
     if (query.orderType) {
       filter.orderType = query.orderType;
+    }
+    if (query.fulfillmentMethod) {
+      filter.fulfillmentMethod = query.fulfillmentMethod;
     }
     if (query.search && String(query.search).trim()) {
       const q = String(query.search).trim();
@@ -762,6 +807,14 @@ export class OrderService {
    */
   static async dispatchOrder(orderId, payload, currentUser) {
     const { serials, orderStatus } = payload;
+    const preCheckOrder = await Order.findById(orderId).select('orderStatus').lean();
+    if (preCheckOrder && ![ORDER_STATUS.PENDING, ORDER_STATUS.PROCESSING].includes(preCheckOrder.orderStatus)) {
+      throw new AppError(
+        `Chỉ có thể đóng gói đơn hàng ở trạng thái PENDING hoặc PROCESSING (hiện tại: ${preCheckOrder.orderStatus}).`,
+        400,
+        'INVALID_ORDER_STATUS'
+      );
+    }
     const order = await Order.findById(orderId);
     if (!order) {
       throw new AppError('Không tìm thấy đơn hàng cần đóng gói.', 404, 'ORDER_NOT_FOUND');
@@ -828,25 +881,19 @@ export class OrderService {
         }
       }
 
-      // Cập nhật trạng thái Serial sang SOLD và kích hoạt bảo hành
-      const now = new Date();
-      const warrantyEndDate = new Date(now);
-      warrantyEndDate.setFullYear(warrantyEndDate.getFullYear() + 1);
-
+      // Giữ Serial ở trạng thái RESERVED cho đơn hàng; bảo hành chỉ kích hoạt khi COMPLETED
       await Serial.updateMany(
         { serialNumber: { $in: cleanSerials } },
         {
           $set: {
-            status: SERIAL_STATUS.SOLD,
-            soldAt: now,
-            warrantyEndDate,
+            status: SERIAL_STATUS.RESERVED,
             orderId: order._id
           }
         }
       );
     }
 
-    order.orderStatus = orderStatus || ORDER_STATUS.READY_FOR_SHIPPING;
+    order.orderStatus = orderStatus || (order.fulfillmentMethod === FULFILLMENT_METHODS.CLICK_COLLECT ? ORDER_STATUS.READY_FOR_PICKUP : ORDER_STATUS.READY_FOR_SHIPPING);
     await order.save();
 
     return order;
@@ -859,6 +906,131 @@ export class OrderService {
    * Bàn giao máy và hoàn tất đơn hàng Click & Collect tại quầy
    * Quyền: SUPER_ADMIN, BRANCH_MANAGER, STAFF
    */
+  static async applyCounterItemEdits(order, nextItemsPayload) {
+    const branchId = order.branchId;
+    const oldSerials = (order.items || []).flatMap((it) => it.serialsAssigned || []);
+    const oldQtyMap = new Map();
+    (order.items || []).forEach((it) => {
+      const k = String(it.productSkuId);
+      oldQtyMap.set(k, (oldQtyMap.get(k) || 0) + Number(it.quantity || 1));
+    });
+
+    const newQtyMap = new Map();
+    const enrichedItems = [];
+    const newSerialsAll = [];
+    let calculatedTotal = 0;
+
+    for (const item of nextItemsPayload) {
+      const product = await Product.findById(item.productId).lean();
+      if (!product || !product.isActive) {
+        throw new AppError('Sản phẩm không tồn tại hoặc đã ngừng kinh doanh.', 404, 'PRODUCT_NOT_FOUND');
+      }
+      const sku = product.skus?.find((s) => s._id.toString() === item.productSkuId.toString());
+      if (!sku || !sku.isActive) {
+        throw new AppError(`Biến thể SKU của '${product.name}' không tồn tại.`, 400, 'SKU_NOT_FOUND');
+      }
+
+      const isSerialManaged = product.isSerialManaged !== false;
+      const cleanSerials = Array.isArray(item.serialsAssigned)
+        ? item.serialsAssigned.map((s) => String(s).trim().toUpperCase()).filter(Boolean)
+        : [];
+
+      if (isSerialManaged && cleanSerials.length !== item.quantity) {
+        throw new AppError(
+          `Sản phẩm '${product.name}' quản lý theo Serial, cần đủ ${item.quantity} mã Serial.`,
+          400,
+          'SERIAL_COUNT_MISMATCH'
+        );
+      }
+
+      if (cleanSerials.length > 0) {
+        if (new Set(cleanSerials).size !== cleanSerials.length) {
+        throw new AppError('Danh sách Serial gán vào đơn chứa mã trùng lặp.', 400, 'VALIDATION_ERROR');
+      }
+      const foundSerials = await Serial.find({ serialNumber: { $in: cleanSerials } });
+        if (foundSerials.length !== cleanSerials.length) {
+          throw new AppError('Một số mã Serial/IMEI không tồn tại trong kho.', 400, 'SERIAL_NOT_FOUND');
+        }
+        for (const s of foundSerials) {
+          const belongsToThisOrder = s.orderId?.toString() === order._id.toString();
+          if (!belongsToThisOrder && (s.status !== SERIAL_STATUS.IN_STOCK || s.branchId.toString() !== branchId.toString())) {
+            throw new AppError(`Mã Serial '${s.serialNumber}' không khả dụng tại chi nhánh này.`, 400, 'INVALID_SERIAL_STATUS');
+          }
+        }
+        newSerialsAll.push(...cleanSerials);
+      }
+
+      const skuKey = String(sku._id);
+      newQtyMap.set(skuKey, (newQtyMap.get(skuKey) || 0) + Number(item.quantity || 1));
+
+      const unitPrice = sku.salePrice || sku.price || 0;
+      const subtotal = unitPrice * Number(item.quantity || 1);
+      calculatedTotal += subtotal;
+
+      enrichedItems.push({
+        productId: product._id,
+        productSkuId: sku._id,
+        productName: product.name,
+        sku: sku.sku,
+        quantity: Number(item.quantity || 1),
+        unitPrice,
+        costPrice: Math.max(0, Number(sku.costPrice || 0)),
+        subtotal,
+        serialsAssigned: cleanSerials
+      });
+    }
+
+    // Đối trừ chênh lệch tồn kho (trừ thêm nếu tăng, hoàn lại nếu giảm/bỏ)
+    const allSkuKeys = new Set([...oldQtyMap.keys(), ...newQtyMap.keys()]);
+    const extraDeducted = [];
+    try {
+      for (const skuKey of allSkuKeys) {
+        const delta = (newQtyMap.get(skuKey) || 0) - (oldQtyMap.get(skuKey) || 0);
+        if (delta > 0) {
+          const updatedInv = await BranchInventory.findOneAndUpdate(
+            { branchId, productSkuId: skuKey, quantity: { $gte: delta } },
+            { $inc: { quantity: -delta } },
+            { new: true }
+          );
+          if (!updatedInv) {
+            throw new AppError('Tồn kho chi nhánh không đủ cho sản phẩm vừa thêm/tăng số lượng.', 409, 'PRODUCT_OUT_OF_STOCK');
+          }
+          extraDeducted.push({ branchId, productSkuId: skuKey, quantity: delta });
+        }
+      }
+      for (const skuKey of allSkuKeys) {
+        const delta = (newQtyMap.get(skuKey) || 0) - (oldQtyMap.get(skuKey) || 0);
+        if (delta < 0) {
+          await BranchInventory.updateOne(
+            { branchId, productSkuId: skuKey },
+            { $inc: { quantity: Math.abs(delta) } }
+          );
+        }
+      }
+    } catch (err) {
+      for (const d of extraDeducted) {
+        await BranchInventory.updateOne(
+          { branchId: d.branchId, productSkuId: d.productSkuId },
+          { $inc: { quantity: d.quantity } }
+        );
+      }
+      throw err;
+    }
+
+    // Nhả Serial cũ không còn nằm trong đơn mới
+    const newSerialSet = new Set(newSerialsAll);
+    const removedSerials = oldSerials.filter((sn) => !newSerialSet.has(String(sn).toUpperCase()));
+    if (removedSerials.length > 0) {
+      await Serial.updateMany(
+        { serialNumber: { $in: removedSerials } },
+        { $set: { status: SERIAL_STATUS.IN_STOCK, soldAt: null, warrantyEndDate: null, orderId: null } }
+      );
+    }
+
+    order.items = enrichedItems;
+    order.totalAmount = calculatedTotal;
+  }
+
   static async completeOrder(orderId, payload = {}, currentUser) {
     const order = await Order.findById(orderId);
     if (!order) {
@@ -880,9 +1052,46 @@ export class OrderService {
       throw new AppError('Không thể hoàn tất đơn hàng đã bị hủy.', 400, 'ORDER_ALREADY_CANCELLED');
     }
 
-    const { serials, paymentMethod } = payload;
-    if (Array.isArray(serials) && serials.length > 0) {
+    if (order.fulfillmentMethod === FULFILLMENT_METHODS.CLICK_COLLECT && order.branchId) {
+      const openShift = await PosShift.findOne({ branchId: order.branchId, status: SHIFT_STATUS.OPEN }).lean();
+      if (!openShift) {
+        throw new AppError('Vui lòng mở ca bán hàng trước khi bàn giao đơn Click & Collect tại quầy.', 400, 'SHIFT_NOT_OPEN');
+      }
+    }
+
+    const previousTotal = Number(order.totalAmount || 0);
+    const wasPaidOnline = order.paymentStatus === PAYMENT_STATUS.PAID;
+    const { serials, paymentMethod, items: nextItemsPayload } = payload;
+    if (
+      wasPaidOnline &&
+      currentUser?.role === USER_ROLES.STAFF &&
+      Array.isArray(nextItemsPayload) &&
+      nextItemsPayload.length > 0
+    ) {
+      let estimatedNewTotal = 0;
+      for (const nextIt of nextItemsPayload) {
+        const p = await Product.findById(nextIt.productId).select('skus').lean();
+        const s = p?.skus?.find((sk) => sk._id.toString() === String(nextIt.productSkuId));
+        if (s) {
+          estimatedNewTotal += Number(s.salePrice || s.price || 0) * Number(nextIt.quantity || 1);
+        }
+      }
+      const estimatedDelta = estimatedNewTotal - previousTotal;
+      if (estimatedDelta < -APPROVAL_THRESHOLDS.HIGH_VALUE_RETURN_VND) {
+        throw new AppError(
+          `Số tiền hoàn chênh lệch ${Math.abs(estimatedDelta).toLocaleString('vi-VN')} ₫ vượt ngưỡng ${APPROVAL_THRESHOLDS.HIGH_VALUE_RETURN_VND.toLocaleString('vi-VN')} ₫, cần Quản lý Chi nhánh phê duyệt.`,
+          403,
+          'APPROVAL_REQUIRED'
+        );
+      }
+    }
+    if (Array.isArray(nextItemsPayload) && nextItemsPayload.length > 0) {
+      await this.applyCounterItemEdits(order, nextItemsPayload);
+    } else if (Array.isArray(serials) && serials.length > 0) {
       const cleanSerials = serials.map((s) => String(s).trim().toUpperCase()).filter(Boolean);
+      if (new Set(cleanSerials).size !== cleanSerials.length) {
+        throw new AppError('Danh sách Serial gán vào đơn chứa mã trùng lặp.', 400, 'VALIDATION_ERROR');
+      }
       const foundSerials = await Serial.find({ serialNumber: { $in: cleanSerials } });
 
       if (foundSerials.length !== cleanSerials.length) {
@@ -890,6 +1099,13 @@ export class OrderService {
       }
 
       for (const s of foundSerials) {
+        if (order.branchId && s.branchId?.toString() !== order.branchId.toString()) {
+          throw new AppError(
+            `Mã Serial '${s.serialNumber}' không thuộc kho của chi nhánh xử lý đơn hàng.`,
+            400,
+            'CROSS_BRANCH_ACCESS_DENIED'
+          );
+        }
         if (s.status !== SERIAL_STATUS.IN_STOCK && s.orderId?.toString() !== order._id.toString()) {
           throw new AppError(`Mã Serial '${s.serialNumber}' không khả dụng để xuất bán.`, 400, 'INVALID_SERIAL_STATUS');
         }
@@ -899,6 +1115,23 @@ export class OrderService {
       for (const item of order.items) {
         item.serialsAssigned = cleanSerials.slice(offset, offset + (item.quantity || 1));
         offset += item.quantity || 1;
+      }
+    }
+
+    const itemProdIds = (order.items || []).map((it) => it.productId).filter(Boolean);
+    const itemProdDocs = await Product.find({ _id: { $in: itemProdIds } }).select("_id isSerialManaged name").lean();
+    const itemProdMap = new Map(itemProdDocs.map((pr) => [String(pr._id), pr]));
+    for (const item of order.items || []) {
+      const prod = itemProdMap.get(String(item.productId));
+      const isSerialManaged = prod ? prod.isSerialManaged !== false : true;
+      const assignedLen = Array.isArray(item.serialsAssigned) ? item.serialsAssigned.length : 0;
+      const reqQty = Number(item.quantity || 1);
+      if (isSerialManaged && assignedLen !== reqQty) {
+        throw new AppError(
+          `Sản phẩm '${item.productName || prod?.name || ''}' quản lý theo Serial, cần gán đủ ${reqQty} mã Serial trước khi bàn giao.`,
+          400,
+          'SERIAL_COUNT_MISMATCH'
+        );
       }
     }
 
@@ -921,6 +1154,8 @@ export class OrderService {
       );
     }
 
+    const prepaidAmount = wasPaidOnline ? previousTotal : 0;
+    const netDelta = Number(order.totalAmount || 0) - prepaidAmount;
     order.orderStatus = ORDER_STATUS.COMPLETED;
     order.paymentStatus = PAYMENT_STATUS.PAID;
     if (paymentMethod) {
@@ -929,6 +1164,26 @@ export class OrderService {
     order.staffId = currentUser.id || currentUser._id;
     order.completedAt = new Date();
     await order.save();
+
+    if (order.paymentMethod === PAYMENT_METHODS.CASH && netDelta !== 0) {
+      try {
+        if (netDelta > 0) {
+          await PosShiftService.recordCashSale(
+            order.branchId,
+            currentUser.id || currentUser._id,
+            netDelta
+          );
+        } else {
+          await PosShiftService.recordCashRefund(
+            order.branchId,
+            currentUser.id || currentUser._id,
+            Math.abs(netDelta)
+          );
+        }
+      } catch (shiftErr) {
+        console.warn('Could not record pickup cash delta to POS shift:', shiftErr.message);
+      }
+    }
 
     try {
       await SettlementService.recordOrderSettlement(order);
@@ -1131,13 +1386,20 @@ export class OrderService {
    */
   static async exchangeSku(orderId, payload, currentUser) {
     const { oldProductSkuId, newProductSkuId, newSerialNumber, paymentMethod = 'CASH', note } = payload;
+    if (currentUser?.role !== USER_ROLES.SUPER_ADMIN) {
+      const targetOrd = await Order.findById(orderId).select('branchId').lean();
+      const orderBranchId = targetOrd?.branchId?.toString();
+      if (orderBranchId && orderBranchId !== currentUser?.branchId?.toString()) {
+        throw new AppError('Bạn không có quyền đổi SKU cho đơn hàng thuộc chi nhánh khác.', 403, 'CROSS_BRANCH_ACCESS_DENIED');
+      }
+    }
 
     const order = await Order.findById(orderId);
     if (!order) {
       throw new AppError('Không tìm thấy đơn hàng cần đổi SKU.', 404, 'ORDER_NOT_FOUND');
     }
 
-    if (order.orderStatus === ORDER_STATUS.COMPLETED || order.orderStatus === ORDER_STATUS.CANCELLED) {
+    if ([ORDER_STATUS.COMPLETED, ORDER_STATUS.CANCELLED, ORDER_STATUS.RETURNED, ORDER_STATUS.PARTIALLY_RETURNED].includes(order.orderStatus)) {
       throw new AppError(
         `Không thể đổi SKU cho đơn hàng ở trạng thái ${order.orderStatus}.`,
         400,
@@ -1170,16 +1432,49 @@ export class OrderService {
       throw new AppError('Đơn hàng chưa được gắn với chi nhánh cụ thể.', 400, 'ORDER_NO_BRANCH');
     }
 
-    const newInventory = await BranchInventory.findOne({ branchId, productSkuId: newProductSkuId });
-    if (!newInventory || newInventory.quantity < oldItem.quantity) {
+    // 3. Pre-flight validate mã Serial mới (nếu có) trước khi thay đổi tồn kho
+    let newSerials = [];
+    let serialDocToReserve = null;
+    if (newSerialNumber && newSerialNumber.trim()) {
+      const cleanSerial = newSerialNumber.trim().toUpperCase();
+      serialDocToReserve = await Serial.findOne({
+        serialNumber: cleanSerial,
+        productSkuId: newProductSkuId,
+        branchId
+      });
+      if (!serialDocToReserve) {
+        throw new AppError(
+          `Mã Serial/IMEI ${cleanSerial} không tồn tại hoặc không thuộc chi nhánh này.`,
+          400,
+          'INVALID_SERIAL'
+        );
+      }
+      if (serialDocToReserve.status !== SERIAL_STATUS.IN_STOCK) {
+        throw new AppError(
+          `Mã Serial ${cleanSerial} đang ở trạng thái ${serialDocToReserve.status}, không thể gán.`,
+          400,
+          'SERIAL_NOT_AVAILABLE'
+        );
+      }
+      newSerials = [cleanSerial];
+    }
+
+    // 4. Trừ tồn kho Atomic SKU mới trước khi hoàn kho/Serial cũ
+    const updatedNewInv = await BranchInventory.findOneAndUpdate(
+      { branchId, productSkuId: newProductSkuId, quantity: { $gte: oldItem.quantity } },
+      { $inc: { quantity: -oldItem.quantity } },
+      { new: true }
+    );
+    if (!updatedNewInv) {
+      const curInv = await BranchInventory.findOne({ branchId, productSkuId: newProductSkuId }).lean();
       throw new AppError(
-        `Chi nhánh hiện không đủ tồn kho SKU mới (${targetSku.sku}). Số lượng tồn khả dụng: ${newInventory?.quantity || 0}.`,
+        `Chi nhánh hiện không đủ tồn kho SKU mới (${targetSku.sku}). Số lượng tồn khả dụng: ${curInv?.quantity || 0}.`,
         400,
         'INSUFFICIENT_STOCK'
       );
     }
 
-    // 4. Hoàn trả tồn kho và Serial của SKU cũ
+    // 5. Hoàn trả tồn kho và Serial của SKU cũ
     await BranchInventory.updateOne(
       { branchId, productSkuId: oldItem.productSkuId },
       { $inc: { quantity: oldItem.quantity } }
@@ -1200,37 +1495,10 @@ export class OrderService {
       );
     }
 
-    // 5. Trừ tồn kho SKU mới
-    await BranchInventory.updateOne(
-      { branchId, productSkuId: newProductSkuId },
-      { $inc: { quantity: -oldItem.quantity } }
-    );
-
-    // 6. Xử lý mã Serial mới nếu nhân viên quét tại quầy
-    let newSerials = [];
-    if (newSerialNumber && newSerialNumber.trim()) {
-      const cleanSerial = newSerialNumber.trim().toUpperCase();
-      const serialDoc = await Serial.findOne({
-        serialNumber: cleanSerial,
-        productSkuId: newProductSkuId,
-        branchId
-      });
-      if (!serialDoc) {
-        throw new AppError(
-          `Mã Serial/IMEI ${cleanSerial} không tồn tại hoặc không thuộc chi nhánh này.`,
-          400,
-          'INVALID_SERIAL'
-        );
-      }
-      if (serialDoc.status !== SERIAL_STATUS.IN_STOCK) {
-        throw new AppError(
-          `Mã Serial ${cleanSerial} đang ở trạng thái ${serialDoc.status}, không thể gán.`,
-          400,
-          'SERIAL_NOT_AVAILABLE'
-        );
-      }
+    // 6. Giữ Serial mới ở trạng thái RESERVED cho đơn hàng
+    if (serialDocToReserve) {
       await Serial.updateOne(
-        { _id: serialDoc._id },
+        { _id: serialDocToReserve._id },
         {
           $set: {
             status: SERIAL_STATUS.RESERVED,
@@ -1239,7 +1507,6 @@ export class OrderService {
           }
         }
       );
-      newSerials = [cleanSerial];
     }
 
     // 7. Tính toán chênh lệch giá

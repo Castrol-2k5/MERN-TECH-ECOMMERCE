@@ -15,7 +15,7 @@ import {
   PAYMENT_STATUS
 } from '../../src/modules/orders/order.model.js';
 import { PosShift, SHIFT_STATUS } from '../../src/modules/shifts/posShift.model.js';
-import { APPROVAL_TYPES, APPROVAL_STATUS } from '../../src/modules/approvals/approval.model.js';
+import { ApprovalRequest, APPROVAL_TYPES, APPROVAL_LEVELS, APPROVAL_STATUS } from '../../src/modules/approvals/approval.model.js';
 
 setupTestDB();
 
@@ -348,6 +348,150 @@ describe('Branch Manager Wave 2: Cash Monitor, Discrepancy Resolution & Privileg
 
       const ordStillCompleted = await Order.findById(posOrderHigh._id).lean();
       expect(ordStillCompleted.orderStatus).toBe(ORDER_STATUS.COMPLETED);
+    });
+  });
+
+  describe('Wave 4: Approval Security, Discount Cap & 2-Way Bell Alerts', () => {
+    it('Chặn STAFF gửi LARGE_CASH_OUT vào ca của đồng nghiệp (403 ACCESS_DENIED) & chặn STAFF gửi EXECUTIVE_EXPENSE (403 FORBIDDEN)', async () => {
+      const otherStaff = await User.create({
+        fullName: 'Staff A2',
+        email: 'staff.a2.appr@techstore.com',
+        phone: '0909333444',
+        passwordHash: 'Pass@123',
+        role: USER_ROLES.STAFF,
+        branchId: branchA._id,
+        isActive: true
+      });
+      const otherShift = await PosShift.create({
+        shiftCode: 'SHF-OTHER-A2',
+        branchId: branchA._id,
+        cashierId: otherStaff._id,
+        openedAt: new Date(),
+        status: SHIFT_STATUS.OPEN,
+        openingBalance: 3000000,
+        expectedEndingBalance: 3000000
+      });
+
+      const resOtherShift = await request(app)
+        .post('/api/v1/approvals')
+        .set('Authorization', `Bearer ${staffAToken}`)
+        .send({
+          type: APPROVAL_TYPES.LARGE_CASH_OUT,
+          targetId: otherShift._id.toString(),
+          reason: 'Chi hộ ca đồng nghiệp',
+          payload: { category: 'Khác', amount: 1500000 }
+        });
+      expect(resOtherShift.status).toBe(403);
+      expect(resOtherShift.body.errorCode).toBe('ACCESS_DENIED');
+
+      const resExec = await request(app)
+        .post('/api/v1/approvals')
+        .set('Authorization', `Bearer ${staffAToken}`)
+        .send({
+          type: APPROVAL_TYPES.EXECUTIVE_EXPENSE,
+          targetId: new mongoose.Types.ObjectId().toString(),
+          reason: 'Thu ngân không được gửi chi phí cấp HQ'
+        });
+      expect(resExec.status).toBe(403);
+      expect(resExec.body.errorCode).toBe('FORBIDDEN');
+    });
+
+    it('HIGH_VALUE_RETURN chuẩn hóa estimatedAmount theo discountAmount & chặn vượt remainingQty (RETURN_QUANTITY_EXCEEDED)', async () => {
+      const discOrd = await Order.create({
+        orderCode: 'ORD-W4-DISC-01',
+        orderType: ORDER_TYPES.POS_STORE,
+        branchId: branchA._id,
+        staffId: staffA._id,
+        customerInfo: { fullName: 'Khách Giảm Giá W4', phone: '0909777111' },
+        items: [
+          {
+            productId: posOrderHigh.items[0].productId,
+            productSkuId: skuId,
+            productName: 'MacBook Pro W4',
+            sku: 'MBP-W4',
+            quantity: 1,
+            unitPrice: 28000000,
+            subtotal: 28000000,
+            serialsAssigned: []
+          }
+        ],
+        discountAmount: 500000,
+        totalAmount: 27500000,
+        paymentMethod: PAYMENT_METHODS.CASH,
+        paymentStatus: PAYMENT_STATUS.PAID,
+        orderStatus: ORDER_STATUS.COMPLETED
+      });
+
+      const resOverQty = await request(app)
+        .post('/api/v1/approvals')
+        .set('Authorization', `Bearer ${staffAToken}`)
+        .send({
+          type: APPROVAL_TYPES.HIGH_VALUE_RETURN,
+          targetId: discOrd._id.toString(),
+          reason: 'Trả vượt số lượng',
+          payload: { items: [{ productSkuId: skuId.toString(), quantity: 2 }] }
+        });
+      expect(resOverQty.status).toBe(400);
+      expect(resOverQty.body.errorCode).toBe('RETURN_QUANTITY_EXCEEDED');
+
+      const resValid = await request(app)
+        .post('/api/v1/approvals')
+        .set('Authorization', `Bearer ${staffAToken}`)
+        .send({
+          type: APPROVAL_TYPES.HIGH_VALUE_RETURN,
+          targetId: discOrd._id.toString(),
+          reason: 'Hoàn đơn có chiết khấu',
+          payload: { items: [{ productSkuId: skuId.toString(), quantity: 1 }] }
+        });
+      expect(resValid.status).toBe(201);
+      expect(resValid.body.data.request.estimatedAmount).toBe(27500000);
+    });
+
+    it('getAlerts của BRANCH_MANAGER bỏ qua yêu cầu cấp EXECUTIVE & STAFF nhận mode STAFF_DECISIONS trong 24h', async () => {
+      await ApprovalRequest.create([
+        {
+          requestCode: 'APR-W4-EXEC-HIDDEN',
+          branchId: branchA._id,
+          type: APPROVAL_TYPES.EXECUTIVE_EXPENSE,
+          approvalLevel: APPROVAL_LEVELS.EXECUTIVE,
+          status: APPROVAL_STATUS.PENDING,
+          requestedBy: { userId: managerA._id, fullName: managerA.fullName, role: USER_ROLES.BRANCH_MANAGER },
+          targetModel: 'BranchExpense',
+          targetId: new mongoose.Types.ObjectId(),
+          targetCode: 'EXP-W4-01',
+          estimatedAmount: 15000000,
+          reason: 'Chi phí cấp HQ'
+        },
+        {
+          requestCode: 'APR-W4-STAFF-DONE',
+          branchId: branchA._id,
+          type: APPROVAL_TYPES.LARGE_CASH_OUT,
+          approvalLevel: APPROVAL_LEVELS.BRANCH_MANAGER,
+          status: APPROVAL_STATUS.APPROVED,
+          requestedBy: { userId: staffA._id, fullName: staffA.fullName, role: USER_ROLES.STAFF },
+          targetModel: 'PosShift',
+          targetId: openShift._id,
+          targetCode: openShift.shiftCode,
+          estimatedAmount: 1500000,
+          reason: 'Đã duyệt chi',
+          reviewedBy: { userId: managerA._id, fullName: managerA.fullName },
+          reviewedAt: new Date()
+        }
+      ]);
+
+      const mgrAlerts = await request(app)
+        .get('/api/v1/approvals/alerts')
+        .set('Authorization', `Bearer ${managerAToken}`);
+      expect(mgrAlerts.status).toBe(200);
+      expect(mgrAlerts.body.data.mode).toBe('MANAGER_PENDING');
+      expect(mgrAlerts.body.data.pendingCount).toBe(0);
+
+      const staffAlerts = await request(app)
+        .get('/api/v1/approvals/alerts')
+        .set('Authorization', `Bearer ${staffAToken}`);
+      expect(staffAlerts.status).toBe(200);
+      expect(staffAlerts.body.data.mode).toBe('STAFF_DECISIONS');
+      expect(staffAlerts.body.data.pendingCount).toBe(1);
     });
   });
 });

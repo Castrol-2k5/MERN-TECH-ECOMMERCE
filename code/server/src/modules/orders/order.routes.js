@@ -9,7 +9,8 @@ import {
   completeOrderSchema,
   cancelOrderSchema,
   exchangeOrderSkuSchema,
-  returnOrderSchema
+  returnOrderSchema,
+  posExchangeOrderSchema
 } from './order.dto.js';
 import { validateDto } from '../../middlewares/validate.middleware.js';
 import { protect, optionalProtect } from '../../middlewares/auth.middleware.js';
@@ -126,6 +127,15 @@ router.post(
   authorize(USER_ROLES.SUPER_ADMIN, USER_ROLES.BRANCH_MANAGER, USER_ROLES.STAFF),
   validateDto(returnOrderSchema),
   OrderController.returnOrder
+);
+
+// 6.4b. Đổi / Trả hàng trực tiếp trên Tab POS (hạch toán 2 vế + netDelta)
+router.post(
+  '/:id/pos-exchange',
+  protect,
+  authorize(USER_ROLES.SUPER_ADMIN, USER_ROLES.BRANCH_MANAGER, USER_ROLES.STAFF),
+  validateDto(posExchangeOrderSchema),
+  OrderController.posExchangeOrder
 );
 
 // 6.5. Lấy dữ liệu Phiếu Nhặt Hàng & Đóng Gói Pick & Pack (UC-OMNI-02)

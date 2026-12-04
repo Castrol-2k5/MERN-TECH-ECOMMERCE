@@ -193,6 +193,115 @@ describe('POS Shifts & Inter-Branch Settlement Integration Tests', () => {
       expect(failRes.status).toBe(400);
       expect(failRes.body.errorCode).toBe('INSUFFICIENT_DRAWER_CASH');
     });
+
+    it('Wave 1 Security & Integrity: Chặn drop/voucher chéo thu ngân, chặn drop vượt quỹ, bắt buộc giải trình khi lệch quỹ, kiểm tra mệnh giá & Dual-Control', async () => {
+      // Tạo thêm 1 thu ngân khác cùng chi nhánh TD và 1 Quản lý chi nhánh TD
+      await User.create({
+        fullName: 'Thu Ngân TD 2',
+        email: 'cashier2.td@techstore.com',
+        phone: '0902000777',
+        passwordHash: 'Pass@123',
+        role: USER_ROLES.STAFF,
+        branchId: branchTD._id,
+        isActive: true
+      });
+      await User.create({
+        fullName: 'Quản Lý TD',
+        email: 'manager.td@techstore.com',
+        phone: '0902000666',
+        passwordHash: 'Pass@123',
+        role: USER_ROLES.BRANCH_MANAGER,
+        branchId: branchTD._id,
+        isActive: true
+      });
+
+      const cashier2Token = (
+        await request(app).post('/api/v1/auth/login').send({
+          identifier: 'cashier2.td@techstore.com',
+          password: 'Pass@123'
+        })
+      ).body.data.accessToken;
+      const managerTDToken = (
+        await request(app).post('/api/v1/auth/login').send({
+          identifier: 'manager.td@techstore.com',
+          password: 'Pass@123'
+        })
+      ).body.data.accessToken;
+
+      // 1. STAFF không thể truyền branchId chi nhánh khác khi openShift -> luôn mở tại branchTD
+      const openRes = await request(app)
+        .post('/api/v1/shifts/open')
+        .set('Authorization', `Bearer ${cashierToken}`)
+        .send({ branchId: branchQ1._id.toString(), openingBalance: 1000000 });
+      expect(openRes.status).toBe(201);
+      expect(String(openRes.body.data.shift.branchId)).toBe(String(branchTD._id));
+      const shiftId = openRes.body.data.shift._id;
+
+      // 2. Thu ngân khác cùng chi nhánh không được drop hoặc lập voucher vào ca của cashier1
+      const stealDrop = await request(app)
+        .post(`/api/v1/shifts/${shiftId}/drop`)
+        .set('Authorization', `Bearer ${cashier2Token}`)
+        .send({ amount: 100000, reason: 'Thử rút hộ' });
+      expect(stealDrop.status).toBe(403);
+      expect(stealDrop.body.errorCode).toBe('ACCESS_DENIED');
+
+      const stealVoucher = await request(app)
+        .post(`/api/v1/shifts/${shiftId}/vouchers`)
+        .set('Authorization', `Bearer ${cashier2Token}`)
+        .send({ type: 'IN', amount: 50000, reason: 'Thử lập phiếu hộ' });
+      expect(stealVoucher.status).toBe(403);
+      expect(stealVoucher.body.errorCode).toBe('ACCESS_DENIED');
+
+      // 3. Chặn rút nộp két vượt quá số dư két hiện có
+      const overDrop = await request(app)
+        .post(`/api/v1/shifts/${shiftId}/drop`)
+        .set('Authorization', `Bearer ${cashierToken}`)
+        .send({ amount: 1500000, reason: 'Rút lố két' });
+      expect(overDrop.status).toBe(400);
+      expect(overDrop.body.errorCode).toBe('INSUFFICIENT_DRAWER_CASH');
+
+      // 4. Chặn chốt ca nếu tổng mệnh giá không khớp actualEndingBalance
+      const badDenom = await request(app)
+        .post(`/api/v1/shifts/${shiftId}/close`)
+        .set('Authorization', `Bearer ${cashierToken}`)
+        .send({
+          actualEndingBalance: 1000000,
+          denominations: [{ denomination: 500000, count: 1 }]
+        });
+      expect(badDenom.status).toBe(400);
+      expect(badDenom.body.errorCode).toBe('DENOMINATION_MISMATCH');
+
+      // 5. Chặn chốt ca lệch quỹ mà thiếu discrepancyNote
+      const missingNote = await request(app)
+        .post(`/api/v1/shifts/${shiftId}/close`)
+        .set('Authorization', `Bearer ${cashierToken}`)
+        .send({
+          actualEndingBalance: 900000,
+          denominations: [{ denomination: 500000, count: 1 }, { denomination: 200000, count: 2 }],
+          discrepancyNote: ''
+        });
+      expect(missingNote.status).toBe(400);
+      expect(missingNote.body.errorCode).toBe('DISCREPANCY_NOTE_REQUIRED');
+
+      // 6. Dual-Control: Quản lý tự mở ca -> chốt lệch -> không thể tự duyệt resolve-discrepancy cho chính mình
+      const mgrOpen = await request(app)
+        .post('/api/v1/shifts/open')
+        .set('Authorization', `Bearer ${managerTDToken}`)
+        .send({ openingBalance: 500000 });
+      const mgrShiftId = mgrOpen.body.data.shift._id;
+
+      await request(app)
+        .post(`/api/v1/shifts/${mgrShiftId}/close`)
+        .set('Authorization', `Bearer ${managerTDToken}`)
+        .send({ actualEndingBalance: 450000, discrepancyNote: 'Thiếu 50k tiền lẻ' });
+
+      const selfResolve = await request(app)
+        .patch(`/api/v1/shifts/${mgrShiftId}/resolve-discrepancy`)
+        .set('Authorization', `Bearer ${managerTDToken}`)
+        .send({ resolutionType: 'CONFIRMED', note: 'Tự duyệt lệch cho chính mình' });
+      expect(selfResolve.status).toBe(400);
+      expect(selfResolve.body.errorCode).toBe('DUAL_CONTROL_VIOLATION');
+    });
   });
 
   describe('2. Inter-Branch Settlement & Clearing', () => {
