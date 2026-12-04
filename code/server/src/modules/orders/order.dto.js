@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { PAYMENT_METHODS } from './order.model.js';
+import { PAYMENT_METHODS, FULFILLMENT_METHODS } from './order.model.js';
 
 const VIETNAMESE_PHONE_REGEX = /^(0|\+84)(3|5|7|8|9)[0-9]{8}$/;
 const OBJECT_ID_REGEX = /^[0-9a-fA-F]{24}$/;
@@ -53,11 +53,12 @@ export const posCheckoutSchema = z
       .array(posOrderItemSchema, { required_error: 'Danh sách sản phẩm là bắt buộc' })
       .min(1, 'Đơn hàng POS phải chứa ít nhất 1 sản phẩm'),
     paymentMethod: z
-      .enum([PAYMENT_METHODS.CASH, PAYMENT_METHODS.VNPAY], {
-        errorMap: () => ({ message: 'Phương thức thanh toán POS chỉ chấp nhận CASH hoặc VNPAY' })
+      .enum([PAYMENT_METHODS.CASH, PAYMENT_METHODS.BANK_TRANSFER, PAYMENT_METHODS.VNPAY], {
+        errorMap: () => ({ message: 'Phương thức thanh toán POS chỉ chấp nhận CASH, BANK_TRANSFER hoặc VNPAY' })
       })
       .optional()
       .default(PAYMENT_METHODS.CASH),
+    discountAmount: z.number().min(0, 'Giảm giá không được âm').optional().default(0),
     customerInfo: z
       .object({
         fullName: z.string().trim().optional().default(''),
@@ -113,7 +114,11 @@ export const b2cCheckoutSchema = z
       .strict(),
     paymentMethod: z.enum([PAYMENT_METHODS.CASH, PAYMENT_METHODS.VNPAY, PAYMENT_METHODS.STRIPE], {
       errorMap: () => ({ message: 'Phương thức thanh toán B2C phải là CASH, VNPAY hoặc STRIPE' })
-    })
+    }),
+    fulfillmentMethod: z
+      .enum(Object.values(FULFILLMENT_METHODS))
+      .optional()
+      .default(FULFILLMENT_METHODS.DELIVERY)
   })
   .strict();
 
@@ -135,9 +140,121 @@ export const dispatchOrderSchema = z
       .optional()
       .default([]),
     orderStatus: z
-      .enum(['READY_FOR_SHIPPING', 'SHIPPING', 'COMPLETED'])
+      .enum(['READY_FOR_PICKUP', 'READY_FOR_SHIPPING', 'SHIPPING', 'COMPLETED'])
       .optional()
-      .default('READY_FOR_SHIPPING')
   })
   .strict();
 
+export const trackOrderSchema = z
+  .object({
+    orderCode: z
+      .string({ required_error: 'Mã đơn hàng (orderCode) là bắt buộc' })
+      .trim()
+      .min(1, 'Mã đơn hàng không được để trống'),
+    phone: z
+      .string({ required_error: 'Số điện thoại người nhận (phone) là bắt buộc' })
+      .trim()
+      .regex(VIETNAMESE_PHONE_REGEX, 'Số điện thoại người nhận không đúng định dạng di động Việt Nam')
+  })
+  .strict();
+export const completeOrderSchema = z
+  .object({
+    items: z
+      .array(posOrderItemSchema)
+      .min(1, 'Đơn hàng phải có ít nhất 1 sản phẩm')
+      .optional(),
+    serials: z
+      .array(z.string().trim().min(1, 'Mã Serial không được để trống'))
+      .optional()
+      .default([]),
+    paymentMethod: z
+      .enum([PAYMENT_METHODS.CASH, PAYMENT_METHODS.BANK_TRANSFER, PAYMENT_METHODS.VNPAY])
+      .optional(),
+    note: z.string().trim().optional()
+  })
+  .strict();
+
+export const cancelOrderSchema = z
+  .object({
+    reason: z
+      .string({ required_error: 'Lý do hủy đơn hàng (reason) là bắt buộc' })
+      .trim()
+      .min(1, 'Lý do hủy đơn không được để trống')
+  })
+  .strict();
+
+export const exchangeOrderSkuSchema = z
+  .object({
+    oldProductSkuId: z
+      .string({ required_error: 'Mã SKU cũ là bắt buộc' })
+      .trim()
+      .regex(OBJECT_ID_REGEX, 'Mã SKU cũ (oldProductSkuId) không hợp lệ'),
+    newProductSkuId: z
+      .string({ required_error: 'Mã SKU mới là bắt buộc' })
+      .trim()
+      .regex(OBJECT_ID_REGEX, 'Mã SKU mới (newProductSkuId) không hợp lệ'),
+    newSerialNumber: z.string().trim().optional(),
+    paymentMethod: z
+      .enum([PAYMENT_METHODS.CASH, PAYMENT_METHODS.VNPAY, 'TRANSFER', 'CARD'])
+      .optional()
+      .default(PAYMENT_METHODS.CASH),
+    note: z.string().trim().optional().default('Đổi SKU theo yêu cầu của khách tại quầy')
+  })
+  .strict();
+
+const returnOrderItemSchema = z
+  .object({
+    orderItemId: z
+      .string()
+      .trim()
+      .regex(OBJECT_ID_REGEX, 'Mã orderItemId không hợp lệ')
+      .optional(),
+    productSkuId: z
+      .string()
+      .trim()
+      .regex(OBJECT_ID_REGEX, 'Mã SKU (productSkuId) không hợp lệ')
+      .optional(),
+    quantity: z.coerce
+      .number({ required_error: 'Số lượng trả là bắt buộc' })
+      .int('Số lượng trả phải là số nguyên')
+      .min(1, 'Số lượng trả tối thiểu là 1'),
+    condition: z.enum(['GOOD', 'DEFECTIVE']).optional().default('GOOD'),
+    serialsReturned: z.array(z.string().trim().min(1)).optional().default([])
+  })
+  .strict()
+  .refine((it) => Boolean(it.orderItemId || it.productSkuId), {
+    message: 'Cần cung cấp orderItemId hoặc productSkuId cho sản phẩm trả hàng'
+  });
+
+export const returnOrderSchema = z
+  .object({
+    items: z
+      .array(returnOrderItemSchema, { required_error: 'Danh sách sản phẩm trả lại là bắt buộc' })
+      .min(1, 'Phải chọn ít nhất 1 sản phẩm để trả hàng'),
+    refundMethod: z.enum(['CASH', 'TRANSFER']).optional().default('CASH'),
+    reason: z
+      .string({ required_error: 'Lý do trả hàng là bắt buộc' })
+      .trim()
+      .min(2, 'Vui lòng nhập lý do trả hàng (tối thiểu 2 ký tự)')
+      .max(300, 'Lý do tối đa 300 ký tự')
+  })
+  .strict();
+
+export const posExchangeOrderSchema = z
+  .object({
+    returnItems: z
+      .array(returnOrderItemSchema, { required_error: 'Phải chọn ít nhất 1 sản phẩm trả lại' })
+      .min(1, 'Phải chọn ít nhất 1 sản phẩm để trả hoặc đổi'),
+    newItems: z.array(posOrderItemSchema).optional().default([]),
+    paymentMethod: z
+      .enum([PAYMENT_METHODS.CASH, PAYMENT_METHODS.BANK_TRANSFER, PAYMENT_METHODS.VNPAY])
+      .optional()
+      .default(PAYMENT_METHODS.CASH),
+    reason: z
+      .string()
+      .trim()
+      .max(300, 'Lý do tối đa 300 ký tự')
+      .optional()
+      .default('Đổi / Trả hàng trực tiếp tại quầy POS')
+  })
+  .strict();

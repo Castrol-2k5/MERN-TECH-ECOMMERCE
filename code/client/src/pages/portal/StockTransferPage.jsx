@@ -13,10 +13,16 @@ import {
   Layers
 } from 'lucide-react';
 import axiosClient from '../../services/axiosClient.js';
+import usePosAudio from '../../features/pos/hooks/usePosAudio.js';
+import DataTablePagination from '../../components/common/DataTablePagination';
 
 export const StockTransferPage = () => {
   const authUser = useSelector((state) => state.auth?.user);
-  const [activeTab, setActiveTab] = useState('outbound'); // 'outbound' | 'inbound'
+  const { playSuccessBeep, playErrorBeep } = usePosAudio();
+  const [activeTab, setActiveTab] = useState(authUser?.role === 'STAFF' ? 'inbound' : 'outbound'); // 'outbound' | 'inbound'
+  const [selectedBranchFilter, setSelectedBranchFilter] = useState('ALL');
+  const [currentPage, setCurrentPage] = useState(1);
+  const [pageSize, setPageSize] = useState(10);
   const [transfers, setTransfers] = useState([]);
   const [branches, setBranches] = useState([]);
   const [products, setProducts] = useState([]);
@@ -33,7 +39,10 @@ export const StockTransferPage = () => {
     productSkuId: '',
     quantity: 1,
     serialNumbers: [],
-    notes: ''
+    notes: '',
+    carrierName: 'Vận chuyển nội bộ TechOne',
+    driverName: '',
+    driverPhone: ''
   });
   const [availableSerials, setAvailableSerials] = useState([]);
   const [createLoading, setCreateLoading] = useState(false);
@@ -45,6 +54,8 @@ export const StockTransferPage = () => {
   const [scanInput, setScanInput] = useState('');
   const [receiveLoading, setReceiveLoading] = useState(false);
   const [receiveError, setReceiveError] = useState('');
+  const [discrepancyReport, setDiscrepancyReport] = useState('');
+  const [isReportingDiscrepancy, setIsReportingDiscrepancy] = useState(false);
 
   const [refreshTrigger, setRefreshTrigger] = useState(0);
 
@@ -53,24 +64,40 @@ export const StockTransferPage = () => {
     const fetchInitialData = async () => {
       try {
         setError('');
+        const queryParams = new URLSearchParams({ type: activeTab });
+        if (selectedBranchFilter && selectedBranchFilter !== 'ALL') {
+          queryParams.append('branchId', selectedBranchFilter);
+        }
+
         const [transfersRes, branchesRes, productsRes] = await Promise.all([
-          axiosClient.get(`/inventory/transfers?type=${activeTab}`),
+          axiosClient.get(`/inventory/transfers?${queryParams.toString()}`),
           axiosClient.get('/branches'),
-          axiosClient.get('/products')
+          axiosClient.get('/products?limit=100')
         ]);
 
         if (!ignore) {
           setTransfers(transfersRes.data?.transfers || []);
-          const branchList = branchesRes.data?.branches || [];
+          const rawBranchList = branchesRes.data?.branches || [];
+          const branchList = [...rawBranchList].sort((a, b) => {
+            const aHq = Boolean(a.isHeadquarter || a.branchCode === 'BR-HQ');
+            const bHq = Boolean(b.isHeadquarter || b.branchCode === 'BR-HQ');
+            return Number(bHq) - Number(aHq);
+          });
           setBranches(branchList);
           setProducts(productsRes.data?.products || []);
 
           setCreateForm((prev) => {
             if (!prev.sourceBranchId && branchList.length > 0) {
+              const hqBranch = branchList.find((b) => b.isHeadquarter || b.branchCode === 'BR-HQ');
+              const defaultSource = authUser?.branchId || hqBranch?._id || branchList[0]._id;
+              const firstDest =
+                branchList.find((b) => b._id !== defaultSource && !b.isHeadquarter)?._id ||
+                branchList.find((b) => b._id !== defaultSource)?._id ||
+                branchList[0]._id;
               return {
                 ...prev,
-                sourceBranchId: authUser?.branchId || branchList[0]._id,
-                destinationBranchId: branchList.length > 1 ? branchList[1]._id : branchList[0]._id
+                sourceBranchId: defaultSource,
+                destinationBranchId: firstDest
               };
             }
             return prev;
@@ -95,7 +122,7 @@ export const StockTransferPage = () => {
     return () => {
       ignore = true;
     };
-  }, [activeTab, refreshTrigger, authUser?.branchId]);
+  }, [activeTab, selectedBranchFilter, refreshTrigger, authUser?.branchId]);
 
   // Load available IN_STOCK serials when product/sku and source branch change
   const handleProductChange = async (productId) => {
@@ -127,7 +154,8 @@ export const StockTransferPage = () => {
     if (!branchId || !skuId) return;
     try {
       const res = await axiosClient.get(`/serials?branchId=${branchId}&status=IN_STOCK&productSkuId=${skuId}`);
-      setAvailableSerials(res.data?.serials || []);
+      const list = Array.isArray(res?.data) ? res.data : (res?.data?.serials || []);
+      setAvailableSerials(list);
     } catch {
       setAvailableSerials([]);
     }
@@ -187,6 +215,12 @@ export const StockTransferPage = () => {
   };
 
   // Receive Verification Flow
+  useEffect(() => {
+    setCurrentPage(1);
+  }, [activeTab, selectedBranchFilter]);
+
+  const paginatedTransfers = transfers.slice((currentPage - 1) * pageSize, currentPage * pageSize);
+
   const handleOpenReceiveModal = (transfer) => {
     setSelectedTransferForReceive(transfer);
     setScannedSerials([]);
@@ -198,13 +232,16 @@ export const StockTransferPage = () => {
     const clean = serial.trim().toUpperCase();
     if (!clean) return;
     if (!selectedTransferForReceive?.serialNumbers?.includes(clean)) {
+      playErrorBeep();
       setReceiveError(`Mã Serial '${clean}' không thuộc danh mục phiếu điều chuyển này.`);
       return;
     }
     if (scannedSerials.includes(clean)) {
+      playErrorBeep();
       setReceiveError(`Mã Serial '${clean}' đã được quét trước đó.`);
       return;
     }
+    playSuccessBeep();
     setScannedSerials((prev) => [...prev, clean]);
     setScanInput('');
     setReceiveError('');
@@ -271,7 +308,7 @@ export const StockTransferPage = () => {
               handleProductChange(products[0]._id);
             }
           }}
-          className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-xs font-bold transition-all shadow-lg shadow-blue-600/30 cursor-pointer"
+          className={`${authUser?.role === 'STAFF' ? 'hidden ' : ''}inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-xs font-bold transition-all shadow-lg shadow-blue-600/30 cursor-pointer`}
         >
           <Plus className="w-4 h-4" />
           <span>TẠO PHIẾU ĐIỀU CHUYỂN</span>
@@ -320,30 +357,50 @@ export const StockTransferPage = () => {
       </div>
 
       {/* Tabs Filter */}
-      <div className="flex items-center gap-2 border-b border-slate-800">
-        <button
-          onClick={() => setActiveTab('outbound')}
-          className={`px-4 py-2.5 rounded-t-xl text-xs font-bold flex items-center gap-2 transition-all cursor-pointer ${
-            activeTab === 'outbound'
-              ? 'bg-slate-800 text-white border-b-2 border-blue-500'
-              : 'text-slate-400 hover:text-white'
-          }`}
-        >
-          <Truck className="w-3.5 h-3.5" />
-          <span>Yêu cầu chuyển đi (Outbound)</span>
-        </button>
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-800">
+        <div className="flex items-center gap-2">
+          <button
+            onClick={() => setActiveTab('outbound')}
+            className={`px-4 py-2.5 rounded-t-xl text-xs font-bold flex items-center gap-2 transition-all cursor-pointer ${
+              activeTab === 'outbound'
+                ? 'bg-slate-800 text-white border-b-2 border-blue-500'
+                : 'text-slate-400 hover:text-white'
+            }`}
+          >
+            <Truck className="w-3.5 h-3.5" />
+            <span>Yêu cầu chuyển đi (Outbound)</span>
+          </button>
 
-        <button
-          onClick={() => setActiveTab('inbound')}
-          className={`px-4 py-2.5 rounded-t-xl text-xs font-bold flex items-center gap-2 transition-all cursor-pointer ${
-            activeTab === 'inbound'
-              ? 'bg-slate-800 text-white border-b-2 border-blue-500'
-              : 'text-slate-400 hover:text-white'
-          }`}
-        >
-          <Store className="w-3.5 h-3.5" />
-          <span>Tiếp nhận chuyển đến (Inbound)</span>
-        </button>
+          <button
+            onClick={() => setActiveTab('inbound')}
+            className={`px-4 py-2.5 rounded-t-xl text-xs font-bold flex items-center gap-2 transition-all cursor-pointer ${
+              activeTab === 'inbound'
+                ? 'bg-slate-800 text-white border-b-2 border-blue-500'
+                : 'text-slate-400 hover:text-white'
+            }`}
+          >
+            <Store className="w-3.5 h-3.5" />
+            <span>Tiếp nhận chuyển đến (Inbound)</span>
+          </button>
+        </div>
+
+        {authUser?.role === 'SUPER_ADMIN' && branches.length > 0 && (
+          <div className="flex items-center gap-2 pb-2">
+            <span className="text-[11px] font-semibold text-slate-400">Lọc theo kho/chi nhánh:</span>
+            <select
+              value={selectedBranchFilter}
+              onChange={(e) => setSelectedBranchFilter(e.target.value)}
+              className="bg-slate-900 border border-slate-700 rounded-xl px-3 py-1.5 text-xs font-semibold text-slate-200 focus:outline-none focus:border-blue-500 cursor-pointer"
+            >
+              <option value="ALL">Tất cả kho &amp; chi nhánh</option>
+              {branches.map((b) => (
+                <option key={b._id} value={b._id}>
+                  {b.name}
+                </option>
+              ))}
+            </select>
+          </div>
+        )}
       </div>
 
       {/* Transfer Queue Table */}
@@ -358,6 +415,7 @@ export const StockTransferPage = () => {
             Không có phiếu điều chuyển nào trong mục này.
           </div>
         ) : (
+          <>
           <div className="overflow-x-auto">
             <table className="w-full text-left text-xs text-slate-300">
               <thead className="bg-slate-950 text-slate-400 uppercase text-[11px] font-bold border-b border-slate-800">
@@ -373,7 +431,7 @@ export const StockTransferPage = () => {
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-800/60 font-medium">
-                {transfers.map((item) => (
+                {paginatedTransfers.map((item) => (
                   <tr key={item._id} className="hover:bg-slate-800/40 transition-colors">
                     <td className="py-3.5 px-4 font-mono font-bold text-blue-400">
                       {item.transferCode}
@@ -411,15 +469,22 @@ export const StockTransferPage = () => {
                     </td>
                     <td className="py-3.5 px-4 text-right">
                       {activeTab === 'inbound' && item.status === 'IN_TRANSIT' ? (
-                        <button
-                          onClick={() => handleOpenReceiveModal(item)}
-                          className="px-3 py-1.5 rounded-xl bg-blue-600 hover:bg-blue-500 text-white font-bold text-[11px] transition-colors cursor-pointer"
-                        >
-                          Xác nhận nhập kho
-                        </button>
+                        (authUser?.branchId && String(authUser.branchId) === String(item.destinationBranchId?._id || item.destinationBranchId)) ||
+                        (authUser?.role === 'SUPER_ADMIN' && Boolean(item.destinationBranchId?.isHeadquarter)) ? (
+                          <button
+                            onClick={() => handleOpenReceiveModal(item)}
+                            className="px-3 py-1.5 rounded-xl bg-blue-600 hover:bg-blue-500 text-white font-bold text-[11px] transition-colors cursor-pointer"
+                          >
+                            Xác nhận nhập kho
+                          </button>
+                        ) : (
+                          <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-slate-800/80 border border-slate-700 text-[11px] text-amber-300 font-semibold">
+                            Chờ CN đích nhận hàng
+                          </span>
+                        )
                       ) : (
                         <span className="text-[11px] text-slate-500">
-                          {item.status === 'COMPLETED' ? 'Đã hoàn tất' : 'Đang xử lý'}
+                          {item.status === 'COMPLETED' ? 'Đã hoàn tất' : 'Đang vận chuyển'}
                         </span>
                       )}
                     </td>
@@ -428,6 +493,19 @@ export const StockTransferPage = () => {
               </tbody>
             </table>
           </div>
+          <DataTablePagination
+            currentPage={currentPage}
+            pageSize={pageSize}
+            totalItems={transfers.length}
+            onPageChange={setCurrentPage}
+            onPageSizeChange={(newSize) => {
+              setPageSize(newSize);
+              setCurrentPage(1);
+            }}
+            variant="dark"
+            itemLabel="phiếu chuyển kho"
+          />
+          </>
         )}
       </div>
 
@@ -461,6 +539,7 @@ export const StockTransferPage = () => {
                   <label className="block text-slate-400 font-bold mb-1">Chi nhánh xuất</label>
                   <select
                     value={createForm.sourceBranchId}
+                    disabled={authUser?.role === 'BRANCH_MANAGER'}
                     onChange={(e) => {
                       const val = e.target.value;
                       setCreateForm((prev) => ({ ...prev, sourceBranchId: val }));
@@ -468,7 +547,7 @@ export const StockTransferPage = () => {
                         fetchAvailableSerials(val, createForm.productSkuId);
                       }
                     }}
-                    className="w-full p-2.5 rounded-xl bg-slate-950 border border-slate-800 text-white"
+                    className="w-full p-2.5 rounded-xl bg-slate-950 border border-slate-800 text-white disabled:opacity-75 disabled:cursor-not-allowed"
                     required
                   >
                     {branches.map((b) => (
@@ -489,11 +568,13 @@ export const StockTransferPage = () => {
                     className="w-full p-2.5 rounded-xl bg-slate-950 border border-slate-800 text-white"
                     required
                   >
-                    {branches.map((b) => (
-                      <option key={b._id} value={b._id}>
-                        {b.name}
-                      </option>
-                    ))}
+                    {branches
+                      .filter((b) => String(b._id) !== String(createForm.sourceBranchId))
+                      .map((b) => (
+                        <option key={b._id} value={b._id}>
+                          {b.name}
+                        </option>
+                      ))}
                   </select>
                 </div>
               </div>
@@ -617,7 +698,31 @@ export const StockTransferPage = () => {
                 />
               </div>
 
-              <div className="flex items-center justify-end gap-3 pt-3 border-t border-slate-800">
+              {/* Discrepancy Reporting Block */}
+            <div className="p-3 bg-slate-950 border border-slate-800 rounded-2xl space-y-2">
+              <label className="flex items-center gap-2 cursor-pointer text-xs font-bold text-amber-400">
+                <input
+                  type="checkbox"
+                  checked={isReportingDiscrepancy}
+                  onChange={(e) => setIsReportingDiscrepancy(e.target.checked)}
+                  className="rounded text-amber-500 bg-slate-900 border-slate-700"
+                />
+                <span>Lập biên bản nhận thiếu / hàng hỏng (Sai lệch kiểm đếm)</span>
+              </label>
+
+              {isReportingDiscrepancy && (
+                <textarea
+                  rows="2"
+                  value={discrepancyReport}
+                  onChange={(e) => setDiscrepancyReport(e.target.value)}
+                  placeholder="Ghi rõ số lượng máy thiếu, vỡ màn hình hoặc lý do từ chối nhận..."
+                  className="w-full p-2 bg-slate-900 border border-amber-500/40 rounded-xl text-white text-xs focus:outline-none"
+                  required
+                />
+              )}
+            </div>
+
+            <div className="flex items-center justify-end gap-3 pt-3 border-t border-slate-800">
                 <button
                   type="button"
                   onClick={() => setIsCreateModalOpen(false)}

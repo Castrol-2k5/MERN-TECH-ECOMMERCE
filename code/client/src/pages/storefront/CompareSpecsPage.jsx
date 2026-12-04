@@ -7,9 +7,8 @@ import {
   addToCompare,
   clearCompare,
 } from '../../store/slices/compareSlice.js';
-import productService, { fallbackProducts } from '../../features/products/services/productService.js';
+import productService from '../../features/products/services/productService.js';
 import categoryService from '../../features/categories/services/categoryService.js';
-import { isMockEnabled } from '../../config/dataMode.js';
 
 export const CompareSpecsPage = () => {
   const dispatch = useDispatch();
@@ -64,12 +63,15 @@ export const CompareSpecsPage = () => {
     );
 
     if (!currentCat) {
-      return {
-        _id: 'root-default',
-        name: anchorProduct.categoryName || 'Sản phẩm',
-        slug: anchorProduct.category || 'laptop',
-        parentId: null,
-      };
+      if (anchorCatSlug) {
+        return {
+          _id: 'root-default',
+          name: anchorProduct.categoryName || 'Sản phẩm',
+          slug: anchorCatSlug,
+          parentId: null,
+        };
+      }
+      return null;
     }
 
     // Lần ngược lên parentId đến khi gặp danh mục cha cao nhất (parentId === null)
@@ -117,7 +119,6 @@ export const CompareSpecsPage = () => {
       try {
         const params = {
           limit: 50,
-          isActive: true,
         };
 
         // Phạm vi danh mục:
@@ -142,19 +143,10 @@ export const CompareSpecsPage = () => {
         const res = await productService.getProducts(params);
         if (!isMounted) return;
 
-        if (isMockEnabled()) {
-          setFetchedProducts(fallbackProducts);
-        } else {
-          // CHẾ ĐỘ LIVE DATABASE: Tuyệt đối không fallback sang mock data!
-          setFetchedProducts(res?.products || []);
-        }
+        setFetchedProducts(res?.products || []);
       } catch {
         if (!isMounted) return;
-        if (isMockEnabled()) {
-          setFetchedProducts(fallbackProducts);
-        } else {
-          setFetchedProducts([]);
-        }
+        setFetchedProducts([]);
       } finally {
         if (isMounted) {
           setIsLoadingProducts(false);

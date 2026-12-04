@@ -1,4 +1,5 @@
 import { OrderService } from './order.service.js';
+import { OrderReturnService } from './orderReturn.service.js';
 import { catchAsync } from '../../utils/catchAsync.js';
 import { sendSuccess } from '../../utils/response.js';
 
@@ -19,6 +20,17 @@ export class OrderController {
     return sendSuccess(res, {
       statusCode: 201,
       message: 'Đặt hàng trực tuyến thành công',
+      data: { order }
+    });
+  });
+
+  static trackOrder = catchAsync(async (req, res) => {
+    const { orderCode, phone } = req.query;
+    const order = await OrderService.trackOrderPublic(orderCode, phone);
+
+    return sendSuccess(res, {
+      statusCode: 200,
+      message: 'Tra cứu thông tin đơn hàng thành công',
       data: { order }
     });
   });
@@ -66,6 +78,27 @@ export class OrderController {
     });
   });
 
+  static getBranchAlerts = catchAsync(async (req, res) => {
+    const targetBranchId = req.scopedBranchId || req.query.branchId || null;
+    const result = await OrderService.getBranchAlerts(targetBranchId);
+
+    return sendSuccess(res, {
+      statusCode: 200,
+      message: 'Lấy thông báo đơn hàng Online chờ xử lý thành công',
+      data: result
+    });
+  });
+
+  static getPickPackSlip = catchAsync(async (req, res) => {
+    const order = await OrderService.getPickPackSlip(req.params.id, req.user);
+
+    return sendSuccess(res, {
+      statusCode: 200,
+      message: 'Lấy thông tin phiếu nhặt hàng & đóng gói thành công',
+      data: { order }
+    });
+  });
+
   static getOrderByCode = catchAsync(async (req, res) => {
     const { orderCode } = req.params;
     const order = await OrderService.getOrderByCode(orderCode, req.user);
@@ -97,6 +130,63 @@ export class OrderController {
       statusCode: 200,
       message: 'Đóng gói và bàn giao đơn hàng thành công',
       data: { order }
+    });
+  });
+
+  static completeOrder = catchAsync(async (req, res) => {
+    const { id } = req.params;
+    const order = await OrderService.completeOrder(id, req.body, req.user);
+
+    return sendSuccess(res, {
+      statusCode: 200,
+      message: 'Bàn giao máy và hoàn tất đơn hàng thành công',
+      data: { order }
+    });
+  });
+
+  static cancelOrder = catchAsync(async (req, res) => {
+    const { id } = req.params;
+    const order = await OrderService.cancelOrder(id, req.body, req.user);
+
+    return sendSuccess(res, {
+      statusCode: 200,
+      message: 'Hủy đơn hàng và hoàn trả tồn kho thành công',
+      data: { order }
+    });
+  });
+
+  static exchangeSku = catchAsync(async (req, res) => {
+    const { id } = req.params;
+    const result = await OrderService.exchangeSku(id, req.body, req.user);
+
+    return sendSuccess(res, {
+      statusCode: 200,
+      message: 'Đổi SKU tại quầy và điều chỉnh tồn kho thành công',
+      data: result
+    });
+  });
+
+  static returnOrder = catchAsync(async (req, res) => {
+    const { id } = req.params;
+    const result = await OrderReturnService.processReturn(id, req.body, req.user);
+
+    return sendSuccess(res, {
+      statusCode: 200,
+      message: 'Xử lý trả hàng và hoàn tiền thành công',
+      data: result
+    });
+  });
+
+  static posExchangeOrder = catchAsync(async (req, res) => {
+    const { id } = req.params;
+    const result = await OrderReturnService.processPosExchange(id, req.body, req.user);
+
+    return sendSuccess(res, {
+      statusCode: result?.approvalPending ? 202 : 200,
+      message: result?.approvalPending
+        ? 'Số tiền hoàn vượt ngưỡng 5.000.000 ₫ — đã gửi yêu cầu chờ Quản lý chi nhánh phê duyệt.'
+        : 'Xử lý Đổi / Trả hàng tại quầy POS thành công',
+      data: result
     });
   });
 

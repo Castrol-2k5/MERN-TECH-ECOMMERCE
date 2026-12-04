@@ -9,20 +9,30 @@ import { Category } from '../../src/modules/categories/category.model.js';
 import { Product } from '../../src/modules/products/product.model.js';
 import { Serial, SERIAL_STATUS } from '../../src/modules/serials/serial.model.js';
 import { WarrantyTicket, WARRANTY_STATUS } from '../../src/modules/warranty/warranty.model.js';
+import {
+  Complaint,
+  COMPLAINT_REQUEST_TYPES,
+  COMPLAINT_STATUS
+} from '../../src/modules/complaints/complaint.model.js';
+import { PosShift, SHIFT_STATUS, VOUCHER_TYPES } from '../../src/modules/shifts/posShift.model.js';
 
 setupTestDB();
 
 describe('Warranty Module Integration Tests', () => {
   let superAdminToken;
+  let managerAToken;
   let staffAToken;
   let staffBToken;
   let customerToken;
 
   let branchA;
   let branchB;
+  let staffAUser;
+  let customerUser;
   let productIphone;
   let skuIphone;
   let soldSerial;
+  let expiredSoldSerial;
   let inStockSerial;
 
   beforeEach(async () => {
@@ -55,12 +65,22 @@ describe('Warranty Module Integration Tests', () => {
       isActive: true
     });
 
-    await User.create({
+    staffAUser = await User.create({
       fullName: 'Staff Branch A',
       email: 'staff.a.war@techstore.com',
       phone: '0900000002',
       passwordHash: 'Pass@123',
       role: USER_ROLES.STAFF,
+      branchId: branchA._id,
+      isActive: true
+    });
+
+    await User.create({
+      fullName: 'Manager Branch A',
+      email: 'manager.a.war@techstore.com',
+      phone: '0900000005',
+      passwordHash: 'Pass@123',
+      role: USER_ROLES.BRANCH_MANAGER,
       branchId: branchA._id,
       isActive: true
     });
@@ -75,7 +95,7 @@ describe('Warranty Module Integration Tests', () => {
       isActive: true
     });
 
-    await User.create({
+    customerUser = await User.create({
       fullName: 'Customer Test',
       email: 'customer.war@techstore.com',
       phone: '0900000004',
@@ -90,6 +110,12 @@ describe('Warranty Module Integration Tests', () => {
       password: 'Pass@123'
     });
     superAdminToken = adminLogin.body.data.accessToken;
+
+    const managerALogin = await request(app).post('/api/v1/auth/login').send({
+      identifier: 'manager.a.war@techstore.com',
+      password: 'Pass@123'
+    });
+    managerAToken = managerALogin.body.data.accessToken;
 
     const staffALogin = await request(app).post('/api/v1/auth/login').send({
       identifier: 'staff.a.war@techstore.com',
@@ -152,6 +178,16 @@ describe('Warranty Module Integration Tests', () => {
       status: SERIAL_STATUS.SOLD,
       soldAt: new Date(),
       warrantyEndDate: new Date(Date.now() + 365 * 24 * 60 * 60 * 1000)
+    });
+
+    expiredSoldSerial = await Serial.create({
+      serialNumber: 'IP15-EXPIRED-SN-003',
+      productId: productIphone._id,
+      productSkuId: skuIphone._id,
+      branchId: branchA._id,
+      status: SERIAL_STATUS.SOLD,
+      soldAt: new Date(Date.now() - 400 * 24 * 60 * 60 * 1000),
+      warrantyEndDate: new Date(Date.now() - 35 * 24 * 60 * 60 * 1000)
     });
 
     inStockSerial = await Serial.create({
@@ -234,7 +270,6 @@ describe('Warranty Module Integration Tests', () => {
 
   describe('GET /api/v1/warranty (Tra cứu danh sách bảo hành)', () => {
     beforeEach(async () => {
-      // Seed tickets
       await WarrantyTicket.create([
         {
           ticketCode: 'RMA-20261003-AA01',
@@ -252,7 +287,7 @@ describe('Warranty Module Integration Tests', () => {
           branchId: branchB._id,
           staffId: new mongoose.Types.ObjectId(),
           issueDescription: 'Lỗi cảm ứng',
-          status: WARRANTY_STATUS.PROCESSING
+          status: WARRANTY_STATUS.REPAIRING
         }
       ]);
     });
@@ -287,6 +322,389 @@ describe('Warranty Module Integration Tests', () => {
       expect(resB.body.data.length).toBe(1);
       expect(resB.body.data[0].ticketCode).toBe('RMA-20261003-BB02');
     });
+
+    test('UC-BM09: PATCH /api/v1/warranty/:id/status - Chặn STAFF nhảy cóc trạng thái, cho phép BRANCH_MANAGER cập nhật & khôi phục Serial về SOLD khi RETURNED', async () => {
+      const createRes = await request(app)
+        .post('/api/v1/warranty')
+        .set('Authorization', `Bearer ${staffAToken}`)
+        .send({
+          serialNumber: expiredSoldSerial.serialNumber,
+          issueDescription: 'Lỗi sạc không vào điện',
+          appearanceCondition: 'Đẹp 99%',
+          accessories: ['Thân máy', 'Cáp sạc'],
+          estimatedReturnDate: '2026-11-10'
+        });
+
+      expect(createRes.status).toBe(201);
+      const ticketId = createRes.body.data._id;
+
+      // STAFF không được gọi API nhảy cóc trạng thái thủ công
+      const staffOverrideRes = await request(app)
+        .patch(`/api/v1/warranty/${ticketId}/status`)
+        .set('Authorization', `Bearer ${staffAToken}`)
+        .send({ status: WARRANTY_STATUS.RETURNED });
+      expect(staffOverrideRes.status).toBe(403);
+
+      // Chặn chi nhánh B cập nhật phiếu của chi nhánh A
+      const crossBranchRes = await request(app)
+        .patch(`/api/v1/warranty/${ticketId}/status`)
+        .set('Authorization', `Bearer ${staffBToken}`)
+        .send({ status: WARRANTY_STATUS.REPAIRING });
+      expect(crossBranchRes.status).toBe(403);
+
+      // Quản lý Chi nhánh A chuyển sang RETURNED -> Serial tự động khôi phục về SOLD
+      const returnRes = await request(app)
+        .patch(`/api/v1/warranty/${ticketId}/status`)
+        .set('Authorization', `Bearer ${managerAToken}`)
+        .send({ status: WARRANTY_STATUS.RETURNED, notes: 'Đã bàn giao máy cho khách' });
+
+      expect(returnRes.status).toBe(200);
+      expect(returnRes.body.data.status).toBe(WARRANTY_STATUS.RETURNED);
+
+      const refreshedSerial = await Serial.findById(expiredSoldSerial._id);
+      expect(refreshedSerial.status).toBe(SERIAL_STATUS.SOLD);
+    });
+  });
+
+  describe('Unified Service Desk Flow: State Machine, PosShift Cash Voucher, Anti-Fraud & Cross-Branch Online Sync', () => {
+    test('Chặn tạo trùng phiếu RMA đang mở cho cùng một Serial (400 ACTIVE_WARRANTY_TICKET_EXISTS)', async () => {
+      const first = await request(app)
+        .post('/api/v1/warranty')
+        .set('Authorization', `Bearer ${staffAToken}`)
+        .send({ serialNumber: soldSerial.serialNumber, issueDescription: 'Lỗi mic' });
+      expect(first.status).toBe(201);
+
+      const dup = await request(app)
+        .post('/api/v1/warranty')
+        .set('Authorization', `Bearer ${staffAToken}`)
+        .send({ serialNumber: soldSerial.serialNumber, issueDescription: 'Tạo trùng' });
+      expect(dup.status).toBe(400);
+      expect(dup.body.errorCode).toBe('ACTIVE_WARRANTY_TICKET_EXISTS');
+    });
+
+    test('Chặn STAFF duyệt miễn phí 0₫ cho thiết bị đã hết hạn BH (403), nhưng BRANCH_MANAGER được duyệt ngoại lệ', async () => {
+      const createRes = await request(app)
+        .post('/api/v1/warranty')
+        .set('Authorization', `Bearer ${staffAToken}`)
+        .send({ serialNumber: expiredSoldSerial.serialNumber, issueDescription: 'Chết nguồn' });
+      expect(createRes.status).toBe(201);
+      const ticketId = createRes.body.data._id;
+
+      const staffFreeRes = await request(app)
+        .patch(`/api/v1/warranty/${ticketId}/diagnose`)
+        .set('Authorization', `Bearer ${staffAToken}`)
+        .send({
+          serviceCenterName: 'Phòng Kỹ thuật CN A',
+          technicianNotes: 'Lỗi nguồn',
+          isUnderWarranty: true
+        });
+      expect(staffFreeRes.status).toBe(403);
+      expect(staffFreeRes.body.errorCode).toBe('WARRANTY_EXPIRED_OVERRIDE_FORBIDDEN');
+
+      const mgrFreeRes = await request(app)
+        .patch(`/api/v1/warranty/${ticketId}/diagnose`)
+        .set('Authorization', `Bearer ${managerAToken}`)
+        .send({
+          serviceCenterName: 'Phòng Kỹ thuật CN A',
+          technicianNotes: 'Quản lý duyệt bảo hành ngoại lệ',
+          isUnderWarranty: true
+        });
+      expect(mgrFreeRes.status).toBe(200);
+      expect(mgrFreeRes.body.data.status).toBe(WARRANTY_STATUS.REPAIRING);
+    });
+
+    test('Khách rút máy sớm RECEIVED -> CANCELLED (0₫) khôi phục Serial về SOLD & chặn thao tác chéo chi nhánh', async () => {
+      const createRes = await request(app)
+        .post('/api/v1/warranty')
+        .set('Authorization', `Bearer ${staffAToken}`)
+        .send({ serialNumber: soldSerial.serialNumber, issueDescription: 'Kiểm tra loa' });
+      const ticketId = createRes.body.data._id;
+
+      const crossDiag = await request(app)
+        .patch(`/api/v1/warranty/${ticketId}/diagnose`)
+        .set('Authorization', `Bearer ${staffBToken}`)
+        .send({ technicianNotes: 'Test cross-branch', isUnderWarranty: true });
+      expect(crossDiag.status).toBe(403);
+      expect(crossDiag.body.errorCode).toBe('CROSS_BRANCH_ACCESS_DENIED');
+
+      const cancelRes = await request(app)
+        .patch(`/api/v1/warranty/${ticketId}/cancel`)
+        .set('Authorization', `Bearer ${staffAToken}`)
+        .send({ reason: 'Khách cần máy đi công tác gấp' });
+      expect(cancelRes.status).toBe(200);
+      expect(cancelRes.body.data.status).toBe(WARRANTY_STATUS.CANCELLED);
+      expect(cancelRes.body.data.handover.amountPaid).toBe(0);
+
+      const serialAfter = await Serial.findById(soldSerial._id);
+      expect(serialAfter.status).toBe(SERIAL_STATUS.SOLD);
+    });
+
+    test('Sửa báo giá khi QUOTATION_PENDING, khách từ chối (REPAIR_REJECTED) ép cứng 0₫ khi bàn giao', async () => {
+      const createRes = await request(app)
+        .post('/api/v1/warranty')
+        .set('Authorization', `Bearer ${staffAToken}`)
+        .send({ serialNumber: expiredSoldSerial.serialNumber, issueDescription: 'Vỡ màn hình' });
+      const ticketId = createRes.body.data._id;
+
+      const diag1 = await request(app)
+        .patch(`/api/v1/warranty/${ticketId}/diagnose`)
+        .set('Authorization', `Bearer ${staffAToken}`)
+        .send({
+          serviceCenterName: 'TTBH Apple Care',
+          technicianNotes: 'Hỏng màn hình',
+          isUnderWarranty: false,
+          partsDescription: 'Màn OLED',
+          partsCost: 10000000,
+          laborCost: 500000
+        });
+      expect(diag1.status).toBe(200);
+      expect(diag1.body.data.status).toBe(WARRANTY_STATUS.QUOTATION_PENDING);
+
+      const diag2 = await request(app)
+        .patch(`/api/v1/warranty/${ticketId}/diagnose`)
+        .set('Authorization', `Bearer ${staffAToken}`)
+        .send({
+          serviceCenterName: 'TTBH Apple Care',
+          technicianNotes: 'Hỏng màn hình (cập nhật giá đúng)',
+          isUnderWarranty: false,
+          partsDescription: 'Màn OLED',
+          partsCost: 1000000,
+          laborCost: 200000
+        });
+      expect(diag2.status).toBe(200);
+      expect(diag2.body.data.quotation.totalCost).toBe(1200000);
+
+      const rejectRes = await request(app)
+        .patch(`/api/v1/warranty/${ticketId}/approve`)
+        .set('Authorization', `Bearer ${staffAToken}`)
+        .send({ approved: false, approvedVia: 'PHONE', note: 'Khách không sửa nữa' });
+      expect(rejectRes.status).toBe(200);
+      expect(rejectRes.body.data.status).toBe(WARRANTY_STATUS.REPAIR_REJECTED);
+
+      const handoverRes = await request(app)
+        .patch(`/api/v1/warranty/${ticketId}/handover`)
+        .set('Authorization', `Bearer ${staffAToken}`)
+        .send({ paymentMethod: 'CASH', amountPaid: 1200000, customerNotes: 'Trả máy' });
+      expect(handoverRes.status).toBe(200);
+      expect(handoverRes.body.data.status).toBe(WARRANTY_STATUS.RETURNED);
+      expect(handoverRes.body.data.handover.amountPaid).toBe(0);
+      expect(handoverRes.body.data.handover.paymentMethod).toBe('NONE');
+    });
+
+    test('Thu tiền mặt (CASH) khi bàn giao bắt buộc có Ca POS mở & tự lập Phiếu Thu IN vào PosShift', async () => {
+      const createRes = await request(app)
+        .post('/api/v1/warranty')
+        .set('Authorization', `Bearer ${staffAToken}`)
+        .send({ serialNumber: expiredSoldSerial.serialNumber, issueDescription: 'Hỏng pin' });
+      const ticketId = createRes.body.data._id;
+
+      await request(app)
+        .patch(`/api/v1/warranty/${ticketId}/diagnose`)
+        .set('Authorization', `Bearer ${staffAToken}`)
+        .send({
+          serviceCenterName: 'Phòng Kỹ thuật CN A',
+          technicianNotes: 'Thay pin mới',
+          isUnderWarranty: false,
+          partsDescription: 'Pin zin',
+          partsCost: 1200000,
+          laborCost: 300000
+        });
+
+      await request(app)
+        .patch(`/api/v1/warranty/${ticketId}/approve`)
+        .set('Authorization', `Bearer ${staffAToken}`)
+        .send({ approved: true, approvedVia: 'PHONE' });
+
+      await request(app)
+        .patch(`/api/v1/warranty/${ticketId}/complete`)
+        .set('Authorization', `Bearer ${staffAToken}`)
+        .send({ repairNotes: 'Đã thay pin xong', partsReplaced: ['Pin zin'] });
+
+      const noShiftRes = await request(app)
+        .patch(`/api/v1/warranty/${ticketId}/handover`)
+        .set('Authorization', `Bearer ${staffAToken}`)
+        .send({ paymentMethod: 'CASH', amountPaid: 1500000 });
+      expect(noShiftRes.status).toBe(400);
+      expect(noShiftRes.body.errorCode).toBe('POS_SHIFT_REQUIRED');
+
+      const shift = await PosShift.create({
+        shiftCode: 'SHF-TEST-WAR-01',
+        branchId: branchA._id,
+        cashierId: staffAUser._id,
+        status: SHIFT_STATUS.OPEN,
+        openingBalance: 2000000,
+        expectedEndingBalance: 2000000
+      });
+
+      const handoverOk = await request(app)
+        .patch(`/api/v1/warranty/${ticketId}/handover`)
+        .set('Authorization', `Bearer ${staffAToken}`)
+        .send({ paymentMethod: 'CASH', amountPaid: 1500000, customerNotes: 'Khách đã thanh toán đủ' });
+      expect(handoverOk.status).toBe(200);
+      expect(handoverOk.body.data.handover.amountPaid).toBe(1500000);
+      expect(handoverOk.body.data.handover.voucherCode).toMatch(/^VCH-/);
+
+      const refreshedShift = await PosShift.findById(shift._id).lean();
+      expect(refreshedShift.cashSales).toBe(0);
+      expect(refreshedShift.cashInTotal).toBe(1500000);
+      expect(refreshedShift.expectedEndingBalance).toBe(3500000);
+      expect(refreshedShift.cashVouchers[0].type).toBe(VOUCHER_TYPES.IN);
+    });
+
+    test('Đồng bộ Yêu cầu Online xuyên chi nhánh (Branch A -> Branch B tiếp nhận & hoàn tất) + Dismiss Online Queue', async () => {
+      const onlineA = await Complaint.create({
+        complaintCode: 'CMP-ONLINE-SYNC-01',
+        branchId: branchA._id,
+        customerId: customerUser._id,
+        requestType: COMPLAINT_REQUEST_TYPES.WARRANTY_REQUEST,
+        serialNumber: soldSerial.serialNumber,
+        customerInfo: { fullName: customerUser.fullName, phone: customerUser.phone },
+        status: COMPLAINT_STATUS.OPEN,
+        description: 'Loa rè, đặt lịch Online CN A nhưng ghé CN B gửi',
+        reportedBy: { userId: customerUser._id, fullName: customerUser.fullName }
+      });
+
+      const onlineDismiss = await Complaint.create({
+        complaintCode: 'CMP-ONLINE-DISMISS-02',
+        branchId: branchA._id,
+        customerId: customerUser._id,
+        requestType: COMPLAINT_REQUEST_TYPES.WARRANTY_REQUEST,
+        serialNumber: 'OTHER-SN-999',
+        customerInfo: { fullName: customerUser.fullName, phone: customerUser.phone },
+        status: COMPLAINT_STATUS.OPEN,
+        description: 'Khách đặt lịch nhưng không mang máy đến',
+        reportedBy: { userId: customerUser._id, fullName: customerUser.fullName }
+      });
+
+      const queueRes = await request(app)
+        .get('/api/v1/warranty/online-requests')
+        .set('Authorization', `Bearer ${staffAToken}`);
+      expect(queueRes.status).toBe(200);
+      expect(queueRes.body.data.length).toBe(2);
+
+      const createB = await request(app)
+        .post('/api/v1/warranty')
+        .set('Authorization', `Bearer ${staffBToken}`)
+        .send({ serialNumber: soldSerial.serialNumber, issueDescription: 'Loa rè' });
+      expect(createB.status).toBe(201);
+      const ticketBId = createB.body.data._id;
+
+      const updatedOnlineA = await Complaint.findById(onlineA._id).lean();
+      expect(updatedOnlineA.status).toBe(COMPLAINT_STATUS.INVESTIGATING);
+      expect(String(updatedOnlineA.warrantyTicketId)).toBe(String(ticketBId));
+
+      const originalSerial = await Serial.findById(soldSerial._id).lean();
+      expect(String(originalSerial.branchId)).toBe(String(branchA._id));
+
+      await request(app)
+        .patch(`/api/v1/warranty/${ticketBId}/diagnose`)
+        .set('Authorization', `Bearer ${staffBToken}`)
+        .send({ technicianNotes: 'Lỗi loa trong BH', isUnderWarranty: true });
+      await request(app)
+        .patch(`/api/v1/warranty/${ticketBId}/complete`)
+        .set('Authorization', `Bearer ${staffBToken}`)
+        .send({ repairNotes: 'Đã thay loa mới' });
+      const handoverB = await request(app)
+        .patch(`/api/v1/warranty/${ticketBId}/handover`)
+        .set('Authorization', `Bearer ${staffBToken}`)
+        .send({ paymentMethod: 'NONE', amountPaid: 0 });
+      expect(handoverB.status).toBe(200);
+
+      const resolvedOnlineA = await Complaint.findById(onlineA._id).lean();
+      expect(resolvedOnlineA.status).toBe(COMPLAINT_STATUS.RESOLVED);
+
+      const dismissRes = await request(app)
+        .patch(`/api/v1/warranty/online-requests/${onlineDismiss._id}/dismiss`)
+        .set('Authorization', `Bearer ${staffAToken}`)
+        .send({ reason: 'Khách báo không cần bảo hành nữa' });
+      expect(dismissRes.status).toBe(200);
+      expect(dismissRes.body.data.status).toBe(COMPLAINT_STATUS.CLOSED);
+    });
+
+    test('verifySerial trả về orderCode, categoryName, categorySlug và luồng RECEIVED -> DIAGNOSING -> REPAIRING lưu sealStatus & dataBackupAcknowledged', async () => {
+      const { Order, ORDER_TYPES, FULFILLMENT_METHODS, PAYMENT_METHODS, PAYMENT_STATUS, ORDER_STATUS } =
+        await import('../../src/modules/orders/order.model.js');
+
+      const sampleOrder = await Order.create({
+        orderCode: 'ORD-WAR-VERIFY-01',
+        orderType: ORDER_TYPES.POS_STORE,
+        fulfillmentMethod: FULFILLMENT_METHODS.CLICK_COLLECT,
+        branchId: branchA._id,
+        customerId: customerUser._id,
+        customerInfo: { fullName: customerUser.fullName, phone: customerUser.phone },
+        items: [
+          {
+            productId: productIphone._id,
+            productSkuId: skuIphone._id,
+            sku: skuIphone.sku,
+            productName: productIphone.name,
+            quantity: 1,
+            unitPrice: 20990000,
+            subtotal: 20990000
+          }
+        ],
+        subtotal: 20990000,
+        totalAmount: 20990000,
+        paymentMethod: PAYMENT_METHODS.CASH,
+        paymentStatus: PAYMENT_STATUS.PAID,
+        orderStatus: ORDER_STATUS.COMPLETED
+      });
+
+      await Serial.updateOne({ _id: soldSerial._id }, { $set: { orderId: sampleOrder._id } });
+
+      const verifyRes = await request(app).get(`/api/v1/serials/verify/${soldSerial.serialNumber}`);
+      expect(verifyRes.status).toBe(200);
+      expect(verifyRes.body.data.orderCode).toBe('ORD-WAR-VERIFY-01');
+      expect(verifyRes.body.data.categoryName).toBe('Phones');
+      expect(verifyRes.body.data.categorySlug).toBe('phones');
+
+      const createRes = await request(app)
+        .post('/api/v1/warranty')
+        .set('Authorization', `Bearer ${staffAToken}`)
+        .send({
+          serialNumber: soldSerial.serialNumber,
+          issueDescription: 'Lỗi camera rung OIS',
+          sealStatus: 'Tem nguyên vẹn, không dấu hiệu ẩm/nước',
+          dataBackupAcknowledged: true
+        });
+      expect(createRes.status).toBe(201);
+      expect(createRes.body.data.sealStatus).toBe('Tem nguyên vẹn, không dấu hiệu ẩm/nước');
+      expect(createRes.body.data.dataBackupAcknowledged).toBe(true);
+      const ticketId = createRes.body.data._id;
+
+      // Cross-branch bị chặn trên start-diagnosis
+      const crossStart = await request(app)
+        .patch(`/api/v1/warranty/${ticketId}/start-diagnosis`)
+        .set('Authorization', `Bearer ${staffBToken}`)
+        .send({ serviceCenterName: 'TTBH Q3' });
+      expect(crossStart.status).toBe(403);
+
+      // Chuyển sang DIAGNOSING thành công
+      const startRes = await request(app)
+        .patch(`/api/v1/warranty/${ticketId}/start-diagnosis`)
+        .set('Authorization', `Bearer ${staffAToken}`)
+        .send({ serviceCenterName: 'TTBH Apple Care', notes: 'Đã gửi máy' });
+      expect(startRes.status).toBe(200);
+      expect(startRes.body.data.status).toBe(WARRANTY_STATUS.DIAGNOSING);
+      expect(startRes.body.data.diagnosis.serviceCenterName).toBe('TTBH Apple Care');
+      expect(startRes.body.data.diagnosis.sentToTechAt).toBeTruthy();
+
+      // Gọi start-diagnosis lần 2 khi không còn ở RECEIVED -> 400 INVALID_WARRANTY_TRANSITION
+      const invalidStart = await request(app)
+        .patch(`/api/v1/warranty/${ticketId}/start-diagnosis`)
+        .set('Authorization', `Bearer ${staffAToken}`)
+        .send({ serviceCenterName: 'TTBH Apple Care' });
+      expect(invalidStart.status).toBe(400);
+      expect(invalidStart.body.errorCode).toBe('INVALID_WARRANTY_TRANSITION');
+
+      // Cập nhật KQ kỹ thuật từ DIAGNOSING không truyền lại serviceCenterName -> vẫn giữ 'TTBH Apple Care'
+      const diagRes = await request(app)
+        .patch(`/api/v1/warranty/${ticketId}/diagnose`)
+        .set('Authorization', `Bearer ${staffAToken}`)
+        .send({ technicianNotes: 'Lỗi cụm camera, thay mới trong BH', isUnderWarranty: true });
+      expect(diagRes.status).toBe(200);
+      expect(diagRes.body.data.status).toBe(WARRANTY_STATUS.REPAIRING);
+      expect(diagRes.body.data.diagnosis.serviceCenterName).toBe('TTBH Apple Care');
+    });
   });
 });
-

@@ -1,6 +1,17 @@
 import { Router } from 'express';
 import { OrderController } from './order.controller.js';
-import { posCheckoutSchema, b2cCheckoutSchema, allocateOrderSchema, dispatchOrderSchema } from './order.dto.js';
+import {
+  posCheckoutSchema,
+  b2cCheckoutSchema,
+  allocateOrderSchema,
+  dispatchOrderSchema,
+  trackOrderSchema,
+  completeOrderSchema,
+  cancelOrderSchema,
+  exchangeOrderSkuSchema,
+  returnOrderSchema,
+  posExchangeOrderSchema
+} from './order.dto.js';
 import { validateDto } from '../../middlewares/validate.middleware.js';
 import { protect, optionalProtect } from '../../middlewares/auth.middleware.js';
 import { authorize, scopeBranch } from '../../middlewares/rbac.middleware.js';
@@ -26,6 +37,13 @@ router.post(
   OrderController.createB2cOrder
 );
 
+// 2.1. Tra cứu tiến trình đơn hàng công khai (Public Order Tracking bằng orderCode + phone)
+router.get(
+  '/track',
+  validateDto(trackOrderSchema, 'query'),
+  OrderController.trackOrder
+);
+
 // 3. Khách hàng xem lịch sử đơn hàng của mình
 router.get(
   '/my-orders',
@@ -48,6 +66,15 @@ router.get(
   OrderController.getBranchOrders
 );
 
+// 4.1. API nhẹ cảnh báo đơn B2C Online mới trên Header POS & Portal (UC-OMNI-01)
+router.get(
+  '/branch/alerts',
+  protect,
+  authorize(USER_ROLES.SUPER_ADMIN, USER_ROLES.BRANCH_MANAGER, USER_ROLES.STAFF),
+  scopeBranch,
+  OrderController.getBranchAlerts
+);
+
 // 5. Điều phối đơn hàng sang chi nhánh (SUPER_ADMIN, BRANCH_MANAGER)
 router.patch(
   '/:id/allocate',
@@ -66,6 +93,59 @@ router.patch(
   OrderController.dispatchOrder
 );
 
+// 6.1. Bàn giao máy & Hoàn tất đơn hàng Click & Collect tại quầy (STAFF, BRANCH_MANAGER, SUPER_ADMIN)
+router.patch(
+  '/:id/complete',
+  protect,
+  authorize(USER_ROLES.SUPER_ADMIN, USER_ROLES.BRANCH_MANAGER, USER_ROLES.STAFF),
+  validateDto(completeOrderSchema),
+  OrderController.completeOrder
+);
+
+// 6.2. Hủy đơn giữ hàng và hoàn trả tồn kho (BRANCH_MANAGER, SUPER_ADMIN)
+router.patch(
+  '/:id/cancel',
+  protect,
+  authorize(USER_ROLES.SUPER_ADMIN, USER_ROLES.BRANCH_MANAGER),
+  validateDto(cancelOrderSchema),
+  OrderController.cancelOrder
+);
+
+// 6.3. Đổi SKU tại quầy kèm bù/hoàn tiền chênh lệch (STAFF, BRANCH_MANAGER, SUPER_ADMIN)
+router.patch(
+  '/:id/exchange-sku',
+  protect,
+  authorize(USER_ROLES.SUPER_ADMIN, USER_ROLES.BRANCH_MANAGER, USER_ROLES.STAFF),
+  validateDto(exchangeOrderSkuSchema),
+  OrderController.exchangeSku
+);
+
+// 6.4. Xử lý Trả hàng & Hoàn tiền hoàn kho/Serial (UC-ORD-12)
+router.post(
+  '/:id/return',
+  protect,
+  authorize(USER_ROLES.SUPER_ADMIN, USER_ROLES.BRANCH_MANAGER, USER_ROLES.STAFF),
+  validateDto(returnOrderSchema),
+  OrderController.returnOrder
+);
+
+// 6.4b. Đổi / Trả hàng trực tiếp trên Tab POS (hạch toán 2 vế + netDelta)
+router.post(
+  '/:id/pos-exchange',
+  protect,
+  authorize(USER_ROLES.SUPER_ADMIN, USER_ROLES.BRANCH_MANAGER, USER_ROLES.STAFF),
+  validateDto(posExchangeOrderSchema),
+  OrderController.posExchangeOrder
+);
+
+// 6.5. Lấy dữ liệu Phiếu Nhặt Hàng & Đóng Gói Pick & Pack (UC-OMNI-02)
+router.get(
+  '/:id/pick-pack',
+  protect,
+  authorize(USER_ROLES.SUPER_ADMIN, USER_ROLES.BRANCH_MANAGER, USER_ROLES.STAFF),
+  OrderController.getPickPackSlip
+);
+
 // 7. Cổng thanh toán VNPay (Sandbox)
 router.post(
   '/:id/vnpay-url',
@@ -78,7 +158,7 @@ router.get(
   OrderController.handleVnpayReturn
 );
 
-// 8. Xem chi tiết đơn hàng theo orderCode
+// 8. Xem chi tiết đơn hàng theo orderCode (Yêu cầu đăng nhập tài khoản / nhân viên)
 router.get(
   '/:orderCode',
   protect,

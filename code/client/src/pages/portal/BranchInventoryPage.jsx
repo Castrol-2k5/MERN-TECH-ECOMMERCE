@@ -28,18 +28,57 @@ export const BranchInventoryPage = () => {
     let ignore = false;
     branchService.getBranches().then((list) => {
       if (!ignore && list && list.length > 0) {
-        setBranches(list);
+        const sortedList = [...list].sort((a, b) => {
+          const aHq = Boolean(a.isHeadquarter || a.branchCode === 'BR-HQ');
+          const bHq = Boolean(b.isHeadquarter || b.branchCode === 'BR-HQ');
+          return Number(bHq) - Number(aHq);
+        });
+        setBranches(sortedList);
+        const hqBranch = sortedList.find((b) => b.isHeadquarter || b.branchCode === 'BR-HQ');
         const defaultBranchId =
-          authUser?.branchId && list.some((b) => b._id === authUser.branchId)
+          authUser?.branchId && sortedList.some((b) => b._id === authUser.branchId)
             ? authUser.branchId
-            : list[0]._id;
+            : hqBranch?._id || sortedList[0]._id;
         setSelectedBranchId(defaultBranchId);
+      } else if (!ignore) {
+        setLoading(false);
       }
+    }).catch(() => {
+      if (!ignore) setLoading(false);
     });
     return () => {
       ignore = true;
     };
   }, [authUser?.branchId]);
+
+  const selectedBranch = branches.find((b) => b._id === selectedBranchId) || null;
+  const canAdjustSelectedBranch =
+    authUser?.role === 'BRANCH_MANAGER' ||
+    Boolean(selectedBranch?.isHeadquarter || selectedBranch?.branchCode === 'BR-HQ');
+
+  const safeItems = Array.isArray(items) ? items : [];
+
+  const handleExportCsv = () => {
+    if (!safeItems || safeItems.length === 0) return;
+    const headers = ['SKU', 'Tên sản phẩm', 'Danh mục', 'Vị trí kệ', 'Tồn thực tế', 'Tồn khả dụng', 'Số Serial'];
+    const rows = safeItems.map((it) => [
+      `"${it.sku || ''}"`,
+      `"${String(it.productName || '').replace(/"/g, '""')}"`,
+      `"${it.category || ''}"`,
+      `"${it.shelfLocation || ''}"`,
+      it.quantityPhysical || 0,
+      it.quantityAvailable || 0,
+      it.serials?.length || 0
+    ]);
+    const csvContent = '\uFEFF' + [headers.join(','), ...rows.map((r) => r.join(','))].join('\n');
+    const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `kiem-ke-kho-${selectedBranch?.branchCode || 'branch'}-${new Date().toISOString().slice(0, 10)}.csv`;
+    link.click();
+    URL.revokeObjectURL(url);
+  };
 
   const fetchInventory = useCallback(async () => {
     if (!selectedBranchId) return;
@@ -50,9 +89,9 @@ export const BranchInventoryPage = () => {
         category,
         status,
       });
-      setItems(data);
+      setItems(Array.isArray(data) ? data : []);
     } catch {
-      // ignore
+      setItems([]);
     } finally {
       setLoading(false);
     }
@@ -70,10 +109,10 @@ export const BranchInventoryPage = () => {
           status,
         });
         if (active) {
-          setItems(data);
+          setItems(Array.isArray(data) ? data : []);
         }
       } catch {
-        // ignore
+        if (active) setItems([]);
       } finally {
         if (active) setLoading(false);
       }
@@ -108,17 +147,23 @@ export const BranchInventoryPage = () => {
             <Store className="w-4 h-4" />
             <span>Kho Chi Nhánh:</span>
             {branches.length > 0 && (
-              <select
-                value={selectedBranchId}
-                onChange={(e) => setSelectedBranchId(e.target.value)}
-                className="bg-slate-800 text-slate-200 border border-slate-700 rounded-lg px-2.5 py-1 text-xs font-bold cursor-pointer hover:bg-slate-700 transition-colors"
-              >
-                {branches.map((b) => (
-                  <option key={b._id} value={b._id}>
-                    {b.branchName || b.name}
-                  </option>
-                ))}
-              </select>
+              authUser?.role === 'SUPER_ADMIN' ? (
+                <select
+                  value={selectedBranchId}
+                  onChange={(e) => setSelectedBranchId(e.target.value)}
+                  className="bg-slate-800 text-slate-200 border border-slate-700 rounded-lg px-2.5 py-1 text-xs font-bold cursor-pointer hover:bg-slate-700 transition-colors"
+                >
+                  {branches.map((b) => (
+                    <option key={b._id} value={b._id}>
+                      {b.branchName || b.name}
+                    </option>
+                  ))}
+                </select>
+              ) : (
+                <span className="bg-slate-800/80 text-cyan-300 border border-slate-700 rounded-lg px-2.5 py-1 text-xs font-bold normal-case">
+                  {selectedBranch?.branchName || selectedBranch?.name || authUser?.branch?.name || 'Chi nhánh trực thuộc'}
+                </span>
+              )
             )}
           </div>
           <h1 className="text-xl font-black text-slate-100 tracking-tight">
@@ -143,11 +188,12 @@ export const BranchInventoryPage = () => {
 
           <button
             type="button"
-            onClick={() => alert('Đang xuất báo cáo kiểm kê kho định dạng Excel (XLSX)...')}
-            className="px-3.5 py-2 bg-blue-600 hover:bg-blue-500 text-white rounded-xl text-xs font-bold flex items-center gap-1.5 transition-all shadow-lg shadow-blue-600/20 cursor-pointer"
+            onClick={handleExportCsv}
+            disabled={safeItems.length === 0}
+            className="px-3.5 py-2 bg-blue-600 hover:bg-blue-500 disabled:bg-slate-800 disabled:text-slate-500 text-white rounded-xl text-xs font-bold flex items-center gap-1.5 transition-all shadow-lg shadow-blue-600/20 cursor-pointer"
           >
             <Download className="w-3.5 h-3.5" />
-            <span>Xuất Excel Kiểm Kê</span>
+            <span>Xuất CSV Kiểm Kê</span>
           </button>
         </div>
       </div>
@@ -161,12 +207,13 @@ export const BranchInventoryPage = () => {
       )}
 
       {/* 4 KPI Cards */}
-      <BranchStockKpiCards items={items} />
+      <BranchStockKpiCards items={safeItems} />
 
       {/* Branch Stock Table */}
       <BranchStockTable
-        items={items}
+        items={safeItems}
         loading={loading}
+        canAdjust={canAdjustSelectedBranch}
         onOpenSerials={(item) => setActiveSerialItem(item)}
         onOpenAdjust={(item) => setActiveAdjustItem(item)}
         onSearch={setSearch}
@@ -181,6 +228,7 @@ export const BranchInventoryPage = () => {
         isOpen={Boolean(activeSerialItem)}
         onClose={() => setActiveSerialItem(null)}
         item={activeSerialItem}
+        branchId={selectedBranchId}
       />
 
       {/* Stock Adjust Modal */}

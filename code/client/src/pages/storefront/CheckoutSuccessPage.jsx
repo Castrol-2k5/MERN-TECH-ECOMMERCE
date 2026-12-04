@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { useLocation, useSearchParams, Link } from 'react-router-dom';
+import { useSelector } from 'react-redux';
 import {
   CheckCircle2,
   Copy,
@@ -10,13 +11,17 @@ import {
   Clock,
   Store,
   CreditCard,
-  AlertTriangle
+  AlertTriangle,
+  Search,
+  Info
 } from 'lucide-react';
 
 export const CheckoutSuccessPage = () => {
   const location = useLocation();
   const [searchParams] = useSearchParams();
   const [copied, setCopied] = useState(false);
+
+  const isAuthenticated = useSelector((state) => state.auth?.isAuthenticated);
 
   // Get order data from router state or fallback to query params
   const orderState = location.state?.order || null;
@@ -27,18 +32,20 @@ export const CheckoutSuccessPage = () => {
     orderState?.totalAmount ||
     (searchParams.get('vnp_Amount') ? Number(searchParams.get('vnp_Amount')) : 0);
 
-  const customerInfo = orderState?.shippingAddress || orderState?.customerInfo || {
+  const customerInfo = orderState?.customerInfo || orderState?.shippingAddress || {
     fullName: searchParams.get('customerName') || 'Khách hàng',
     phone: searchParams.get('phone') || '',
     address: searchParams.get('address') || ''
   };
 
   const isClickAndCollect =
-    !orderState?.shippingAddress ||
+    orderState?.orderType === 'CLICK_COLLECT' ||
     (typeof orderState?.shippingAddress === 'string' &&
-      orderState?.shippingAddress?.includes('Click & Collect')) ||
-    (typeof customerInfo.address === 'string' &&
-      customerInfo.address?.includes('Click & Collect'));
+      (orderState.shippingAddress.includes('Click & Collect') ||
+        orderState.shippingAddress.includes('[Nhận tại cửa hàng]'))) ||
+    (typeof customerInfo?.address === 'string' &&
+      (customerInfo.address.includes('Click & Collect') ||
+        customerInfo.address.includes('[Nhận tại cửa hàng]')));
 
   // VNPay query verification
   const vnpResponseCode = searchParams.get('vnp_ResponseCode');
@@ -94,11 +101,11 @@ export const CheckoutSuccessPage = () => {
           <h1 className="text-2xl sm:text-3xl font-black text-slate-900 tracking-tight">
             {isVnpayFailed
               ? 'Đơn hàng của bạn đã được tiếp nhận!'
-              : 'Cảm ơn bạn đã mua sắm tại TechStore!'}
+              : 'Cảm ơn bạn đã mua sắm tại TechOne!'}
           </h1>
           <p className="text-xs sm:text-sm text-slate-500 mt-2 max-w-md mx-auto">
             {isVnpayFailed
-              ? 'Giao dịch qua VNPAY chưa hoàn tất. Nhân viên TechStore sẽ liên hệ xác nhận để bạn thanh toán tiền mặt khi nhận hàng (COD).'
+              ? 'Giao dịch qua VNPAY chưa hoàn tất. Nhân viên TechOne sẽ liên hệ xác nhận để bạn thanh toán tiền mặt khi nhận hàng (COD).'
               : 'Đơn hàng của bạn đã được xác nhận và đang được chi nhánh chuẩn bị sản phẩm kèm phiếu bảo hành điện tử.'}
           </p>
         </div>
@@ -140,7 +147,7 @@ export const CheckoutSuccessPage = () => {
                 Mã đơn hàng
               </span>
               <span className="font-mono font-black text-base text-blue-600">
-                {orderCode || 'ORD-TECHSTORE'}
+                {orderCode || 'ORD-TECHONE'}
               </span>
             </div>
             {orderCode && (
@@ -194,7 +201,7 @@ export const CheckoutSuccessPage = () => {
               <p className="flex items-start gap-1.5">
                 <MapPin className="w-3.5 h-3.5 text-blue-600 shrink-0 mt-0.5" />
                 <span>
-                  <strong className="text-slate-800">Chi nhánh nhận máy:</strong> TechStore chi nhánh đã chọn
+                  <strong className="text-slate-800">Chi nhánh nhận máy:</strong> {orderState?.branchId?.name || customerInfo.address || 'Hệ thống showroom TechOne'}
                 </span>
               </p>
               <p className="flex items-center gap-1.5 text-[11px] text-slate-500">
@@ -223,15 +230,39 @@ export const CheckoutSuccessPage = () => {
           )}
         </div>
 
+        {/* Guest Order Advice Notice */}
+        {!isAuthenticated && (
+          <div className="p-4 rounded-2xl bg-amber-50/80 border border-amber-200 text-left max-w-lg mx-auto space-y-1.5">
+            <div className="flex items-center gap-2 text-xs font-bold text-amber-900">
+              <Info className="w-4 h-4 text-amber-600 shrink-0" />
+              <span>Lưu ý dành cho Khách vãng lai</span>
+            </div>
+            <p className="text-xs text-amber-800 leading-relaxed">
+              Quý khách đã đặt hàng mà không cần đăng nhập. Vui lòng chụp lại màn hình hoặc ghi nhớ{' '}
+              <strong>Mã đơn hàng ({orderCode || 'ORD-TECHONE'})</strong> và <strong>Số điện thoại ({customerInfo.phone})</strong> để tra cứu lộ trình đơn hàng bất cứ lúc nào.
+            </p>
+          </div>
+        )}
+
         {/* Next Action CTAs */}
         <div className="flex flex-col sm:flex-row items-center justify-center gap-3 pt-4">
-          <Link
-            to="/account/orders"
-            className="w-full sm:w-auto px-6 py-3.5 rounded-2xl bg-blue-600 hover:bg-blue-700 text-white font-black text-xs uppercase tracking-wider flex items-center justify-center gap-2 shadow-lg shadow-blue-600/25 transition-all"
-          >
-            <Package className="w-4 h-4" />
-            <span>THEO DÕI ĐƠN HÀNG</span>
-          </Link>
+          {isAuthenticated ? (
+            <Link
+              to="/account/orders"
+              className="w-full sm:w-auto px-6 py-3.5 rounded-2xl bg-blue-600 hover:bg-blue-700 text-white font-black text-xs uppercase tracking-wider flex items-center justify-center gap-2 shadow-lg shadow-blue-600/25 transition-all"
+            >
+              <Package className="w-4 h-4" />
+              <span>XEM ĐƠN HÀNG TRONG TÀI KHOẢN</span>
+            </Link>
+          ) : (
+            <Link
+              to={`/order-tracking?orderCode=${encodeURIComponent(orderCode)}&phone=${encodeURIComponent(customerInfo.phone || '')}`}
+              className="w-full sm:w-auto px-6 py-3.5 rounded-2xl bg-blue-600 hover:bg-blue-700 text-white font-black text-xs uppercase tracking-wider flex items-center justify-center gap-2 shadow-lg shadow-blue-600/25 transition-all"
+            >
+              <Search className="w-4 h-4" />
+              <span>TRA CỨU TIẾN TRÌNH ĐƠN HÀNG</span>
+            </Link>
+          )}
 
           <Link
             to="/"

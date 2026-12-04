@@ -1,4 +1,5 @@
 import express from 'express';
+import path from 'path';
 import cors from 'cors';
 import helmet from 'helmet';
 import morgan from 'morgan';
@@ -19,11 +20,26 @@ import orderRoutes from './modules/orders/order.routes.js';
 import warrantyRoutes from './modules/warranty/warranty.routes.js';
 import userRoutes from './modules/users/user.routes.js';
 import analyticsRoutes from './modules/analytics/analytics.routes.js';
+import posShiftRoutes from './modules/shifts/posShift.routes.js';
+import settlementRoutes from './modules/accounting/settlement.routes.js';
+import auditLogRoutes from './modules/audit/auditLog.routes.js';
+import approvalRoutes from './modules/approvals/approval.routes.js';
+import complaintRoutes from './modules/complaints/complaint.routes.js';
+import rosterRoutes from './modules/roster/roster.routes.js';
+import hqRoutes from './modules/hq/hq.routes.js';
+import procurementRoutes from './modules/procurement/procurement.routes.js';
+import financeRoutes from './modules/finance/finance.routes.js';
+import cartRoutes from './modules/cart/cart.routes.js';
+import reviewRoutes from './modules/reviews/review.routes.js';
 
 const app = express();
 
-// Security HTTP headers
-app.use(helmet());
+// Security HTTP headers (cho phép nạp ảnh static cross-origin từ Frontend)
+app.use(
+  helmet({
+    crossOriginResourcePolicy: { policy: 'cross-origin' }
+  })
+);
 
 // CORS configuration
 app.use(
@@ -39,6 +55,9 @@ app.use(
 app.use(express.json({ limit: '10mb' }));
 app.use(express.urlencoded({ extended: true, limit: '10mb' }));
 app.use(cookieParser());
+
+// Static files for uploaded product images
+app.use('/uploads', express.static(path.resolve('uploads')));
 
 // Development logging
 if (env.NODE_ENV === 'development') {
@@ -66,6 +85,17 @@ app.use(`${env.API_PREFIX}/orders`, orderRoutes);
 app.use(`${env.API_PREFIX}/warranty`, warrantyRoutes);
 app.use(`${env.API_PREFIX}/users`, userRoutes);
 app.use(`${env.API_PREFIX}/analytics`, analyticsRoutes);
+app.use(`${env.API_PREFIX}/shifts`, posShiftRoutes);
+app.use(`${env.API_PREFIX}/settlements`, settlementRoutes);
+app.use(`${env.API_PREFIX}/audit-logs`, auditLogRoutes);
+app.use(`${env.API_PREFIX}/approvals`, approvalRoutes);
+app.use(`${env.API_PREFIX}/complaints`, complaintRoutes);
+app.use(`${env.API_PREFIX}/roster`, rosterRoutes);
+app.use(`${env.API_PREFIX}/hq/finance`, financeRoutes);
+app.use(`${env.API_PREFIX}/hq`, hqRoutes);
+app.use(`${env.API_PREFIX}/procurement`, procurementRoutes);
+app.use(`${env.API_PREFIX}/cart`, cartRoutes);
+app.use(`${env.API_PREFIX}/reviews`, reviewRoutes);
 
 // Internal routes for integration testing RBAC and data scoping
 app.get(`${env.API_PREFIX}/test/admin-only`, protect, authorize('SUPER_ADMIN'), (req, res) => {

@@ -7,8 +7,14 @@ export const ORDER_TYPES = {
   POS_STORE: 'POS_STORE'
 };
 
+export const FULFILLMENT_METHODS = {
+  DELIVERY: 'DELIVERY',
+  CLICK_COLLECT: 'CLICK_COLLECT'
+};
+
 export const PAYMENT_METHODS = {
   CASH: 'CASH',
+  BANK_TRANSFER: 'BANK_TRANSFER',
   VNPAY: 'VNPAY',
   STRIPE: 'STRIPE'
 };
@@ -23,9 +29,12 @@ export const PAYMENT_STATUS = {
 export const ORDER_STATUS = {
   PENDING: 'PENDING',
   PROCESSING: 'PROCESSING',
+  READY_FOR_PICKUP: 'READY_FOR_PICKUP',
   READY_FOR_SHIPPING: 'READY_FOR_SHIPPING',
   SHIPPING: 'SHIPPING',
   COMPLETED: 'COMPLETED',
+  PARTIALLY_RETURNED: 'PARTIALLY_RETURNED',
+  RETURNED: 'RETURNED',
   CANCELLED: 'CANCELLED'
 };
 
@@ -61,12 +70,26 @@ const orderItemSchema = new Schema({
     required: [true, 'Đơn giá là bắt buộc'],
     min: [0, 'Đơn giá không được âm']
   },
+  costPrice: {
+    type: Number,
+    default: 0,
+    min: [0, 'Giá vốn không được âm']
+  },
   subtotal: {
     type: Number,
     required: [true, 'Thành tiền (subtotal) là bắt buộc'],
     min: [0, 'Thành tiền không được âm']
   },
   serialsAssigned: {
+    type: [String],
+    default: []
+  },
+  returnedQuantity: {
+    type: Number,
+    default: 0,
+    min: 0
+  },
+  returnedSerials: {
     type: [String],
     default: []
   }
@@ -87,6 +110,14 @@ const orderSchema = new Schema(
         message: 'Loại đơn hàng không hợp lệ'
       },
       required: [true, 'Loại đơn hàng là bắt buộc']
+    },
+    fulfillmentMethod: {
+      type: String,
+      enum: {
+        values: Object.values(FULFILLMENT_METHODS),
+        message: 'Hình thức nhận hàng không hợp lệ'
+      },
+      default: FULFILLMENT_METHODS.DELIVERY
     },
     customerId: {
       type: Schema.Types.ObjectId,
@@ -128,6 +159,11 @@ const orderSchema = new Schema(
         message: 'Đơn hàng phải chứa ít nhất 1 sản phẩm'
       }
     },
+    discountAmount: {
+      type: Number,
+      default: 0,
+      min: [0, 'Giảm giá không được âm']
+    },
     totalAmount: {
       type: Number,
       required: [true, 'Tổng tiền đơn hàng là bắt buộc'],
@@ -156,7 +192,70 @@ const orderSchema = new Schema(
         message: 'Trạng thái đơn hàng không hợp lệ'
       },
       default: ORDER_STATUS.PENDING
-    }
+    },
+    cancellationReason: {
+      type: String,
+      default: null
+    },
+    cancelledBy: {
+      type: Schema.Types.ObjectId,
+      ref: 'User',
+      default: null
+    },
+    cancelledAt: {
+      type: Date,
+      default: null
+    },
+    completedAt: {
+      type: Date,
+      default: null
+    },
+    refundedAmount: {
+      type: Number,
+      default: 0,
+      min: 0
+    },
+    returnHistory: [
+      {
+        returnCode: { type: String, required: true, uppercase: true, trim: true },
+        returnedAt: { type: Date, default: Date.now },
+        processedById: { type: Schema.Types.ObjectId, ref: 'User' },
+        processedByName: { type: String, default: '' },
+        refundMethod: { type: String, enum: ['CASH', 'TRANSFER'], default: 'CASH' },
+        refundAmount: { type: Number, required: true, min: 0 },
+        reason: { type: String, default: '' },
+        items: [
+          {
+            orderItemId: Schema.Types.ObjectId,
+            productSkuId: Schema.Types.ObjectId,
+            sku: String,
+            productName: String,
+            quantity: Number,
+            unitPrice: Number,
+            subtotalRefund: Number,
+            condition: { type: String, enum: ['GOOD', 'DEFECTIVE'], default: 'GOOD' },
+            serialsReturned: [String]
+          }
+        ]
+      }
+    ],
+    exchangeHistory: [
+      {
+        exchangedAt: { type: Date, default: Date.now },
+        exchangedBy: { type: Schema.Types.ObjectId, ref: 'User' },
+        oldProductSkuId: { type: Schema.Types.ObjectId },
+        oldSku: String,
+        oldProductName: String,
+        newProductSkuId: { type: Schema.Types.ObjectId },
+        newSku: String,
+        newProductName: String,
+        oldUnitPrice: Number,
+        newUnitPrice: Number,
+        priceDifference: Number,
+        paymentMethod: { type: String, default: 'CASH' },
+        note: String
+      }
+    ]
   },
   {
     timestamps: true,
