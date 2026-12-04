@@ -23,6 +23,11 @@ export const PosCheckoutPanel = ({
   discount = 0,
   tax = 0,
   total = 0,
+  prepaidAmount = 0,
+  returnCredit = 0,
+  tabMode = 'SALE',
+  hasReturnSelected = false,
+  amountDue = null,
   customerPaid = 0,
   change = 0,
   onUpdateDiscount,
@@ -34,11 +39,14 @@ export const PosCheckoutPanel = ({
   missingSerialCount = 0,
   itemCount = 0,
   branchBankInfo = null,
+  currentShift = null,
+  onOpenShiftModal,
   customerInputRef,
   discountInputRef
 }) => {
   const [showCustomerModal, setShowCustomerModal] = useState(false);
   const [isQrZoomed, setIsQrZoomed] = useState(false);
+  const [isTypingCash, setIsTypingCash] = useState(false);
   const [phoneInput, setPhoneInput] = useState(customerInfo?.phone || '');
   const [nameInput, setNameInput] = useState(customerInfo?.fullName || '');
   const [addressInput, setAddressInput] = useState(customerInfo?.address || '');
@@ -79,15 +87,46 @@ export const PosCheckoutPanel = ({
   };
 
   const formatVnd = (num) => new Intl.NumberFormat('vi-VN', { style: 'currency', currency: 'VND' }).format(num || 0);
+  const formatGroupedNumber = (num) => (num > 0 ? new Intl.NumberFormat('vi-VN').format(num) : '');
+  const formatShortChip = (num) => {
+    if (num >= 1000000) {
+      const tr = Number((num / 1000000).toFixed(2));
+      return `${tr} Tr`;
+    }
+    if (num >= 1000) return `${Math.round(num / 1000)}k`;
+    return `${num}đ`;
+  };
 
-  const quickMoneyDenominations = [
-    500000,
-    1000000,
-    2000000,
-    5000000,
-    10000000,
-    total // Vừa đủ
-  ];
+  const effectiveAmountDue = amountDue !== null ? amountDue : total - prepaidAmount - returnCredit;
+  const duePositive = Math.max(0, Math.round(effectiveAmountDue || 0));
+
+  const typedCashSuggestions = (() => {
+    if (!isTypingCash || !customerPaid || customerPaid <= 0) return [];
+    const results = [];
+    let candidate = customerPaid;
+    while (candidate < 100000) {
+      candidate *= 10;
+    }
+    while (candidate <= 500000000 && results.length < 4) {
+      if (candidate !== customerPaid) {
+        results.push(candidate);
+      }
+      candidate *= 10;
+    }
+    return results;
+  })();
+
+  const defaultRoundingSuggestions = (() => {
+    if (duePositive <= 0) return [0];
+    const set = new Set([duePositive]);
+    [100000, 500000, 1000000, 5000000].forEach((step) => {
+      const rounded = Math.ceil(duePositive / step) * step;
+      if (rounded > duePositive) set.add(rounded);
+    });
+    return Array.from(set).slice(0, 4);
+  })();
+
+  const quickMoneyDenominations = typedCashSuggestions.length > 0 ? typedCashSuggestions : defaultRoundingSuggestions;
 
   const handleSaveCustomer = (e) => {
     e.preventDefault();
@@ -108,13 +147,18 @@ export const PosCheckoutPanel = ({
     setShowCustomerModal(false);
   };
 
-  const isInsufficientCash = paymentMethod === 'CASH' && customerPaid > 0 && customerPaid < total;
+  const isInsufficientCash =
+    paymentMethod === 'CASH' && effectiveAmountDue > 0 && customerPaid > 0 && customerPaid < effectiveAmountDue;
   const isCheckoutDisabled =
-    itemCount === 0 || missingSerialCount > 0 || isProcessing || isInsufficientCash;
+    !currentShift ||
+    (tabMode === 'EXCHANGE_RETURN' ? !hasReturnSelected : itemCount === 0) ||
+    missingSerialCount > 0 ||
+    isProcessing ||
+    isInsufficientCash;
 
   return (
-    <div className="w-full lg:w-96 bg-slate-900 border-l border-slate-800 flex flex-col justify-between h-full select-none text-slate-100">
-      <div className="p-4 space-y-4 overflow-y-auto">
+    <div className="w-full md:w-80 xl:w-96 shrink-0 bg-slate-900 border-l border-slate-800 flex flex-col justify-between h-full min-h-0 select-none text-slate-100">
+      <div className="p-4 space-y-4 flex-1 min-h-0 overflow-y-auto">
         {/* Customer Header Bar (F4) */}
         <div className="bg-slate-950 p-3 rounded-xl border border-slate-800 flex items-center justify-between">
           <div className="flex items-center gap-2.5">
@@ -166,21 +210,57 @@ export const PosCheckoutPanel = ({
               <kbd className="text-[9px] text-slate-500 bg-slate-800 px-1 py-0.5 rounded border border-slate-700">F8</kbd>
             </div>
           </div>
+          <p className="text-[10px] text-slate-500 text-right -mt-1">Thu ngân giảm tối đa 5% / 500k</p>
 
           <div className="flex justify-between text-slate-400">
-            <span>Thuế GTGT (VAT 10%)</span>
+            <span>Thuế VAT (Đã bao gồm)</span>
             <span className="font-mono text-slate-300">{formatVnd(tax)}</span>
           </div>
+          {prepaidAmount > 0 && (
+            <div className="flex justify-between text-emerald-400 font-semibold">
+              <span>Đã thanh toán Online</span>
+              <span className="font-mono">-{formatVnd(prepaidAmount)}</span>
+            </div>
+          )}
+          {returnCredit > 0 && (
+            <div className="flex justify-between text-amber-400 font-semibold">
+              <span>Giá trị hàng trả lại</span>
+              <span className="font-mono">-{formatVnd(returnCredit)}</span>
+            </div>
+          )}
         </div>
 
         {/* TỔNG THANH TOÁN (To, Nổi Bật) */}
-        <div className="bg-blue-950/40 border border-blue-800/50 p-3.5 rounded-xl">
-          <div className="text-xs font-semibold text-blue-300 uppercase tracking-wider mb-1">
-            Khách phải thanh toán:
+        <div
+          className={`p-3.5 rounded-xl border ${
+            effectiveAmountDue < 0
+              ? 'bg-amber-950/40 border-amber-700/50'
+              : 'bg-blue-950/40 border-blue-800/50'
+          }`}
+        >
+          <div
+            className={`text-xs font-semibold uppercase tracking-wider mb-1 ${
+              effectiveAmountDue < 0 ? 'text-amber-300' : 'text-blue-300'
+            }`}
+          >
+            {prepaidAmount > 0 || returnCredit > 0
+              ? effectiveAmountDue < 0
+                ? 'Cần hoàn lại khách:'
+                : 'Cần thu thêm tại quầy:'
+              : 'Khách phải thanh toán:'}
           </div>
-          <div className="text-2xl font-black font-mono text-blue-400 tracking-tight">
-            {formatVnd(total)}
+          <div
+            className={`text-2xl font-black font-mono tracking-tight ${
+              effectiveAmountDue < 0 ? 'text-amber-400' : 'text-blue-400'
+            }`}
+          >
+            {formatVnd(Math.abs(effectiveAmountDue))}
           </div>
+          {(prepaidAmount > 0 || returnCredit > 0) && (
+            <div className="text-[11px] text-slate-400 mt-1 font-mono">
+              Tổng hàng lấy mới: {formatVnd(total)}
+            </div>
+          )}
         </div>
 
         {/* Payment Method Selector */}
@@ -233,33 +313,79 @@ export const PosCheckoutPanel = ({
         {/* Conditional Payment Method Details */}
         {paymentMethod === 'CASH' ? (
           <div className="space-y-2.5 bg-slate-950 p-3 rounded-xl border border-slate-800">
-            <div className="flex items-center justify-between text-xs">
-              <span className="font-semibold text-slate-300">Khách đưa:</span>
-              <input
-                type="number"
-                min="0"
-                step="50000"
-                value={customerPaid}
-                onChange={(e) => onUpdateCustomerPaid(Math.max(0, parseInt(e.target.value, 10) || 0))}
-                className="w-32 text-right bg-slate-900 border border-slate-700 rounded-lg px-2 py-1 text-sm font-mono font-bold text-emerald-400 focus:outline-none focus:border-emerald-500"
-              />
+            <div className="flex items-center justify-between gap-2 text-xs">
+              <span className="font-semibold text-slate-300 shrink-0">Khách đưa:</span>
+              <div className="relative flex items-center w-40">
+                <input
+                  type="text"
+                  inputMode="numeric"
+                  placeholder="0"
+                  value={formatGroupedNumber(customerPaid)}
+                  onChange={(e) => {
+                    const digits = e.target.value.replace(/\D/g, '');
+                    const parsed = digits ? Math.min(999999999, parseInt(digits, 10)) : 0;
+                    setIsTypingCash(parsed > 0);
+                    onUpdateCustomerPaid(parsed);
+                  }}
+                  className="w-full text-right bg-slate-900 border border-slate-700 rounded-lg pl-2 pr-10 py-1.5 text-sm font-mono font-bold text-emerald-400 focus:outline-none focus:border-emerald-500"
+                />
+                <span className="absolute right-6 text-[11px] font-semibold text-slate-500 pointer-events-none">đ</span>
+                {customerPaid > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setIsTypingCash(false);
+                      onUpdateCustomerPaid(0);
+                    }}
+                    title="Xóa số tiền"
+                    className="absolute right-1.5 p-0.5 rounded text-slate-500 hover:text-rose-400 cursor-pointer"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                )}
+              </div>
             </div>
 
-            {/* Quick cash buttons */}
-            <div className="flex flex-wrap gap-1">
-              {quickMoneyDenominations.map((denom, idx) => {
-                const label = denom === total ? 'Vừa đủ' : (denom >= 1000000 ? `${denom / 1000000}Tr` : `${denom / 1000}k`);
-                return (
+            {/* Quick cash buttons (Ngân hàng / Làm tròn thông minh) */}
+            <div className="space-y-1">
+              {typedCashSuggestions.length > 0 && (
+                <div className="text-[10px] text-slate-500 flex items-center justify-between">
+                  <span>Gợi ý nhanh theo số đang nhập:</span>
                   <button
-                    key={idx}
                     type="button"
-                    onClick={() => onUpdateCustomerPaid(denom)}
-                    className="px-2 py-1 bg-slate-850 hover:bg-slate-700 border border-slate-700/60 rounded text-[11px] font-mono text-slate-300 transition-colors cursor-pointer"
+                    onClick={() => setIsTypingCash(false)}
+                    className="text-slate-400 hover:text-slate-200 underline cursor-pointer"
                   >
-                    {label}
+                    Gợi ý theo đơn
                   </button>
-                );
-              })}
+                </div>
+              )}
+              <div className="flex flex-wrap gap-1.5">
+                {quickMoneyDenominations.map((denom, idx) => {
+                  const isExact = typedCashSuggestions.length === 0 && denom === duePositive;
+                  const isEnough = duePositive > 0 && denom >= duePositive;
+                  const label = isExact ? (duePositive > 0 ? `Vừa đủ (${formatShortChip(denom)})` : 'Vừa đủ (0đ)') : formatShortChip(denom);
+                  return (
+                    <button
+                      key={`${denom}-${idx}`}
+                      type="button"
+                      onClick={() => {
+                        setIsTypingCash(false);
+                        onUpdateCustomerPaid(denom);
+                      }}
+                      className={`px-2 py-1 rounded-lg border text-[11px] font-mono font-semibold transition-colors cursor-pointer ${
+                        isExact
+                          ? 'bg-blue-600/20 border-blue-500/50 text-blue-300 hover:bg-blue-600/30'
+                          : isEnough && typedCashSuggestions.length > 0
+                            ? 'bg-emerald-500/10 border-emerald-500/40 text-emerald-300 hover:bg-emerald-500/20'
+                            : 'bg-slate-900 hover:bg-slate-800 border-slate-700/70 text-slate-300'
+                      }`}
+                    >
+                      {label}
+                    </button>
+                  );
+                })}
+              </div>
             </div>
 
             {/* Tiền thừa trả khách */}
@@ -283,7 +409,7 @@ export const PosCheckoutPanel = ({
             const accountNumber = hasCustomBank ? branchBankInfo.accountNumber : '0901234567';
             const accountName = hasCustomBank ? (branchBankInfo.accountName || 'TECHONE') : 'CONG TY CO PHAN TECHONE';
             const transferNote = `TECHONE POS ${customerInfo?.phone || 'KHACH LE'}`;
-            const qrAmount = Math.max(0, Math.round(total || 0));
+            const qrAmount = Math.max(0, Math.round(effectiveAmountDue || 0));
             const vietQrUrl = `https://img.vietqr.io/image/${encodeURIComponent(bankBin)}-${encodeURIComponent(accountNumber)}-compact2.png?amount=${qrAmount}&addInfo=${encodeURIComponent(transferNote)}&accountName=${encodeURIComponent(accountName)}`;
 
             return (
@@ -412,6 +538,20 @@ export const PosCheckoutPanel = ({
           </div>
         )}
 
+        {/* Warning if shift is not opened */}
+        {!currentShift && (
+          <button
+            type="button"
+            onClick={() => onOpenShiftModal?.()}
+            className="w-full text-left p-3 bg-amber-950/50 hover:bg-amber-900/50 border border-amber-500/50 rounded-xl flex items-center gap-2.5 text-xs text-amber-200 transition-colors cursor-pointer"
+          >
+            <AlertTriangle className="w-5 h-5 shrink-0 text-amber-400" />
+            <p className="leading-snug">
+              <strong>Chưa mở ca bán hàng.</strong> Bấm vào đây để mở ca &amp; nhập quỹ đầu ca trước khi thanh toán.
+            </p>
+          </button>
+        )}
+
         {/* Warning if missing serials */}
         {missingSerialCount > 0 && (
           <div className="p-3 bg-amber-950/40 border border-amber-600/40 rounded-xl flex items-center gap-2.5 text-xs text-amber-300">
@@ -429,14 +569,34 @@ export const PosCheckoutPanel = ({
           type="button"
           disabled={isCheckoutDisabled}
           onClick={onCheckout}
-          className="w-full py-3.5 bg-blue-600 hover:bg-blue-500 disabled:bg-slate-800 disabled:text-slate-600 text-white font-extrabold text-sm rounded-xl transition-all flex items-center justify-center gap-2 shadow-xl shadow-blue-600/25 cursor-pointer disabled:cursor-not-allowed active:scale-[0.99]"
+          className={`w-full py-3.5 disabled:bg-slate-800 disabled:text-slate-600 text-white font-extrabold text-sm rounded-xl transition-all flex items-center justify-center gap-2 shadow-xl cursor-pointer disabled:cursor-not-allowed active:scale-[0.99] ${
+            tabMode === 'EXCHANGE_RETURN'
+              ? 'bg-amber-600 hover:bg-amber-500 shadow-amber-600/25'
+              : 'bg-blue-600 hover:bg-blue-500 shadow-blue-600/25'
+          }`}
         >
           {isProcessing ? (
             <div className="w-5 h-5 border-2 border-white/20 border-t-white rounded-full animate-spin"></div>
           ) : (
             <>
-              <span>THANH TOÁN & IN HÓA ĐƠN</span>
-              <kbd className="px-1.5 py-0.5 bg-blue-800 text-white text-[11px] rounded font-mono font-bold">F9</kbd>
+              <span>
+                {tabMode === 'EXCHANGE_RETURN'
+                  ? effectiveAmountDue < 0
+                    ? 'HOÀN TIỀN & IN PHIẾU ĐỔI/TRẢ'
+                    : effectiveAmountDue > 0
+                      ? 'THU THÊM & IN PHIẾU ĐỔI/TRẢ'
+                      : 'XÁC NHẬN ĐỔI/TRẢ & IN PHIẾU'
+                  : tabMode === 'CLICK_COLLECT'
+                    ? 'BÀN GIAO & IN HÓA ĐƠN'
+                    : 'THANH TOÁN & IN HÓA ĐƠN'}
+              </span>
+              <kbd
+                className={`px-1.5 py-0.5 text-white text-[11px] rounded font-mono font-bold ${
+                  tabMode === 'EXCHANGE_RETURN' ? 'bg-amber-800' : 'bg-blue-800'
+                }`}
+              >
+                F9
+              </kbd>
             </>
           )}
         </button>

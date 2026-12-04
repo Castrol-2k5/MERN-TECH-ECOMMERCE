@@ -1,6 +1,12 @@
 import axiosClient from '../../../services/axiosClient.js';
 
 export const rosterService = {
+  getColleagues: async (params = {}) => {
+    const query = new URLSearchParams(params).toString();
+    const res = await axiosClient.get(`/roster/colleagues${query ? `?${query}` : ''}`);
+    return res?.data?.colleagues || [];
+  },
+
   getWeeklyRoster: async (params = {}) => {
     const query = new URLSearchParams(params).toString();
     const res = await axiosClient.get(`/roster${query ? `?${query}` : ''}`);
@@ -17,8 +23,8 @@ export const rosterService = {
     return res?.data || null;
   },
 
-  checkInShift: async (id) => {
-    const res = await axiosClient.post(`/roster/${id}/check-in`);
+  checkInShift: async (id, geo = {}) => {
+    const res = await axiosClient.post(`/roster/${id}/check-in`, geo);
     return res?.data?.schedule || null;
   },
 

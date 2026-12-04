@@ -21,7 +21,8 @@ const STATUS_MAP = {
   REPAIRING: { label: 'Đang sửa chữa linh kiện', color: 'bg-blue-100 text-blue-800 border-blue-200' },
   REPAIR_REJECTED: { label: 'Đã từ chối sửa (Chờ trả máy)', color: 'bg-rose-100 text-rose-800 border-rose-200' },
   READY_FOR_PICKUP: { label: 'Đã xong • Mời bạn đến nhận máy', color: 'bg-emerald-100 text-emerald-800 border-emerald-200' },
-  RETURNED: { label: 'Đã bàn giao hoàn tất', color: 'bg-slate-100 text-slate-700 border-slate-200' }
+  RETURNED: { label: 'Đã bàn giao hoàn tất', color: 'bg-slate-100 text-slate-700 border-slate-200' },
+  CANCELLED: { label: 'Đã hủy tiếp nhận (Khách rút máy 0₫)', color: 'bg-slate-100 text-slate-600 border-slate-300' }
 };
 
 const formatVND = (v) => `${Number(v || 0).toLocaleString('vi-VN')} ₫`;
@@ -94,6 +95,15 @@ export const WarrantyResultCard = ({ data, onApproveQuotation }) => {
                 {data.serialNumber}
               </span>
             </div>
+
+            {data.orderCode && (
+              <div className="pt-2 flex justify-between items-center">
+                <span className="text-slate-500 font-medium">Mã hóa đơn gốc:</span>
+                <span className="font-mono font-bold text-blue-700 bg-blue-50 px-2 py-0.5 rounded">
+                  {data.orderCode}
+                </span>
+              </div>
+            )}
 
             <div className="pt-2 flex justify-between items-center">
               <span className="text-slate-500 font-medium flex items-center gap-1">

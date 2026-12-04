@@ -44,6 +44,11 @@ export const orderService = {
     }
   },
 
+  getOrderById: async (orderId, params = {}) => {
+    const orders = await orderService.getBranchOrders({ limit: 200, ...params });
+    return (orders || []).find((o) => String(o._id) === String(orderId)) || null;
+  },
+
   createB2cOrder: async (payload) => {
     const response = await axiosClient.post('/orders/b2c/checkout', payload);
     return response?.data?.order || response?.data;
@@ -66,10 +71,10 @@ export const orderService = {
     return response?.data?.order || response?.data;
   },
 
-  dispatchOrder: async (orderId, serials = []) => {
+  dispatchOrder: async (orderId, serials = [], orderStatus = undefined) => {
     const response = await axiosClient.patch(`/orders/${orderId}/dispatch`, {
       serials,
-      orderStatus: 'READY_FOR_SHIPPING'
+      ...(orderStatus ? { orderStatus } : {}),
     });
     return response?.data?.order || response?.data;
   },
@@ -92,6 +97,11 @@ export const orderService = {
   returnOrder: async (orderId, payload) => {
     const response = await axiosClient.post(`/orders/${orderId}/return`, payload);
     return response?.data || response;
+  },
+
+  posExchangeOrder: async (orderId, payload) => {
+    const response = await axiosClient.post(`/orders/${orderId}/pos-exchange`, payload);
+    return response?.data?.data || response?.data || response;
   },
 
   getBranchAlerts: async (params = {}) => {

@@ -73,20 +73,20 @@ export const AppRoutes = () => {
 
           {/* Operations & Counter (Phase 2) */}
           <Route path="pos" element={<PosPage />} />
-          <Route path="inventory" element={<BranchInventoryPage />} />
           <Route path="warranty-reception" element={<WarrantyReceptionPage />} />
           <Route path="branch/orders" element={<BranchOrdersPage />} />
-          <Route path="branch/transfers" element={<StockTransferPage />} />
           <Route path="shifts" element={<PosShiftReportPage />} />
           <Route path="my-performance" element={<MyPerformancePage />} />
           <Route path="manager/approvals" element={<ManagerApprovalsPage />} />
-          <Route path="branch/stocktaking" element={<BranchStocktakePage />} />
-          <Route path="branch/complaints" element={<BranchComplaintsPage />} />
           <Route path="branch/roster" element={<BranchRosterPage />} />
           <Route path="admin/orders-dispatch" element={<OrderDispatchPage />} />
 
           {/* Branch Manager & Super Admin Operations */}
           <Route element={<RoleProtectedRoute allowedRoles={['BRANCH_MANAGER', 'SUPER_ADMIN']} />}>
+            <Route path="inventory" element={<BranchInventoryPage />} />
+            <Route path="branch/transfers" element={<StockTransferPage />} />
+            <Route path="branch/stocktaking" element={<BranchStocktakePage />} />
+            <Route path="branch/complaints" element={<BranchComplaintsPage />} />
             <Route path="settlements" element={<InterBranchSettlementPage />} />
             <Route path="branch/staff" element={<BranchStaffPage />} />
             <Route path="branch/analytics" element={<BranchAnalyticsPage />} />

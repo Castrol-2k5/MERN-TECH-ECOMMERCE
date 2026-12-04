@@ -1,8 +1,8 @@
-import { useState, useEffect, useCallback, useMemo } from 'react';
+import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import { useSelector } from 'react-redux';
+import { Link } from 'react-router-dom';
 import {
   Coins,
-  Search,
   Filter,
   Calendar,
   Building2,
@@ -10,14 +10,14 @@ import {
   Unlock,
   AlertCircle,
   CheckCircle2,
-  Clock,
   User,
-  Eye,
-  X,
   Printer,
-  FileSpreadsheet,
-  ShieldCheck,
-  Activity
+  Activity,
+  ChevronDown,
+  ChevronUp,
+  CreditCard,
+  ShoppingBag,
+  ExternalLink
 } from 'lucide-react';
 import posShiftService from '../../features/pos/services/posShiftService.js';
 import { branchService } from '../../features/branches/services/branchService.js';
@@ -43,13 +43,18 @@ export const PosShiftReportPage = () => {
   // Filters & Pagination
   const [selectedBranchId, setSelectedBranchId] = useState('ALL');
   const [statusFilter, setStatusFilter] = useState('ALL');
+  const [dateFrom, setDateFrom] = useState('');
+  const [dateTo, setDateTo] = useState('');
   const [currentPage, setCurrentPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
   const [totalItems, setTotalItems] = useState(0);
   const [totalPages, setTotalPages] = useState(1);
 
-  // Detail & Print Modals
-  const [selectedShift, setSelectedShift] = useState(null);
+  // Accordion Detail & Print Modals
+  const [expandedShiftId, setExpandedShiftId] = useState(null);
+  const [expandedOrderId, setExpandedOrderId] = useState(null);
+  const [shiftDetail, setShiftDetail] = useState(null);
+  const [loadingDetail, setLoadingDetail] = useState(false);
   const [printShift, setPrintShift] = useState(null);
 
   // Load branches
@@ -75,6 +80,8 @@ export const PosShiftReportPage = () => {
       };
       if (selectedBranchId !== 'ALL') params.branchId = selectedBranchId;
       if (statusFilter !== 'ALL') params.status = statusFilter;
+      if (dateFrom) params.startDate = dateFrom;
+      if (dateTo) params.endDate = dateTo;
 
       const data = await posShiftService.getShiftHistory(params);
       setShifts(data?.shifts || []);
@@ -91,7 +98,28 @@ export const PosShiftReportPage = () => {
     } finally {
       setLoading(false);
     }
-  }, [currentPage, pageSize, selectedBranchId, statusFilter, isManagerOrAdmin]);
+  }, [currentPage, pageSize, selectedBranchId, statusFilter, dateFrom, dateTo, isManagerOrAdmin]);
+
+  const toggleExpandShift = async (shift) => {
+    const targetId = shift?._id;
+    if (!targetId) return;
+    if (String(expandedShiftId) === String(targetId)) {
+      setExpandedShiftId(null);
+      setShiftDetail(null);
+      return;
+    }
+    setExpandedShiftId(targetId);
+    setShiftDetail(null);
+    setLoadingDetail(true);
+    try {
+      const detail = await posShiftService.getShiftDetail(targetId);
+      setShiftDetail(detail);
+    } catch {
+      setShiftDetail({ shift, orders: [], bankTransferSummary: { count: 0, totalAmount: 0 }, vnpaySummary: { count: 0, totalAmount: 0 }, cashOrdersSummary: { count: 0, totalAmount: 0 } });
+    } finally {
+      setLoadingDetail(false);
+    }
+  };
 
   useEffect(() => {
     loadShifts();
@@ -174,7 +202,7 @@ export const PosShiftReportPage = () => {
               <button
                 type="button"
                 onClick={() => {
-                  setSelectedShift(monitorData.unresolvedShifts[0]);
+                  toggleExpandShift(monitorData.unresolvedShifts[0]);
                   setResolutionType('CONFIRMED');
                   setResolutionNote('');
                 }}
@@ -221,6 +249,44 @@ export const PosShiftReportPage = () => {
               <option value="OPEN">🟢 Đang mở ca</option>
               <option value="CLOSED">🔒 Đã chốt ca</option>
             </select>
+          </div>
+
+          {/* Date Range Filter */}
+          <div className="flex flex-wrap items-center gap-1.5 bg-slate-950 px-3 py-1.5 rounded-xl border border-slate-800 text-xs">
+            <Calendar className="w-3.5 h-3.5 text-blue-400" />
+            <input
+              type="date"
+              value={dateFrom}
+              onChange={(e) => {
+                setDateFrom(e.target.value);
+                setCurrentPage(1);
+              }}
+              className="bg-transparent text-slate-200 text-xs focus:outline-none"
+              title="Từ ngày"
+            />
+            <span className="text-slate-500">→</span>
+            <input
+              type="date"
+              value={dateTo}
+              onChange={(e) => {
+                setDateTo(e.target.value);
+                setCurrentPage(1);
+              }}
+              className="bg-transparent text-slate-200 text-xs focus:outline-none"
+              title="Đến ngày"
+            />
+            {(dateFrom || dateTo) && (
+              <button
+                type="button"
+                onClick={() => {
+                  setDateFrom('');
+                  setDateTo('');
+                }}
+                className="text-rose-400 hover:text-rose-300 text-[11px] font-semibold ml-1 cursor-pointer"
+              >
+                Xóa
+              </button>
+            )}
           </div>
         </div>
 
@@ -280,8 +346,14 @@ export const PosShiftReportPage = () => {
                     0
                   );
 
+                  const isExpanded = String(expandedShiftId) === String(shift._id);
+
                   return (
-                    <tr key={shift._id} className="hover:bg-slate-800/40 transition-colors">
+                    <React.Fragment key={shift._id}>
+                    <tr
+                      onClick={() => toggleExpandShift(shift)}
+                      className={`cursor-pointer transition-colors ${isExpanded ? 'bg-slate-800/70' : 'hover:bg-slate-800/40'}`}
+                    >
                       <td className="py-3.5 px-4 font-mono font-bold text-blue-400">
                         {shift.shiftCode}
                       </td>
@@ -349,7 +421,7 @@ export const PosShiftReportPage = () => {
                           </span>
                         )}
                       </td>
-                      <td className="py-3.5 px-4 text-right">
+                      <td className="py-3.5 px-4 text-right" onClick={(e) => e.stopPropagation()}>
                         <div className="inline-flex items-center justify-end gap-1.5">
                           <button
                             type="button"
@@ -362,15 +434,253 @@ export const PosShiftReportPage = () => {
                           </button>
                           <button
                             type="button"
-                            onClick={() => setSelectedShift(shift)}
+                            onClick={() => toggleExpandShift(shift)}
                             className="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white text-xs font-semibold inline-flex items-center gap-1 transition-colors cursor-pointer"
                           >
-                            <Eye className="w-3.5 h-3.5" />
-                            <span>Chi tiết</span>
+                            {isExpanded ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
+                            <span>{isExpanded ? 'Thu gọn' : 'Chi tiết'}</span>
                           </button>
                         </div>
                       </td>
                     </tr>
+
+                    {isExpanded && (
+                      <tr className="bg-slate-950/80">
+                        <td colSpan={10} className="p-0 border-b border-blue-500/30">
+                          <div className="p-5 space-y-4">
+                            {loadingDetail ? (
+                              <div className="py-6 text-center text-slate-400">Đang tải chi tiết đơn hàng &amp; đối soát ca...</div>
+                            ) : (
+                              <>
+                                {/* 1. Cash Drawer vs Bank Transfer/VNPAY Summary */}
+                                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                                  <div className="rounded-2xl border border-slate-800 bg-slate-900/70 p-4 space-y-2">
+                                    <h4 className="font-bold text-emerald-300 flex items-center gap-1.5 text-xs">
+                                      <Coins className="w-4 h-4" />
+                                      Đối Soát Két Tiền Mặt
+                                    </h4>
+                                    <div className="space-y-1.5 text-xs">
+                                      <div className="flex justify-between"><span className="text-slate-400">Quỹ đầu ca:</span><span className="font-mono text-white">{formatVND(shift.openingBalance)}</span></div>
+                                      <div className="flex justify-between"><span className="text-slate-400">Thu bán hàng tiền mặt:</span><span className="font-mono text-emerald-400">+{formatVND(shift.cashSales)}</span></div>
+                                      <div className="flex justify-between"><span className="text-slate-400">Thu nội bộ (Cash In):</span><span className="font-mono text-emerald-300">+{formatVND(shift.cashInTotal)}</span></div>
+                                      <div className="flex justify-between"><span className="text-slate-400">Chi nội bộ (Cash Out):</span><span className="font-mono text-rose-400">-{formatVND(shift.cashOutTotal)}</span></div>
+                                      <div className="flex justify-between"><span className="text-slate-400">Hoàn trả tiền mặt:</span><span className="font-mono text-rose-400">-{formatVND(shift.cashRefunds)}</span></div>
+                                      <div className="flex justify-between"><span className="text-slate-400">Nộp két an toàn:</span><span className="font-mono text-amber-400">-{formatVND(totalDrops)}</span></div>
+                                      <div className="flex justify-between pt-2 border-t border-slate-800 font-bold">
+                                        <span className="text-slate-200">Lý thuyết két mặt:</span>
+                                        <span className="font-mono text-blue-400">{formatVND(shift.expectedEndingBalance)}</span>
+                                      </div>
+                                      {!isOpen && (
+                                        <div className="flex justify-between font-bold">
+                                          <span className="text-slate-200">Kiểm đếm thực tế (Chênh lệch):</span>
+                                          <span className={`font-mono ${discrepancy === 0 ? 'text-emerald-400' : 'text-amber-400'}`}>
+                                            {formatVND(shift.actualEndingBalance)} ({discrepancy >= 0 ? '+' : ''}{formatVND(discrepancy)})
+                                          </span>
+                                        </div>
+                                      )}
+                                    </div>
+                                  </div>
+
+                                  <div className="rounded-2xl border border-slate-800 bg-slate-900/70 p-4 space-y-3">
+                                    <h4 className="font-bold text-cyan-300 flex items-center gap-1.5 text-xs">
+                                      <CreditCard className="w-4 h-4" />
+                                      Doanh Thu Phi Tiền Mặt (Không vào két mặt)
+                                    </h4>
+                                    <div className="space-y-1.5 text-xs">
+                                      <div className="flex justify-between">
+                                        <span className="text-slate-400">Chuyển khoản VietQR ({shiftDetail?.bankTransferSummary?.count || 0} đơn):</span>
+                                        <span className="font-mono font-bold text-cyan-300">{formatVND(shiftDetail?.bankTransferSummary?.totalAmount || 0)}</span>
+                                      </div>
+                                      <div className="flex justify-between">
+                                        <span className="text-slate-400">VNPAY QR ({shiftDetail?.vnpaySummary?.count || 0} đơn):</span>
+                                        <span className="font-mono font-bold text-blue-300">{formatVND(shiftDetail?.vnpaySummary?.totalAmount || 0)}</span>
+                                      </div>
+                                      <p className="text-[11px] text-slate-500 pt-1 border-t border-slate-800">
+                                        * Tiền chuyển khoản / VNPAY đi thẳng vào tài khoản công ty nên không làm lệch tiền mặt trong két ca.
+                                      </p>
+                                    </div>
+
+                                    {/* Giải trình chênh lệch nếu có */}
+                                    {!isOpen && discrepancy !== 0 && isManagerOrAdmin && !shift.discrepancyResolution?.resolved && (
+                                      <form
+                                        onSubmit={async (e) => {
+                                          e.preventDefault();
+                                          setResolving(true);
+                                          try {
+                                            await posShiftService.resolveDiscrepancy(shift._id, {
+                                              resolutionType,
+                                              resolutionNote
+                                            });
+                                            setResolutionNote('');
+                                            await loadShifts();
+                                          } finally {
+                                            setResolving(false);
+                                          }
+                                        }}
+                                        className="pt-2 border-t border-amber-500/30 space-y-2"
+                                      >
+                                        <div className="text-[11px] font-bold text-amber-300">Xử lý chênh lệch ca:</div>
+                                        <select
+                                          value={resolutionType}
+                                          onChange={(e) => setResolutionType(e.target.value)}
+                                          className="w-full px-2.5 py-1.5 bg-slate-950 border border-slate-700 rounded-lg text-xs text-slate-100"
+                                        >
+                                          <option value="CONFIRMED">Xác nhận khớp sau kiểm tra</option>
+                                          <option value="DEDUCT_STAFF">Khấu trừ vào trách nhiệm thu ngân</option>
+                                          <option value="BRANCH_EXPENSE">Hạch toán chi phí/hao hụt chi nhánh</option>
+                                          <option value="FOUND_LATER">Đã tìm lại tiền / điều chỉnh bổ sung</option>
+                                        </select>
+                                        <div className="flex gap-2">
+                                          <input
+                                            type="text"
+                                            required
+                                            minLength={3}
+                                            value={resolutionNote}
+                                            onChange={(e) => setResolutionNote(e.target.value)}
+                                            placeholder="Ghi chú đối soát..."
+                                            className="flex-1 px-2.5 py-1.5 bg-slate-950 border border-slate-700 rounded-lg text-xs text-slate-100"
+                                          />
+                                          <button
+                                            type="submit"
+                                            disabled={resolving}
+                                            className="px-3 py-1.5 bg-amber-600 hover:bg-amber-500 text-white font-bold rounded-lg text-xs cursor-pointer disabled:opacity-50"
+                                          >
+                                            {resolving ? 'Lưu...' : 'Xác nhận'}
+                                          </button>
+                                        </div>
+                                      </form>
+                                    )}
+                                  </div>
+                                </div>
+
+                                {/* 2. Cash Vouchers & Drops */}
+                                {(Array.isArray(shift.cashVouchers) && shift.cashVouchers.length > 0) ||
+                                (Array.isArray(shift.cashDrops) && shift.cashDrops.length > 0) ? (
+                                  <div className="rounded-2xl border border-slate-800 bg-slate-900/60 p-4 space-y-2">
+                                    <h4 className="font-bold text-slate-200 text-xs">
+                                      Phiếu Thu / Chi nội bộ &amp; Nộp két an toàn
+                                    </h4>
+                                    <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
+                                      {(shift.cashVouchers || []).map((v, i) => (
+                                        <div key={v._id || `v-${i}`} className="flex items-center justify-between p-2.5 rounded-xl bg-slate-950 border border-slate-800">
+                                          <div className="min-w-0">
+                                            <span className={`font-bold mr-1.5 ${v.type === 'IN' ? 'text-emerald-400' : 'text-rose-400'}`}>
+                                              [{v.type === 'IN' ? 'THU' : 'CHI'}]
+                                            </span>
+                                            <span className="text-slate-200">{v.reason}</span>
+                                          </div>
+                                          <span className={`font-mono font-bold shrink-0 ${v.type === 'IN' ? 'text-emerald-400' : 'text-rose-400'}`}>
+                                            {v.type === 'IN' ? '+' : '-'}{formatVND(v.amount)}
+                                          </span>
+                                        </div>
+                                      ))}
+                                      {(shift.cashDrops || []).map((d, i) => (
+                                        <div key={d._id || `d-${i}`} className="flex items-center justify-between p-2.5 rounded-xl bg-slate-950 border border-slate-800">
+                                          <div className="min-w-0">
+                                            <span className="font-bold mr-1.5 text-amber-400">[NỘP KÉT]</span>
+                                            <span className="text-slate-200">{d.reason || 'Nộp két an toàn'}</span>
+                                          </div>
+                                          <span className="font-mono font-bold shrink-0 text-amber-400">
+                                            -{formatVND(d.amount)}
+                                          </span>
+                                        </div>
+                                      ))}
+                                    </div>
+                                  </div>
+                                ) : null}
+
+                                {/* 3. Orders in Shift */}
+                                <div className="rounded-2xl border border-slate-800 bg-slate-900/60 overflow-hidden">
+                                  <div className="px-4 py-2.5 border-b border-slate-800 flex items-center justify-between text-xs font-bold text-slate-200">
+                                    <span className="flex items-center gap-1.5">
+                                      <ShoppingBag className="w-3.5 h-3.5 text-blue-400" />
+                                      Đơn hàng phát sinh trong ca ({(shiftDetail?.orders || []).length})
+                                    </span>
+                                  </div>
+                                  {(shiftDetail?.orders || []).length === 0 ? (
+                                    <div className="p-4 text-center text-slate-500 text-xs">Chưa có đơn hàng nào phát sinh trong khung giờ ca này.</div>
+                                  ) : (
+                                    <div className="max-h-72 overflow-y-auto divide-y divide-slate-800/70">
+                                      {(shiftDetail?.orders || []).map((ord) => {
+                                        const isOrdExpanded = String(expandedOrderId) === String(ord._id);
+                                        const ordItems = Array.isArray(ord.items) ? ord.items : [];
+                                        return (
+                                          <div key={ord._id} className="bg-slate-900/30">
+                                            <div
+                                              onClick={() =>
+                                                setExpandedOrderId((prev) =>
+                                                  String(prev) === String(ord._id) ? null : ord._id
+                                                )
+                                              }
+                                              className="px-4 py-2.5 flex items-center justify-between gap-3 text-xs cursor-pointer hover:bg-slate-800/40 transition-colors"
+                                            >
+                                              <div className="min-w-0 flex items-center gap-2">
+                                                {isOrdExpanded ? (
+                                                  <ChevronUp className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                                                ) : (
+                                                  <ChevronDown className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                                                )}
+                                                <span className="font-mono font-bold text-blue-400">{ord.orderCode}</span>
+                                                <span className="text-slate-300 truncate">{ord.customerInfo?.fullName || 'Khách lẻ'}</span>
+                                                <span className="text-slate-500 font-mono text-[10px] shrink-0">
+                                                  {new Date(ord.createdAt).toLocaleTimeString('vi-VN')}
+                                                </span>
+                                              </div>
+                                              <div className="flex items-center gap-2 shrink-0">
+                                                <span className="px-2 py-0.5 rounded bg-slate-800 text-[10px] font-mono text-slate-300">
+                                                  {ord.paymentMethod}
+                                                </span>
+                                                <span className="px-2 py-0.5 rounded bg-slate-800 text-[10px] text-slate-300">
+                                                  {ord.orderStatus}
+                                                </span>
+                                                <span className="font-mono font-bold text-emerald-400">
+                                                  {formatVND(ord.totalAmount)}
+                                                </span>
+                                                <Link
+                                                  to={`/portal/branch/orders?search=${encodeURIComponent(ord.orderCode)}`}
+                                                  onClick={(e) => e.stopPropagation()}
+                                                  title="Mở đơn hàng này ở Quản lý Đơn hàng Chi nhánh"
+                                                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-blue-600/20 hover:bg-blue-600/30 border border-blue-500/30 text-[10px] font-semibold text-blue-300"
+                                                >
+                                                  <span>Chi tiết ĐH</span>
+                                                  <ExternalLink className="w-2.5 h-2.5" />
+                                                </Link>
+                                              </div>
+                                            </div>
+
+                                            {isOrdExpanded && (
+                                              <div className="px-8 pb-3 pt-1 bg-slate-950/70 border-t border-slate-800/60 space-y-1.5 text-[11px]">
+                                                {ordItems.map((it, idx) => (
+                                                  <div key={it._id || idx} className="flex items-start justify-between gap-3 py-1">
+                                                    <div className="min-w-0">
+                                                      <span className="font-semibold text-slate-200">{it.productName}</span>
+                                                      <span className="text-slate-500 font-mono ml-2">({it.sku}) × {it.quantity}</span>
+                                                      {Array.isArray(it.serialsAssigned) && it.serialsAssigned.length > 0 && (
+                                                        <div className="text-[10px] font-mono text-cyan-300 mt-0.5">
+                                                          S/N: {it.serialsAssigned.join(', ')}
+                                                        </div>
+                                                      )}
+                                                    </div>
+                                                    <span className="font-mono text-slate-300 shrink-0">
+                                                      {formatVND(it.subtotal || (it.unitPrice || 0) * (it.quantity || 1))}
+                                                    </span>
+                                                  </div>
+                                                ))}
+                                              </div>
+                                            )}
+                                          </div>
+                                        );
+                                      })}
+                                    </div>
+                                  )}
+                                </div>
+                              </>
+                            )}
+                          </div>
+                        </td>
+                      </tr>
+                    )}
+                    </React.Fragment>
                   );
                 })
               )}
@@ -393,196 +703,6 @@ export const PosShiftReportPage = () => {
           itemName="ca thu ngân"
         />
       </div>
-
-      {/* Shift Detail Modal */}
-      {selectedShift && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-sm animate-fade-in">
-          <div className="bg-slate-900 border border-slate-800 rounded-3xl max-w-lg w-full p-6 shadow-2xl text-xs space-y-4 max-h-[90vh] overflow-y-auto">
-            <div className="flex items-center justify-between pb-3 border-b border-slate-800">
-              <div className="flex items-center gap-2">
-                <Coins className="w-4 h-4 text-amber-400" />
-                <h3 className="font-black text-sm text-white">
-                  Chi Tiết Ca: {selectedShift.shiftCode}
-                </h3>
-              </div>
-              <div className="flex items-center gap-1.5">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setPrintShift(selectedShift);
-                    setSelectedShift(null);
-                  }}
-                  className="px-2.5 py-1.5 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-[11px] font-bold flex items-center gap-1 cursor-pointer"
-                >
-                  <Printer className="w-3.5 h-3.5" />
-                  <span>In Biên Bản</span>
-                </button>
-                <button
-                  onClick={() => setSelectedShift(null)}
-                  className="p-1 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 cursor-pointer"
-                >
-                  <X className="w-4 h-4" />
-                </button>
-              </div>
-            </div>
-
-            <div className="space-y-2 bg-slate-950 p-4 rounded-2xl border border-slate-800">
-              <div className="flex justify-between">
-                <span className="text-slate-400">Chi nhánh:</span>
-                <span className="font-bold text-white">{selectedShift.branchId?.name}</span>
-              </div>
-              <div className="flex justify-between">
-                <span className="text-slate-400">Thu ngân:</span>
-                <span className="font-bold text-white">{selectedShift.cashierId?.fullName}</span>
-              </div>
-              <div className="flex justify-between">
-                <span className="text-slate-400">Thời gian mở:</span>
-                <span className="font-mono text-slate-200">{new Date(selectedShift.openedAt).toLocaleString('vi-VN')}</span>
-              </div>
-              {selectedShift.closedAt && (
-                <div className="flex justify-between">
-                  <span className="text-slate-400">Thời gian đóng:</span>
-                  <span className="font-mono text-slate-200">{new Date(selectedShift.closedAt).toLocaleString('vi-VN')}</span>
-                </div>
-              )}
-              <div className="flex justify-between border-t border-slate-800 pt-2">
-                <span className="text-slate-400">Thu / Chi nội bộ:</span>
-                <span className="font-mono font-bold">
-                  <span className="text-emerald-400">+{formatVND(selectedShift.cashInTotal || 0)}</span>
-                  {' / '}
-                  <span className="text-rose-400">-{formatVND(selectedShift.cashOutTotal || 0)}</span>
-                </span>
-              </div>
-              <div className="flex justify-between">
-                <span className="text-slate-400">Tiền lý thuyết trong két:</span>
-                <span className="font-mono font-bold text-blue-400">{formatVND(selectedShift.expectedEndingBalance)}</span>
-              </div>
-              <div className="flex justify-between">
-                <span className="text-slate-400">Tiền đếm thực tế:</span>
-                <span className="font-mono font-bold text-white">{formatVND(selectedShift.actualEndingBalance)}</span>
-              </div>
-              <div className="flex justify-between">
-                <span className="text-slate-400">Chênh lệch két:</span>
-                <span className={`font-mono font-bold ${selectedShift.discrepancy !== 0 ? 'text-rose-400' : 'text-emerald-400'}`}>
-                  {formatVND(selectedShift.discrepancy)}
-                </span>
-              </div>
-              {selectedShift.discrepancyNote && (
-                <div className="mt-2 p-2.5 rounded-xl bg-slate-900 border border-slate-800">
-                  <span className="text-slate-400 block text-[10px] mb-0.5">Lý do giải trình chênh lệch:</span>
-                  <p className="text-amber-300 italic">{selectedShift.discrepancyNote}</p>
-                </div>
-              )}
-
-              {/* Biên bản xử lý chênh lệch của Quản lý (UC-BM-03) */}
-              {selectedShift.status === 'CLOSED' && Number(selectedShift.discrepancy) !== 0 && (
-                <div className="mt-2 pt-2 border-t border-slate-800">
-                  {selectedShift.discrepancyResolution?.status === 'RESOLVED' ? (
-                    <div className="p-2.5 rounded-xl bg-emerald-950/30 border border-emerald-500/30 space-y-1">
-                      <div className="flex items-center justify-between text-[11px]">
-                        <span className="font-bold text-emerald-300 flex items-center gap-1">
-                          <ShieldCheck className="w-3.5 h-3.5" />
-                          Đã lập biên bản xử lý ({selectedShift.discrepancyResolution.resolutionType})
-                        </span>
-                        <span className="text-slate-400">{selectedShift.discrepancyResolution.resolvedByName}</span>
-                      </div>
-                      <p className="text-[11px] text-slate-200">{selectedShift.discrepancyResolution.note}</p>
-                    </div>
-                  ) : isManagerOrAdmin ? (
-                    <form
-                      onSubmit={async (e) => {
-                        e.preventDefault();
-                        setResolving(true);
-                        try {
-                          const updated = await posShiftService.resolveDiscrepancy(selectedShift._id, {
-                            resolutionType,
-                            note: resolutionNote.trim()
-                          });
-                          if (updated) setSelectedShift(updated);
-                          setResolutionNote('');
-                          await loadShifts();
-                        } catch (err) {
-                          setError(err?.response?.data?.message || err?.message || 'Lỗi lưu biên bản xử lý lệch ca');
-                        } finally {
-                          setResolving(false);
-                        }
-                      }}
-                      className="p-3 rounded-xl bg-amber-950/20 border border-amber-500/30 space-y-2"
-                    >
-                      <p className="text-[11px] font-bold text-amber-300">
-                        Lập biên bản xử lý lệch tiền cuối ca (Quản lý):
-                      </p>
-                      <select
-                        value={resolutionType}
-                        onChange={(e) => setResolutionType(e.target.value)}
-                        className="w-full px-2.5 py-1.5 bg-slate-900 border border-slate-700 rounded-lg text-xs text-slate-100"
-                      >
-                        <option value="CONFIRMED">Xác nhận khớp sau kiểm tra</option>
-                        <option value="DEDUCT_STAFF">Khấu trừ vào trách nhiệm thu ngân</option>
-                        <option value="BRANCH_EXPENSE">Hạch toán chi phí/hao hụt chi nhánh</option>
-                        <option value="FOUND_LATER">Đã tìm lại tiền / điều chỉnh bổ sung</option>
-                      </select>
-                      <input
-                        type="text"
-                        required
-                        minLength={3}
-                        value={resolutionNote}
-                        onChange={(e) => setResolutionNote(e.target.value)}
-                        placeholder="Nhập kết luận đối soát camera / biên bản xử lý..."
-                        className="w-full px-2.5 py-1.5 bg-slate-900 border border-slate-700 rounded-lg text-xs text-slate-100"
-                      />
-                      <button
-                        type="submit"
-                        disabled={resolving}
-                        className="w-full py-1.5 bg-amber-600 hover:bg-amber-500 text-white font-bold rounded-lg text-xs cursor-pointer disabled:opacity-50"
-                      >
-                        {resolving ? 'Đang lưu...' : 'Xác nhận Đã Xử Lý Lệch Ca'}
-                      </button>
-                    </form>
-                  ) : null}
-                </div>
-              )}
-            </div>
-
-            {/* Phiếu thu / chi nội bộ trong ca */}
-            {Array.isArray(selectedShift.cashVouchers) && selectedShift.cashVouchers.length > 0 && (
-              <div>
-                <h4 className="font-bold text-slate-300 mb-2">Phiếu Thu / Chi nội bộ ({selectedShift.cashVouchers.length}):</h4>
-                <div className="space-y-1.5 max-h-36 overflow-y-auto">
-                  {selectedShift.cashVouchers.map((v, i) => (
-                    <div key={v._id || i} className="flex items-center justify-between p-2 rounded-xl bg-slate-950 border border-slate-800">
-                      <div className="min-w-0">
-                        <span className={`font-bold mr-1.5 ${v.type === 'IN' ? 'text-emerald-400' : 'text-rose-400'}`}>
-                          [{v.type === 'IN' ? 'THU' : 'CHI'}]
-                        </span>
-                        <span className="text-slate-200">{v.reason}</span>
-                      </div>
-                      <span className={`font-mono font-bold shrink-0 ${v.type === 'IN' ? 'text-emerald-400' : 'text-rose-400'}`}>
-                        {v.type === 'IN' ? '+' : '-'}{formatVND(v.amount)}
-                      </span>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            )}
-
-            {/* Chi tiết từng mệnh giá đã đếm */}
-            {selectedShift.denominations && selectedShift.denominations.length > 0 && (
-              <div>
-                <h4 className="font-bold text-slate-300 mb-2">Chi tiết mệnh giá tiền đã kiểm đếm:</h4>
-                <div className="grid grid-cols-2 gap-2 max-h-40 overflow-y-auto">
-                  {selectedShift.denominations.map((d, i) => (
-                    <div key={i} className="flex justify-between p-2 rounded-xl bg-slate-950 border border-slate-800">
-                      <span className="font-mono text-slate-400">{formatVND(d.denomination)}</span>
-                      <span className="font-mono font-bold text-white">x{d.count} tờ</span>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            )}
-          </div>
-        </div>
-      )}
 
       {/* Handover Print Modal */}
       <ShiftHandoverPrintModal

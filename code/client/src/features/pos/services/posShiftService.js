@@ -37,6 +37,12 @@ export const posShiftService = {
     return res?.data || { shifts: [], pagination: {} };
   },
 
+  // Lấy chi tiết ca thu ngân kèm đơn hàng, phiếu thu/chi và đối soát chuyển khoản
+  getShiftDetail: async (shiftId) => {
+    const res = await axiosClient.get(`/shifts/${shiftId}/detail`);
+    return res?.data || null;
+  },
+
   // Giám sát két tiền mặt trực tiếp & cảnh báo lệch ca (UC-BM-03)
   getLiveCashMonitor: async (params = {}) => {
     const res = await axiosClient.get('/shifts/monitor', { params });

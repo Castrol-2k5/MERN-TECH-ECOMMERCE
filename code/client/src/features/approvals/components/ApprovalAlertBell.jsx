@@ -12,7 +12,9 @@ const formatVnd = (val) => `${Number(val || 0).toLocaleString('vi-VN')} ₫`;
 const TYPE_LABEL = {
   HIGH_VALUE_RETURN: 'Hoàn tiền lớn',
   LARGE_CASH_OUT: 'Phiếu chi lớn',
-  VOID_POS_ORDER: 'Hủy đơn POS'
+  VOID_POS_ORDER: 'Hủy đơn POS',
+  EXECUTIVE_EXPENSE: 'Chi phí cấp HQ',
+  EXECUTIVE_HIGH_REFUND: 'Hoàn tiền cấp HQ'
 };
 
 export const ApprovalAlertBell = () => {
@@ -21,17 +23,19 @@ export const ApprovalAlertBell = () => {
   const { playSuccessBeep } = usePosAudio();
 
   const isManagerOrAdmin = ['BRANCH_MANAGER', 'SUPER_ADMIN'].includes(authUser?.role);
+  const isStaff = authUser?.role === 'STAFF';
+  const canUseBell = isManagerOrAdmin || isStaff;
 
   const [isOpen, setIsOpen] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
   const [hasNewPulse, setHasNewPulse] = useState(false);
-  const [state, setState] = useState({ pendingCount: 0, alerts: [] });
+  const [state, setState] = useState({ pendingCount: 0, alerts: [], mode: 'MANAGER_PENDING' });
 
   const containerRef = useRef(null);
   const prevCountRef = useRef(null);
 
   const syncAlerts = useCallback(async () => {
-    if (!isManagerOrAdmin) return;
+    if (!canUseBell) return;
     try {
       const data = await approvalService.getAlerts();
       const nextCount = Number(data?.pendingCount || 0);
@@ -43,15 +47,16 @@ export const ApprovalAlertBell = () => {
       prevCountRef.current = nextCount;
       setState({
         pendingCount: nextCount,
-        alerts: Array.isArray(data?.alerts) ? data.alerts : []
+        alerts: Array.isArray(data?.alerts) ? data.alerts : [],
+        mode: data?.mode || (isStaff ? 'STAFF_DECISIONS' : 'MANAGER_PENDING')
       });
     } catch {
       // Im lặng khi poll nền tạm lỗi
     }
-  }, [isManagerOrAdmin, playSuccessBeep]);
+  }, [canUseBell, isStaff, playSuccessBeep]);
 
   useEffect(() => {
-    if (!isManagerOrAdmin) return undefined;
+    if (!canUseBell) return undefined;
     let active = true;
     const run = async () => {
       if (!active) return;
@@ -77,7 +82,7 @@ export const ApprovalAlertBell = () => {
       clearInterval(intervalId);
       document.removeEventListener('visibilitychange', handleVis);
     };
-  }, [isManagerOrAdmin, syncAlerts]);
+  }, [canUseBell, syncAlerts]);
 
   useEffect(() => {
     const onOutside = (e) => {
@@ -89,7 +94,7 @@ export const ApprovalAlertBell = () => {
     return () => document.removeEventListener('mousedown', onOutside);
   }, []);
 
-  if (!isManagerOrAdmin) return null;
+  if (!canUseBell) return null;
 
   const handleManualRefresh = async () => {
     setIsLoading(true);
@@ -108,7 +113,7 @@ export const ApprovalAlertBell = () => {
           setIsOpen((v) => !v);
           setHasNewPulse(false);
         }}
-        title="Yêu cầu Phê duyệt Đặc quyền từ Thu ngân"
+        title={isStaff ? 'Phản hồi yêu cầu phê duyệt của bạn' : 'Yêu cầu Phê duyệt Đặc quyền từ Thu ngân'}
         className={`relative p-2 rounded-lg transition-colors cursor-pointer ${
           state.pendingCount > 0
             ? 'text-rose-300 bg-rose-500/15 hover:bg-rose-500/25 border border-rose-500/40'
@@ -129,10 +134,14 @@ export const ApprovalAlertBell = () => {
             <div>
               <h4 className="text-xs font-bold text-white flex items-center gap-1.5">
                 <ShieldCheck className="w-4 h-4 text-rose-400" />
-                Chờ Phê Duyệt Đặc Quyền ({state.pendingCount})
+                {isStaff
+                  ? `Phản Hồi Yêu Cầu (${state.pendingCount})`
+                  : `Chờ Phê Duyệt Đặc Quyền (${state.pendingCount})`}
               </h4>
               <p className="text-[11px] text-slate-400 mt-0.5">
-                Hoàn tiền lớn • Phiếu chi lớn • Hủy đơn POS
+                {isStaff
+                  ? 'Kết quả duyệt từ Quản lý trong 24h gần nhất'
+                  : 'Hoàn tiền lớn • Phiếu chi lớn • Hủy đơn POS'}
               </p>
             </div>
             <button
@@ -148,7 +157,9 @@ export const ApprovalAlertBell = () => {
           <div className="max-h-72 overflow-y-auto divide-y divide-slate-800/80">
             {state.alerts.length === 0 ? (
               <div className="py-8 px-4 text-center text-xs text-slate-500">
-                Không có yêu cầu đặc quyền nào đang chờ duyệt.
+                {isStaff
+                  ? 'Chưa có phản hồi phê duyệt mới trong 24h gần nhất.'
+                  : 'Không có yêu cầu đặc quyền nào đang chờ duyệt.'}
               </div>
             ) : (
               state.alerts.map((req) => (
@@ -163,13 +174,30 @@ export const ApprovalAlertBell = () => {
                 >
                   <div className="flex items-center justify-between gap-2">
                     <span className="font-mono text-xs font-bold text-rose-300">{req.requestCode}</span>
-                    <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-500/15 text-amber-300 border border-amber-500/30">
-                      {TYPE_LABEL[req.type] || req.type}
-                    </span>
+                    <div className="flex items-center gap-1">
+                      {isStaff && (
+                        <span
+                          className={`px-2 py-0.5 rounded-full text-[10px] font-bold border ${
+                            req.status === 'APPROVED'
+                              ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40'
+                              : 'bg-rose-500/20 text-rose-300 border-rose-500/40'
+                          }`}
+                        >
+                          {req.status === 'APPROVED' ? 'Đã duyệt' : 'Từ chối'}
+                        </span>
+                      )}
+                      <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-500/15 text-amber-300 border border-amber-500/30">
+                        {TYPE_LABEL[req.type] || req.type}
+                      </span>
+                    </div>
                   </div>
-                  <p className="text-xs text-slate-200 truncate">{req.reason}</p>
+                  <p className="text-xs text-slate-200 truncate">{req.reviewNote || req.reason}</p>
                   <div className="flex items-center justify-between text-[11px] text-slate-400">
-                    <span>{req.requestedBy?.fullName || 'Thu ngân'}</span>
+                    <span>
+                      {isStaff
+                        ? req.reviewedBy?.fullName || 'Quản lý chi nhánh'
+                        : req.requestedBy?.fullName || 'Thu ngân'}
+                    </span>
                     <span className="font-mono font-bold text-emerald-400">{formatVnd(req.estimatedAmount)}</span>
                   </div>
                 </button>

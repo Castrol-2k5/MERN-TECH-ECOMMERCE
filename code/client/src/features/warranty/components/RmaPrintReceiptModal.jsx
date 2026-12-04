@@ -8,6 +8,8 @@ export const RmaPrintReceiptModal = ({ isOpen, onClose, ticketData, onNewTicket 
   };
 
   const isHandover = ticketData.status === 'RETURNED';
+  const isCancelled = ticketData.status === 'CANCELLED';
+  const isClosedReceipt = isHandover || isCancelled;
 
   const {
     ticketCode = 'RMA-20261103-0001',
@@ -17,11 +19,14 @@ export const RmaPrintReceiptModal = ({ isOpen, onClose, ticketData, onNewTicket 
     issueDescription = '',
     appearanceCondition = '',
     devicePassword = '',
-    powerStatus = 'Lên nguồn bình thường',
+    powerStatus = 'Hoạt động / Lên nguồn bình thường',
+    sealStatus = '',
+    dataBackupAcknowledged = false,
     accessories = [],
     estimatedReturnDate = '',
-    staffName = 'Kỹ thuật viên',
+    staffName = 'Nhân viên Quầy Dịch vụ',
     createdAt = new Date().toISOString(),
+    diagnosis = {},
     quotation = {},
     resolution = {},
     handover = {}
@@ -37,7 +42,9 @@ export const RmaPrintReceiptModal = ({ isOpen, onClose, ticketData, onNewTicket 
           <div className="flex items-center gap-2 text-emerald-400 font-bold text-xs">
             <CheckCircle className="w-4 h-4" />
             <span>
-              {isHandover
+              {isCancelled
+                ? 'Biên bản hoàn trả thiết bị (Khách rút máy)'
+                : isHandover
                 ? 'Biên bản bàn giao thiết bị & Đóng phiếu'
                 : 'Tiếp nhận bảo hành thành công'}
             </span>
@@ -73,7 +80,11 @@ export const RmaPrintReceiptModal = ({ isOpen, onClose, ticketData, onNewTicket 
               <p className="text-[10px] text-slate-600">TRUNG TÂM TIẾP NHẬN &amp; BẢO HÀNH CHÍNH HÃNG</p>
               <p className="text-[10px] text-slate-600">Hotline Kỹ thuật: 1900.6369 (Ext 2)</p>
               <h3 className="font-bold text-xs uppercase pt-1 text-blue-900">
-                {isHandover ? 'BIÊN BẢN BÀN GIAO THIẾT BỊ' : 'PHIẾU TIẾP NHẬN SỬA CHỮA & BẢO HÀNH'}
+                {isCancelled
+                  ? 'BIÊN BẢN HOÀN TRẢ THIẾT BỊ (HỦY TIẾP NHẬN)'
+                  : isHandover
+                  ? 'BIÊN BẢN BÀN GIAO THIẾT BỊ'
+                  : 'PHIẾU TIẾP NHẬN SỬA CHỮA & BẢO HÀNH'}
               </h3>
             </div>
 
@@ -108,8 +119,12 @@ export const RmaPrintReceiptModal = ({ isOpen, onClose, ticketData, onNewTicket 
               <div className="text-[10px]">
                 S/N (IMEI): <strong className="font-mono">{serialNumber}</strong>
               </div>
-              <div>Nguồn khi nhận: {powerStatus}</div>
-              {devicePassword && <div>Mật khẩu PIN/Mở máy: {devicePassword}</div>}
+              <div>Tình trạng hoạt động: {powerStatus}</div>
+              {sealStatus && <div>Tem &amp; ẩm/nước: {sealStatus}</div>}
+              {devicePassword && <div>Mật khẩu mở máy: {devicePassword}</div>}
+              {dataBackupAcknowledged && (
+                <div>Dữ liệu: Đã thông báo khách tự sao lưu</div>
+              )}
             </div>
 
             {/* Fault & Condition Description */}
@@ -130,21 +145,36 @@ export const RmaPrintReceiptModal = ({ isOpen, onClose, ticketData, onNewTicket 
               </div>
             </div>
 
-            {/* If Handover, show repair result and payment */}
-            {isHandover ? (
+            {/* If Handover or Cancelled, show result and payment */}
+            {isClosedReceipt ? (
               <div className="space-y-1 text-[10px] border-b border-dashed border-slate-300 pb-2 bg-emerald-50/50 p-2 rounded">
-                <div className="font-bold text-emerald-800">KẾT QUẢ SỬA CHỮA &amp; NGHIỆM THU:</div>
-                <div>Xử lý: {resolution.repairNotes || 'Đã kiểm tra và hoàn tất bảo hành'}</div>
-                {resolution.partsReplaced?.length > 0 && (
+                <div className="font-bold text-emerald-800">
+                  {isCancelled ? 'HOÀN TRẢ THIẾT BỊ NGUYÊN TRẠNG:' : 'KẾT QUẢ SỬA CHỮA & NGHIỆM THU:'}
+                </div>
+                {diagnosis.serviceCenterName && (
+                  <div>Đơn vị kỹ thuật / TTBH: {diagnosis.serviceCenterName}</div>
+                )}
+                <div>
+                  Xử lý:{' '}
+                  {isCancelled
+                    ? handover.customerNotes || 'Khách yêu cầu rút máy về sớm (0₫)'
+                    : resolution.repairNotes || 'Đã kiểm tra và hoàn tất bảo hành'}
+                </div>
+                {!isCancelled && resolution.partsReplaced?.length > 0 && (
                   <div>Linh kiện thay thế: {resolution.partsReplaced.join(', ')}</div>
                 )}
                 <div className="pt-1 flex justify-between font-bold text-slate-900 border-t border-slate-200">
                   <span>Chi phí thanh toán:</span>
-                  <span>{formatVND(handover.amountPaid || quotation.totalCost || 0)}</span>
+                  <span>{formatVND(handover.amountPaid ?? 0)}</span>
                 </div>
                 <div className="text-[9px] text-slate-600">
-                  Hình thức: {handover.paymentMethod || 'Miễn phí chính hãng'}
+                  Hình thức: {handover.paymentMethod && handover.paymentMethod !== 'NONE' ? handover.paymentMethod : 'Miễn phí / 0₫'}
                 </div>
+                {handover.voucherCode && (
+                  <div className="text-[9px] text-slate-600 font-mono">
+                    Chứng từ quỹ ca: {handover.voucherCode}
+                  </div>
+                )}
               </div>
             ) : (
               /* Return Date Schedule for reception */
@@ -173,11 +203,11 @@ export const RmaPrintReceiptModal = ({ isOpen, onClose, ticketData, onNewTicket 
                 <div>
                   <p className="font-bold">Khách hàng</p>
                   <p className="text-slate-400 italic mt-6">
-                    {isHandover ? '(Đã nhận đủ thiết bị)' : '(Ký & ghi rõ họ tên)'}
+                    {isClosedReceipt ? '(Đã nhận đủ thiết bị)' : '(Ký & ghi rõ họ tên)'}
                   </p>
                 </div>
                 <div>
-                  <p className="font-bold">Kỹ thuật viên</p>
+                  <p className="font-bold">Nhân viên Quầy Dịch vụ</p>
                   <p className="text-slate-400 italic mt-6">(Đã xác nhận)</p>
                 </div>
               </div>

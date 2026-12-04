@@ -138,10 +138,12 @@ export const PosProductCatalog = ({ products = [], onSelectProduct, onViewSpec, 
 
               <div className="min-w-0 flex-1">
                 <h4 className="font-semibold text-xs text-slate-200 line-clamp-2 leading-snug group-hover:text-blue-400 transition-colors">
-                  {product.name}
+                  {product.baseName || product.name}
                 </h4>
                 <p className="text-[11px] font-mono text-slate-400 truncate mt-0.5">
-                  {variantCount > 1 ? `${variantCount} biến thể khả dụng` : product.sku}
+                  {variantCount > 1
+                    ? `${variantCount} biến thể${product.brand ? ` • ${product.brand}` : ''}`
+                    : `${product.sku}${product.unit ? ` • ${product.unit}` : ''}`}
                 </p>
               </div>
             </div>

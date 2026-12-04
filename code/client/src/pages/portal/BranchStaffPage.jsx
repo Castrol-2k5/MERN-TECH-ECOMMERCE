@@ -56,6 +56,10 @@ export const BranchStaffPage = () => {
   const [loadedKey, setLoadedKey] = useState('');
   const [showModal, setShowModal] = useState(false);
   const [editingUser, setEditingUser] = useState(null);
+  const [kpiModalStaff, setKpiModalStaff] = useState(null);
+  const [kpiTargetInput, setKpiTargetInput] = useState(0);
+  const [commissionRateInput, setCommissionRateInput] = useState(0.5);
+  const [savingKpi, setSavingKpi] = useState(false);
   const [toast, setToast] = useState(null);
 
   const effectiveBranchId = isSuperAdmin ? selectedBranchId : managerBranchId;
@@ -384,6 +388,7 @@ export const BranchStaffPage = () => {
                     <th className="py-3 px-4 text-center">Ca / Bảo hành</th>
                     <th className="py-3 px-4 text-center">Đánh giá 5★ / TB</th>
                     <th className="py-3 px-4 text-center">Tỷ lệ hoàn</th>
+                    <th className="py-3 px-4 text-right">KPI / Hoa hồng</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-800/70">
@@ -457,11 +462,30 @@ export const BranchStaffPage = () => {
                           {row.returnRate}%
                         </span>
                       </td>
+                      <td className="py-3 px-4 text-right">
+                        <div className="text-[11px] font-mono text-indigo-300">
+                          {row.monthlyKpiTarget > 0 ? formatVND(row.monthlyKpiTarget) : 'Chưa đặt'}
+                        </div>
+                        <div className="text-[10px] text-slate-400">
+                          HH: {row.commissionRate ?? 0.5}% •{' '}
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setKpiModalStaff(row);
+                              setKpiTargetInput(Number(row.monthlyKpiTarget || 0));
+                              setCommissionRateInput(Number(row.commissionRate ?? 0.5));
+                            }}
+                            className="text-cyan-400 hover:underline font-semibold cursor-pointer"
+                          >
+                            Cài KPI
+                          </button>
+                        </div>
+                      </td>
                     </tr>
                   ))}
                   {ranking.length === 0 && (
                     <tr>
-                      <td colSpan="8" className="py-10 text-center text-slate-500">
+                      <td colSpan="9" className="py-10 text-center text-slate-500">
                         Không có nhân viên nào trong chi nhánh.
                       </td>
                     </tr>
@@ -604,6 +628,74 @@ export const BranchStaffPage = () => {
               </tbody>
             </table>
           </div>
+        </div>
+      )}
+
+      {/* Modal Set KPI & Commission Rate */}
+      {kpiModalStaff && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-sm">
+          <form
+            onSubmit={async (e) => {
+              e.preventDefault();
+              setSavingKpi(true);
+              try {
+                await userService.updateUser(kpiModalStaff.staffId, {
+                  monthlyKpiTarget: Math.max(0, Number(kpiTargetInput) || 0),
+                  commissionRate: Math.min(100, Math.max(0, Number(commissionRateInput) || 0))
+                });
+                setKpiModalStaff(null);
+                setRefreshTick((t) => t + 1);
+              } catch (err) {
+                alert(err?.response?.data?.message || err?.message || 'Không thể lưu KPI.');
+              } finally {
+                setSavingKpi(false);
+              }
+            }}
+            className="bg-slate-900 border border-slate-700 rounded-2xl w-full max-w-sm p-5 space-y-4 text-xs"
+          >
+            <h3 className="text-sm font-bold text-white">
+              Cài đặt KPI &amp; Hoa hồng — {kpiModalStaff.fullName}
+            </h3>
+            <div>
+              <label className="text-slate-400 block mb-1">Mục tiêu Doanh thu Tháng (₫):</label>
+              <input
+                type="number"
+                min="0"
+                step="1000000"
+                value={kpiTargetInput}
+                onChange={(e) => setKpiTargetInput(e.target.value)}
+                className="w-full px-3 py-2 bg-slate-950 border border-slate-700 rounded-xl text-slate-100 font-mono focus:outline-none focus:border-blue-500"
+              />
+            </div>
+            <div>
+              <label className="text-slate-400 block mb-1">Tỷ lệ Hoa hồng (% trên Doanh thu thuần):</label>
+              <input
+                type="number"
+                min="0"
+                max="100"
+                step="0.1"
+                value={commissionRateInput}
+                onChange={(e) => setCommissionRateInput(e.target.value)}
+                className="w-full px-3 py-2 bg-slate-950 border border-slate-700 rounded-xl text-slate-100 font-mono focus:outline-none focus:border-blue-500"
+              />
+            </div>
+            <div className="flex justify-end gap-2 pt-2">
+              <button
+                type="button"
+                onClick={() => setKpiModalStaff(null)}
+                className="px-3 py-2 rounded-xl bg-slate-800 text-slate-300 font-semibold cursor-pointer"
+              >
+                Hủy
+              </button>
+              <button
+                type="submit"
+                disabled={savingKpi}
+                className="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-500 text-white font-bold cursor-pointer disabled:opacity-50"
+              >
+                {savingKpi ? 'Đang lưu...' : 'Lưu cấu hình'}
+              </button>
+            </div>
+          </form>
         </div>
       )}
 

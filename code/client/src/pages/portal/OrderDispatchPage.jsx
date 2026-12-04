@@ -46,7 +46,12 @@ export const OrderDispatchPage = () => {
           phone: o.shippingAddress?.phone || o.customerInfo?.phone || '',
           shippingAddress: o.shippingAddress?.address || o.customerInfo?.address || 'Tại chi nhánh',
           slaRemaining: '01:30:00',
-          fulfillmentType: o.orderType === 'POS_STORE' ? 'Tại quầy' : 'Giao tiêu chuẩn',
+          fulfillmentType:
+            o.orderType === 'POS_STORE'
+              ? 'Tại quầy'
+              : o.fulfillmentMethod === 'CLICK_COLLECT'
+                ? 'Click & Collect (Tại quầy)'
+                : 'Giao tận nhà (Shipper)',
           totalAmount: o.totalAmount || 0,
           status: o.orderStatus || 'PENDING',
           branchId: o.branchId?._id || o.branchId || '',

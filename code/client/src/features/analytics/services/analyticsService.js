@@ -18,7 +18,7 @@ export const emptyAnalyticsOverview = {
 };
 
 export const analyticsService = {
-  getMyPerformance: async (range = '7d') => {
+  getMyPerformance: async (range = '7d', extraParams = {}) => {
     const emptyPerformance = {
       range,
       kpis: {
@@ -27,14 +27,21 @@ export const analyticsService = {
         posOrdersCount: 0,
         avgOrderValue: 0,
         shiftCount: 0,
-        warrantyCount: 0
+        warrantyCount: 0,
+        returnedOrdersCount: 0,
+        returnedAmount: 0,
+        monthlyKpiTarget: 0,
+        commissionRate: 0.5,
+        kpiAchievementPercent: 0,
+        estimatedCommission: 0
       },
       dailyChart: [],
       categoryBreakdown: [],
       recentOrders: []
     };
 
-    const res = await axiosClient.get(`/analytics/my-performance?range=${encodeURIComponent(range)}`);
+    const query = new URLSearchParams({ range, ...extraParams }).toString();
+    const res = await axiosClient.get(`/analytics/my-performance?${query}`);
     return res?.data || emptyPerformance;
   },
 

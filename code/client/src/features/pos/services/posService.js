@@ -17,11 +17,19 @@ export const posService = {
           serialNumber: data.serialNumber,
           product: {
             _id: prod._id,
+            baseName: prod.name,
             name: prod.name,
             sku: sku.sku || 'SKU-GEN',
             productSkuId: sku._id,
             price: sku.salePrice || sku.price || 0,
             hasSerial: true,
+            brand: prod.brand || '',
+            unit: prod.unit || 'Cái',
+            optionValues: Array.isArray(sku.optionValues) ? sku.optionValues : [],
+            optionLabel: Array.isArray(sku.optionValues)
+              ? sku.optionValues.map((ov) => ov.value).join(' / ')
+              : '',
+            attributes: Array.isArray(prod.attributes) ? prod.attributes : [],
             image: sku.images?.[0] || prod.images?.[0] || '',
             availableSerials: [data.serialNumber]
           }
@@ -104,7 +112,11 @@ export const posService = {
               skuId: matchedSku._id || inv.productSkuId,
               sku: matchedSku.sku || matchedSku.code || 'SKU-GEN',
               barcode: matchedSku.sku || matchedSku.code || '8938500000000',
+              baseName: p.name,
               name: optionLabel ? `${p.name} (${optionLabel})` : p.name,
+              optionLabel,
+              optionValues: Array.isArray(matchedSku.optionValues) ? matchedSku.optionValues : [],
+              unit: p.unit || 'Cái',
               price: matchedSku.salePrice || matchedSku.price || p.price || 0,
               costPrice: Math.round((matchedSku.price || 0) * 0.85),
               stock: Number(inv.quantity ?? 0),

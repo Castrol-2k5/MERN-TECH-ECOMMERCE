@@ -19,7 +19,7 @@ const getDefaultReturnDate = () => {
   return d.toISOString().slice(0, 10);
 };
 
-export const RmaTicketForm = ({ warrantyData, onSubmit, isSubmitting = false }) => {
+export const RmaTicketForm = ({ warrantyData, prefillData = null, onSubmit, isSubmitting = false }) => {
   const authUser = useSelector((state) => state.auth?.user);
 
   const [customerName, setCustomerName] = useState('');
@@ -28,22 +28,33 @@ export const RmaTicketForm = ({ warrantyData, onSubmit, isSubmitting = false }) 
   const [issueDescription, setIssueDescription] = useState('');
   const [appearanceCondition, setAppearanceCondition] = useState('');
   const [devicePassword, setDevicePassword] = useState('');
-  const [powerStatus, setPowerStatus] = useState('Lên nguồn bình thường');
-  const [accessoriesText, setAccessoriesText] = useState('Thân máy');
+  const [powerStatus, setPowerStatus] = useState('Hoạt động / Lên nguồn bình thường');
+  const [sealStatus, setSealStatus] = useState('Tem nguyên vẹn, không dấu hiệu ẩm/nước');
+  const [dataBackupAcknowledged, setDataBackupAcknowledged] = useState(false);
+  const [accessoriesText, setAccessoriesText] = useState('Thân thiết bị');
   const [estimatedReturnDate, setEstimatedReturnDate] = useState(getDefaultReturnDate);
   const [notes, setNotes] = useState('');
 
+  const isSmartDevice = !warrantyData
+    ? true
+    : /laptop|dien-thoai|iphone|android|tablet|macbook|phone/i.test(
+        `${warrantyData.categorySlug || ''} ${warrantyData.categoryName || ''} ${warrantyData.productName || ''}`
+      );
+
   useEffect(() => {
-    if (warrantyData?.customer) {
-      setCustomerName(warrantyData.customer.fullName || '');
-      setCustomerPhone(warrantyData.customer.phone || '');
-      setCustomerAddress(warrantyData.customer.address || '');
+    if (warrantyData?.customer || prefillData) {
+      setCustomerName(prefillData?.customerName || warrantyData?.customer?.fullName || '');
+      setCustomerPhone(prefillData?.customerPhone || warrantyData?.customer?.phone || '');
+      setCustomerAddress(warrantyData?.customer?.address || '');
+      if (prefillData?.issueDescription) {
+        setIssueDescription(prefillData.issueDescription);
+      }
     } else {
       setCustomerName('');
       setCustomerPhone('');
       setCustomerAddress('');
     }
-  }, [warrantyData]);
+  }, [warrantyData, prefillData]);
 
   const handleSubmit = (e) => {
     e.preventDefault();
@@ -66,9 +77,11 @@ export const RmaTicketForm = ({ warrantyData, onSubmit, isSubmitting = false }) 
       },
       issueDescription: issueDescription.trim(),
       appearanceCondition: appearanceCondition.trim(),
-      devicePassword: devicePassword.trim(),
+      devicePassword: isSmartDevice ? devicePassword.trim() : '',
       powerStatus,
-      accessories: accessoriesArray.length > 0 ? accessoriesArray : ['Thân máy'],
+      sealStatus,
+      dataBackupAcknowledged: isSmartDevice ? dataBackupAcknowledged : false,
+      accessories: accessoriesArray.length > 0 ? accessoriesArray : ['Thân thiết bị'],
       estimatedReturnDate,
       notes: notes.trim()
     });
@@ -88,10 +101,16 @@ export const RmaTicketForm = ({ warrantyData, onSubmit, isSubmitting = false }) 
             Biên Bản Tiếp Nhận Thiết Bị Bảo Hành &amp; Sửa Chữa
           </h3>
           <p className="text-xs text-slate-400">
-            Nhân viên điền trung thực hiện trạng thiết bị thực tế bàn giao tại quầy
+            Thu ngân chỉ kiểm tra &amp; ghi nhận ngoại quan cơ bản tại quầy trước khi chuyển Kỹ thuật / TTBH
           </p>
         </div>
       </div>
+
+      {prefillData?.complaintCode && (
+        <div className="p-3 bg-blue-950/40 border border-blue-500/40 rounded-xl text-xs text-blue-200">
+          Đang tiếp nhận từ Yêu cầu Online <strong className="font-mono text-cyan-300">{prefillData.complaintCode}</strong> — thông tin khách và lỗi đã được điền sẵn.
+        </div>
+      )}
 
       {/* Thông tin khách hàng gửi máy */}
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -128,12 +147,12 @@ export const RmaTicketForm = ({ warrantyData, onSubmit, isSubmitting = false }) 
         </div>
       </div>
 
-      {/* Tình trạng nguồn & Mật khẩu mở máy */}
+      {/* Tình trạng hoạt động cơ bản & Tem bảo hành */}
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
         <div>
           <label className="text-xs font-semibold text-slate-300 block mb-1">
             <span className="inline-flex items-center gap-1">
-              <Zap className="w-3.5 h-3.5 text-amber-400" /> Tình trạng nguồn khi tiếp nhận:
+              <Zap className="w-3.5 h-3.5 text-amber-400" /> Tình trạng hoạt động khi nhận:
             </span>
           </label>
           <select
@@ -141,28 +160,63 @@ export const RmaTicketForm = ({ warrantyData, onSubmit, isSubmitting = false }) 
             onChange={(e) => setPowerStatus(e.target.value)}
             className="w-full px-3 py-1.5 bg-slate-950 border border-slate-700 rounded-xl text-xs text-slate-200 focus:outline-none focus:border-blue-500"
           >
-            <option value="Lên nguồn bình thường">Lên nguồn bình thường</option>
-            <option value="Chập chờn / Khởi động lại">Chập chờn / Khởi động lại</option>
-            <option value="Mất nguồn hoàn toàn">Mất nguồn hoàn toàn (Không kích nguồn được)</option>
-            <option value="Treo logo / Lỗi phần mềm">Treo logo / Lỗi hệ điều hành</option>
+            <option value="Hoạt động / Lên nguồn bình thường">Hoạt động / Lên nguồn bình thường</option>
+            <option value="Chập chờn / Lúc được lúc không">Chập chờn / Lúc được lúc không</option>
+            <option value="Mất nguồn / Không lên tín hiệu">Mất nguồn / Không lên tín hiệu</option>
+            {isSmartDevice ? (
+              <option value="Treo logo / Lỗi hệ điều hành">Treo logo / Lỗi hệ điều hành</option>
+            ) : (
+              <option value="Lỗi kết nối / Cổng tín hiệu">Lỗi kết nối / Cổng tín hiệu</option>
+            )}
           </select>
         </div>
 
         <div>
           <label className="text-xs font-semibold text-slate-300 block mb-1">
-            <span className="inline-flex items-center gap-1">
-              <KeyRound className="w-3.5 h-3.5 text-indigo-400" /> Mật khẩu mở khóa màn hình / PIN:
-            </span>
+            Tình trạng tem bảo hành &amp; Ẩm/Chất lỏng:
           </label>
-          <input
-            type="text"
-            value={devicePassword}
-            onChange={(e) => setDevicePassword(e.target.value)}
-            placeholder="Mật khẩu hoặc 'Khách đã tắt mật khẩu'..."
-            className="w-full px-3 py-1.5 bg-slate-950 border border-slate-700 rounded-xl text-xs text-slate-200 placeholder-slate-500 focus:outline-none focus:border-blue-500"
-          />
+          <select
+            value={sealStatus}
+            onChange={(e) => setSealStatus(e.target.value)}
+            className="w-full px-3 py-1.5 bg-slate-950 border border-slate-700 rounded-xl text-xs text-slate-200 focus:outline-none focus:border-blue-500"
+          >
+            <option value="Tem nguyên vẹn, không dấu hiệu ẩm/nước">Tem nguyên vẹn, không dấu hiệu ẩm/nước</option>
+            <option value="Tem bảo hành mờ / trầy nhẹ">Tem bảo hành mờ / trầy nhẹ</option>
+            <option value="Có dấu hiệu ẩm / vào chất lỏng">Có dấu hiệu ẩm / vào chất lỏng</option>
+            <option value="Bảo hành điện tử (không tem giấy)">Bảo hành điện tử (không tem giấy)</option>
+          </select>
         </div>
       </div>
+
+      {/* Mật khẩu & Sao lưu dữ liệu (chỉ hiện cho Smartphone / Laptop / Tablet) */}
+      {isSmartDevice && (
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 items-center">
+          <div>
+            <label className="text-xs font-semibold text-slate-300 block mb-1">
+              <span className="inline-flex items-center gap-1">
+                <KeyRound className="w-3.5 h-3.5 text-indigo-400" /> Mật khẩu mở khóa / Tài khoản (PIN, iCloud, BitLocker):
+              </span>
+            </label>
+            <input
+              type="text"
+              value={devicePassword}
+              onChange={(e) => setDevicePassword(e.target.value)}
+              placeholder="Mật khẩu hoặc 'Khách đã tắt mật khẩu'..."
+              className="w-full px-3 py-1.5 bg-slate-950 border border-slate-700 rounded-xl text-xs text-slate-200 placeholder-slate-500 focus:outline-none focus:border-blue-500"
+            />
+          </div>
+
+          <label className="flex items-center gap-2 p-2.5 mt-4 sm:mt-0 rounded-xl bg-slate-950 border border-slate-800 text-xs text-slate-300 cursor-pointer">
+            <input
+              type="checkbox"
+              checked={dataBackupAcknowledged}
+              onChange={(e) => setDataBackupAcknowledged(e.target.checked)}
+              className="rounded border-slate-600 bg-slate-900 text-blue-500"
+            />
+            <span>Đã nhắc khách sao lưu dữ liệu cá nhân trước khi gửi máy</span>
+          </label>
+        </div>
+      )}
 
       {/* Lỗi mô tả từ khách */}
       <div>
@@ -204,7 +258,11 @@ export const RmaTicketForm = ({ warrantyData, onSubmit, isSubmitting = false }) 
           type="text"
           value={accessoriesText}
           onChange={(e) => setAccessoriesText(e.target.value)}
-          placeholder="Ví dụ: Thân máy, Củ sạc 67W, Dây cáp sạc, Hộp zin, Khay SIM..."
+          placeholder={
+            isSmartDevice
+              ? 'Ví dụ: Thân máy, Củ sạc, Cáp sạc, Hộp zin...'
+              : 'Ví dụ: Thân thiết bị, Dây nguồn / HDMI, Hộp sạc, Đầu thu USB...'
+          }
           className="w-full px-3 py-1.5 bg-slate-950 border border-slate-700 rounded-xl text-xs text-slate-200 placeholder-slate-500 focus:outline-none focus:border-blue-500"
         />
       </div>

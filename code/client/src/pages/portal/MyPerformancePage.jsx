@@ -26,7 +26,9 @@ const formatVND = (val) => `${Number(val || 0).toLocaleString('vi-VN')} ₫`;
 const RANGE_OPTIONS = [
   { id: 'today', label: 'Hôm nay' },
   { id: '7d', label: '7 ngày qua' },
-  { id: '30d', label: '30 ngày qua' }
+  { id: '30d', label: '30 ngày qua' },
+  { id: 'month', label: 'Theo Tháng' },
+  { id: 'quarter', label: 'Theo Quý' }
 ];
 
 const ORDER_STATUS_BADGE = {
@@ -39,7 +41,13 @@ const ORDER_STATUS_BADGE = {
 
 export const MyPerformancePage = () => {
   const authUser = useSelector((state) => state.auth?.user);
+  const nowDt = new Date();
   const [range, setRange] = useState('7d');
+  const [selectedMonth, setSelectedMonth] = useState(
+    `${nowDt.getFullYear()}-${String(nowDt.getMonth() + 1).padStart(2, '0')}`
+  );
+  const [selectedQuarter, setSelectedQuarter] = useState(Math.floor(nowDt.getMonth() / 3) + 1);
+  const [selectedYear, setSelectedYear] = useState(nowDt.getFullYear());
   const [data, setData] = useState(null);
   const [errorMsg, setErrorMsg] = useState('');
   const [refreshTick, setRefreshTick] = useState(0);
@@ -47,13 +55,19 @@ export const MyPerformancePage = () => {
   const [currentPage, setCurrentPage] = useState(1);
   const [pageSize, setPageSize] = useState(5);
 
-  const requestKey = `${range}:${refreshTick}`;
+  const requestKey = `${range}:${selectedMonth}:${selectedQuarter}:${selectedYear}:${refreshTick}`;
   const isLoading = loadedKey !== requestKey;
 
   useEffect(() => {
     let cancelled = false;
+    const extraParams = {};
+    if (range === 'month') extraParams.month = selectedMonth;
+    if (range === 'quarter') {
+      extraParams.quarter = selectedQuarter;
+      extraParams.year = selectedYear;
+    }
     analyticsService
-      .getMyPerformance(range)
+      .getMyPerformance(range, extraParams)
       .then((res) => {
         if (!cancelled) {
           setData(res);
@@ -71,7 +85,7 @@ export const MyPerformancePage = () => {
     return () => {
       cancelled = true;
     };
-  }, [range, requestKey]);
+  }, [range, selectedMonth, selectedQuarter, selectedYear, requestKey]);
 
   const kpis = data?.kpis || {
     totalRevenue: 0,
@@ -107,7 +121,7 @@ export const MyPerformancePage = () => {
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <div className="inline-flex bg-slate-900 border border-slate-800 rounded-xl p-1">
+          <div className="inline-flex flex-wrap bg-slate-900 border border-slate-800 rounded-xl p-1">
             {RANGE_OPTIONS.map((opt) => (
               <button
                 key={opt.id}
@@ -126,6 +140,39 @@ export const MyPerformancePage = () => {
               </button>
             ))}
           </div>
+
+          {range === 'month' && (
+            <input
+              type="month"
+              value={selectedMonth}
+              onChange={(e) => setSelectedMonth(e.target.value)}
+              className="px-3 py-1.5 bg-slate-900 border border-slate-700 rounded-xl text-xs text-slate-100 focus:outline-none focus:border-blue-500"
+            />
+          )}
+
+          {range === 'quarter' && (
+            <div className="flex items-center gap-1.5">
+              <select
+                value={selectedQuarter}
+                onChange={(e) => setSelectedQuarter(Number(e.target.value))}
+                className="px-2.5 py-1.5 bg-slate-900 border border-slate-700 rounded-xl text-xs text-slate-100 focus:outline-none"
+              >
+                <option value={1}>Quý 1</option>
+                <option value={2}>Quý 2</option>
+                <option value={3}>Quý 3</option>
+                <option value={4}>Quý 4</option>
+              </select>
+              <select
+                value={selectedYear}
+                onChange={(e) => setSelectedYear(Number(e.target.value))}
+                className="px-2.5 py-1.5 bg-slate-900 border border-slate-700 rounded-xl text-xs text-slate-100 focus:outline-none"
+              >
+                {[nowDt.getFullYear(), nowDt.getFullYear() - 1, nowDt.getFullYear() - 2].map((y) => (
+                  <option key={y} value={y}>{y}</option>
+                ))}
+              </select>
+            </div>
+          )}
 
           <button
             type="button"
@@ -198,6 +245,54 @@ export const MyPerformancePage = () => {
           </div>
           <div className="w-11 h-11 rounded-2xl bg-amber-500/15 text-amber-400 flex items-center justify-center shrink-0">
             <Wrench className="w-5 h-5" />
+          </div>
+        </div>
+      </div>
+
+      {/* KPI Target Progress, Estimated Commission & Returns */}
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
+        <div className="p-4 rounded-2xl bg-slate-900 border border-indigo-500/30 space-y-2.5">
+          <div className="flex items-center justify-between text-xs">
+            <span className="font-semibold text-slate-300">Tiến độ Mục tiêu KPI Tháng</span>
+            <span className="font-mono font-bold text-indigo-300">
+              {kpis.monthlyKpiTarget > 0 ? `${kpis.kpiAchievementPercent || 0}%` : 'Chưa giao chỉ tiêu'}
+            </span>
+          </div>
+          <div className="w-full h-2.5 rounded-full bg-slate-800 overflow-hidden">
+            <div
+              className="h-full rounded-full bg-gradient-to-r from-indigo-500 to-cyan-400 transition-all duration-500"
+              style={{ width: `${Math.min(100, Number(kpis.kpiAchievementPercent || 0))}%` }}
+            />
+          </div>
+          <div className="flex items-center justify-between text-[11px] text-slate-400 font-mono">
+            <span>Đạt: {formatVND(kpis.totalRevenue)}</span>
+            <span>Mục tiêu: {kpis.monthlyKpiTarget > 0 ? formatVND(kpis.monthlyKpiTarget) : '—'}</span>
+          </div>
+        </div>
+
+        <div className="p-4 rounded-2xl bg-slate-900 border border-emerald-500/30 flex items-center justify-between">
+          <div>
+            <p className="text-xs text-slate-400 font-medium">Hoa hồng tạm tính ({kpis.commissionRate ?? 0.5}%)</p>
+            <p className="text-2xl font-black font-mono text-emerald-400 mt-1">
+              {formatVND(kpis.estimatedCommission || 0)}
+            </p>
+            <p className="text-[11px] text-slate-500 mt-1">Tính trực tiếp trên doanh thu thuần</p>
+          </div>
+          <div className="w-11 h-11 rounded-2xl bg-emerald-500/15 text-emerald-400 flex items-center justify-center shrink-0">
+            <Award className="w-5 h-5" />
+          </div>
+        </div>
+
+        <div className="p-4 rounded-2xl bg-slate-900 border border-rose-500/30 flex items-center justify-between">
+          <div>
+            <p className="text-xs text-slate-400 font-medium">Đơn &amp; Giá trị Trả hàng</p>
+            <p className="text-2xl font-black font-mono text-rose-400 mt-1">
+              {kpis.returnedOrdersCount || 0} đơn • {formatVND(kpis.returnedAmount || 0)}
+            </p>
+            <p className="text-[11px] text-slate-500 mt-1">Đã khấu trừ khỏi doanh số thuần</p>
+          </div>
+          <div className="w-11 h-11 rounded-2xl bg-rose-500/15 text-rose-400 flex items-center justify-center shrink-0">
+            <Layers className="w-5 h-5" />
           </div>
         </div>
       </div>

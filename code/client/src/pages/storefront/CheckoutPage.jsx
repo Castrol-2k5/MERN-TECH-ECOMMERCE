@@ -176,6 +176,7 @@ export const CheckoutPage = () => {
           fullName: fullName.trim(),
           phone: cleanPhone,
           address: finalAddress,
+          fulfillmentMethod: deliveryType,
           branchId: selectedBranchId || chosenBranch?._id,
           paymentMethod
         }

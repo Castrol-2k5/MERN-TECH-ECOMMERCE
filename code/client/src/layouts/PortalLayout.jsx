@@ -32,6 +32,7 @@ import axiosClient from '../services/axiosClient.js';
 import ErrorBoundary from '../components/common/ErrorBoundary.jsx';
 import OrderAlertBell from '../features/orders/components/OrderAlertBell.jsx';
 import ApprovalAlertBell from '../features/approvals/components/ApprovalAlertBell.jsx';
+import posShiftService from '../features/pos/services/posShiftService.js';
 
 export const PortalLayout = () => {
   const [sidebarOpen, setSidebarOpen] = useState(false);
@@ -55,8 +56,29 @@ export const PortalLayout = () => {
     .map((w) => w[0]?.toUpperCase())
     .join('') || 'TO';
 
+  const checkOpenShiftBeforeLogout = async () => {
+    if (authUser?.role !== 'STAFF') return true;
+    try {
+      const activeShift = await posShiftService.getCurrentShift();
+      if (activeShift && activeShift.status === 'OPEN') {
+        const expectedCash = Number(activeShift.expectedEndingBalance || 0).toLocaleString('vi-VN');
+        const goToPos = window.confirm(
+          `Bạn vẫn còn ca thu ngân ${activeShift.shiftCode} đang mở (Quỹ dự kiến: ${expectedCash} ₫).\n\nVui lòng chốt ca & đếm tiền két trước khi đăng xuất. Bấm OK để mở trang POS chốt ca ngay.`
+        );
+        if (goToPos) {
+          navigate('/portal/pos');
+        }
+        return false;
+      }
+    } catch {
+      // Nếu lỗi mạng khi kiểm tra ca, vẫn cho phép xử lý đăng xuất an toàn
+    }
+    return true;
+  };
+
   const handleLogout = async () => {
     if (loggingOut) return;
+    if (!(await checkOpenShiftBeforeLogout())) return;
     if (posCartItems.length > 0) {
       const confirmed = window.confirm(
         'Giỏ hàng hiện tại đang có sản phẩm. Bạn có chắc chắn muốn đăng xuất và hủy giỏ hàng này không?'
@@ -78,6 +100,7 @@ export const PortalLayout = () => {
 
   const handleLogoutAllDevices = async () => {
     if (loggingOut) return;
+    if (!(await checkOpenShiftBeforeLogout())) return;
     if (!window.confirm('Bạn có chắc chắn muốn đăng xuất khỏi TẤT CẢ thiết bị đang đăng nhập không?')) {
       return;
     }
@@ -106,7 +129,7 @@ export const PortalLayout = () => {
       label: 'Kho Chi Nhánh',
       badge: 'Quầy kệ',
       icon: Layers,
-      roles: ['STAFF', 'BRANCH_MANAGER', 'SUPER_ADMIN']
+      roles: ['BRANCH_MANAGER', 'SUPER_ADMIN']
     },
     {
       to: '/portal/warranty-reception',
@@ -124,17 +147,17 @@ export const PortalLayout = () => {
     },
     {
       to: '/portal/admin/orders-dispatch',
-      label: userRole === 'SUPER_ADMIN' ? 'Điều Phối Đơn B2C' : userRole === 'STAFF' ? 'Đóng Gói & Quét Serial' : 'Xử Lý Đơn B2C Chi Nhánh',
-      badge: userRole === 'STAFF' ? 'Kho CN' : 'SLA',
+      label: 'Điều Phối Đơn B2C',
+      badge: 'SLA',
       icon: Truck,
-      roles: ['STAFF', 'BRANCH_MANAGER', 'SUPER_ADMIN']
+      roles: ['SUPER_ADMIN']
     },
     {
       to: '/portal/branch/transfers',
-      label: userRole === 'STAFF' ? 'Kiểm Nhận Điều Chuyển' : 'Điều Chuyển Kho',
+      label: 'Điều Chuyển Kho',
       badge: 'P-20',
       icon: ArrowLeftRight,
-      roles: ['STAFF', 'BRANCH_MANAGER', 'SUPER_ADMIN']
+      roles: ['BRANCH_MANAGER', 'SUPER_ADMIN']
     },
     {
       to: '/portal/shifts',
@@ -207,14 +230,14 @@ export const PortalLayout = () => {
       label: 'Kiểm Kho & RMA',
       badge: 'IMEI',
       icon: ClipboardCheck,
-      roles: ['STAFF', 'BRANCH_MANAGER', 'SUPER_ADMIN']
+      roles: ['BRANCH_MANAGER', 'SUPER_ADMIN']
     },
     {
       to: '/portal/branch/complaints',
       label: 'Khiếu Nại & Chăm Sóc',
       badge: 'SLA',
       icon: AlertTriangle,
-      roles: ['STAFF', 'BRANCH_MANAGER', 'SUPER_ADMIN']
+      roles: ['BRANCH_MANAGER', 'SUPER_ADMIN']
     },
     {
       to: '/portal/branch/roster',

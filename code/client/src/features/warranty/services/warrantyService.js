@@ -12,6 +12,10 @@ const normalizeWarrantyResult = (raw, serialNumber) => {
     productId: raw.productId || null,
     branchId: raw.branchId || null,
     productName: raw.productName || 'Thiết bị công nghệ',
+    categoryName: raw.categoryName || '',
+    categorySlug: raw.categorySlug || '',
+    orderId: raw.orderId || null,
+    orderCode: raw.orderCode || '',
     sku: raw.sku || '',
     skuCode: raw.sku || '',
     image:
@@ -72,7 +76,9 @@ export const warrantyService = {
       },
       appearanceCondition: payload.appearanceCondition || '',
       devicePassword: payload.devicePassword || '',
-      powerStatus: payload.powerStatus || 'Lên nguồn bình thường',
+      powerStatus: payload.powerStatus || 'Hoạt động / Lên nguồn bình thường',
+      sealStatus: payload.sealStatus || 'Tem nguyên vẹn, không dấu hiệu ẩm/nước',
+      dataBackupAcknowledged: Boolean(payload.dataBackupAcknowledged),
       accessories: Array.isArray(payload.accessories) ? payload.accessories : [],
       estimatedReturnDate: payload.estimatedReturnDate || '',
       notes: payload.notes || ''
@@ -108,6 +114,11 @@ export const warrantyService = {
     return res?.data?.ticket || res?.data || res;
   },
 
+  startDiagnosis: async (ticketId, payload) => {
+    const res = await axiosClient.patch(`/warranty/${ticketId}/start-diagnosis`, payload);
+    return res?.data?.ticket || res?.data || res;
+  },
+
   diagnoseTicket: async (ticketId, payload) => {
     const res = await axiosClient.patch(`/warranty/${ticketId}/diagnose`, payload);
     return res?.data?.ticket || res?.data || res;
@@ -126,6 +137,25 @@ export const warrantyService = {
   handoverTicket: async (ticketId, payload) => {
     const res = await axiosClient.patch(`/warranty/${ticketId}/handover`, payload);
     return res?.data?.ticket || res?.data || res;
+  },
+
+  cancelTicket: async (ticketId, payload) => {
+    const res = await axiosClient.patch(`/warranty/${ticketId}/cancel`, payload);
+    return res?.data?.ticket || res?.data || res;
+  },
+
+  getOnlineRequests: async (params = {}) => {
+    const cleanParams = Object.fromEntries(
+      Object.entries(params).filter(([, v]) => v !== undefined && v !== null && v !== '')
+    );
+    const query = new URLSearchParams(cleanParams).toString();
+    const res = await axiosClient.get(`/warranty/online-requests${query ? `?${query}` : ''}`);
+    return res?.data?.requests || res?.data || [];
+  },
+
+  dismissOnlineRequest: async (complaintId, payload) => {
+    const res = await axiosClient.patch(`/warranty/online-requests/${complaintId}/dismiss`, payload);
+    return res?.data || res;
   },
 
   trackTicketPublic: async (ticketCode, phone) => {

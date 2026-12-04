@@ -15,6 +15,7 @@ import {
   ShieldCheck
 } from 'lucide-react';
 import posShiftService from '../services/posShiftService.js';
+import { getCurrentPositionOptional } from '../../../utils/geoHelper.js';
 import ShiftHandoverPrintModal from './ShiftHandoverPrintModal.jsx';
 import approvalService, { LARGE_CASH_OUT_THRESHOLD } from '../../approvals/services/approvalService.js';
 
@@ -116,8 +117,10 @@ export const ShiftControlModal = ({
     setIsSubmitting(true);
     setErrorMsg('');
     try {
+      const geo = await getCurrentPositionOptional();
       const shift = await posShiftService.openShift({
-        openingBalance: Number(openingBalance)
+        openingBalance: Number(openingBalance),
+        ...geo
       });
       setSuccessMsg('Mở ca thu ngân thành công!');
       if (onShiftUpdated) onShiftUpdated(shift);

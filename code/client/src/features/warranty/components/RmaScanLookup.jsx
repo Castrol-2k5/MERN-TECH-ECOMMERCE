@@ -1,18 +1,19 @@
-import { useState } from 'react';
-import { ScanBarcode, Search, ShieldCheck, AlertTriangle, User, Calendar, MapPin } from 'lucide-react';
+import { useState, useEffect } from 'react';
+import { ScanBarcode, Search, ShieldCheck, AlertTriangle, User, Calendar, MapPin, Receipt, History } from 'lucide-react';
 
-export const RmaScanLookup = ({ onLookup, result, loading = false }) => {
-  const [serialInput, setSerialInput] = useState('');
+export const RmaScanLookup = ({ onLookup, result, loading = false, initialSerial = '' }) => {
+  const [serialInput, setSerialInput] = useState(initialSerial);
+
+  useEffect(() => {
+    if (initialSerial) {
+      setSerialInput(initialSerial);
+    }
+  }, [initialSerial]);
 
   const handleSubmit = (e) => {
     e.preventDefault();
     if (!serialInput.trim()) return;
     onLookup(serialInput.trim());
-  };
-
-  const handleQuickLookup = (sn) => {
-    setSerialInput(sn);
-    onLookup(sn);
   };
 
   return (
@@ -58,32 +59,6 @@ export const RmaScanLookup = ({ onLookup, result, loading = false }) => {
         </button>
       </form>
 
-      {/* Quick Test Demo Chips */}
-      <div className="flex flex-wrap items-center gap-2 pt-1">
-        <span className="text-[11px] font-semibold text-slate-500">Mẫu tra cứu nhanh:</span>
-        <button
-          type="button"
-          onClick={() => handleQuickLookup('SN-IP16-VN-9075')}
-          className="px-2 py-0.5 rounded-md bg-slate-850 hover:bg-slate-800 text-cyan-300 font-mono text-[11px] border border-cyan-800/40 cursor-pointer transition-colors"
-        >
-          SN-IP16-VN-9075 (iPhone 16 PM)
-        </button>
-        <button
-          type="button"
-          onClick={() => handleQuickLookup('C02ZQ0ABQ6L7')}
-          className="px-2 py-0.5 rounded-md bg-slate-850 hover:bg-slate-800 text-cyan-300 font-mono text-[11px] border border-cyan-800/40 cursor-pointer transition-colors"
-        >
-          C02ZQ0ABQ6L7 (MacBook Air M4)
-        </button>
-        <button
-          type="button"
-          onClick={() => handleQuickLookup('SN-EXPIRED-2023')}
-          className="px-2 py-0.5 rounded-md bg-slate-850 hover:bg-slate-800 text-amber-300 font-mono text-[11px] border border-amber-800/40 cursor-pointer transition-colors"
-        >
-          SN-EXPIRED-2023 (Hết hạn BH)
-        </button>
-      </div>
-
       {/* Tra cứu Result Card */}
       {result && (
         <div className="pt-3 border-t border-slate-800 animate-in fade-in duration-200 space-y-3">
@@ -120,8 +95,21 @@ export const RmaScanLookup = ({ onLookup, result, loading = false }) => {
                 />
               </div>
               <div className="space-y-1">
-                <h4 className="font-bold text-xs text-slate-100">{result.productName}</h4>
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <h4 className="font-bold text-xs text-slate-100">{result.productName}</h4>
+                  {result.categoryName && (
+                    <span className="px-1.5 py-0.5 rounded bg-slate-800 text-slate-300 text-[10px] font-semibold">
+                      {result.categoryName}
+                    </span>
+                  )}
+                </div>
                 <p className="text-[11px] font-mono text-cyan-400">S/N: {result.serialNumber}</p>
+                {result.orderCode && (
+                  <div className="text-[11px] text-blue-300 font-mono flex items-center gap-1">
+                    <Receipt className="w-3 h-3 text-blue-400" />
+                    <span>Hóa đơn gốc: {result.orderCode}</span>
+                  </div>
+                )}
                 <div className="text-[11px] text-slate-400 flex items-center gap-1.5 pt-0.5">
                   <Calendar className="w-3 h-3 text-slate-500" />
                   <span>Mua: {result.saleDate}</span>
@@ -146,6 +134,20 @@ export const RmaScanLookup = ({ onLookup, result, loading = false }) => {
               <p className="text-slate-400 text-[11px]">{result.customer?.address}</p>
             </div>
           </div>
+
+          {result.history?.length > 0 && (
+            <div className="p-3 bg-slate-950 border border-slate-800 rounded-xl flex flex-wrap items-center justify-between gap-2 text-[11px]">
+              <div className="flex items-center gap-1.5 text-slate-300">
+                <History className="w-3.5 h-3.5 text-amber-400" />
+                <span>
+                  Lịch sử bảo hành: <strong className="text-amber-300">{result.history.length} lần</strong>
+                </span>
+              </div>
+              <div className="font-mono text-slate-400">
+                Gần nhất: <span className="text-cyan-300">{result.history[0].ticketCode}</span> ({result.history[0].status})
+              </div>
+            </div>
+          )}
         </div>
       )}
     </div>
