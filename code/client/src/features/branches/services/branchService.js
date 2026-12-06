@@ -1,112 +1,101 @@
 import axiosClient from '../../../services/axiosClient.js';
-import { isMockEnabled, isDevOrTest } from '../../../config/dataMode.js';
-
-export const fallbackBranches = [
-  {
-    _id: 'branch-01',
-    branchCode: 'BR-Q1-FLAGSHIP',
-    name: 'TechOne Quận 1 (Flagship)',
-    branchName: 'TechOne Q1 Flagship',
-    address: '128 Nguyễn Thị Minh Khai, P. Bến Thành, Q.1, TP.HCM',
-    phone: '028 3930 6868',
-    location: { type: 'Point', coordinates: [106.6983, 10.7719] },
-    isActive: true,
-  },
-  {
-    _id: 'branch-02',
-    branchCode: 'BR-THUDUC-HUB',
-    name: 'TechOne TP. Thủ Đức',
-    branchName: 'TechOne Thủ Đức Hub',
-    address: '45 Võ Văn Ngân, P. Linh Chiểu, TP. Thủ Đức, TP.HCM',
-    phone: '028 3896 6868',
-    location: { type: 'Point', coordinates: [106.7645, 10.8515] },
-    isActive: true,
-  },
-  {
-    _id: 'branch-03',
-    branchCode: 'BR-Q5-TECH',
-    name: 'TechOne Quận 5',
-    branchName: 'TechOne Quận 5',
-    address: '382 Trần Hưng Đạo, Phường 11, Quận 5, TP.HCM',
-    phone: '028 3855 6868',
-    location: { type: 'Point', coordinates: [106.6632, 10.7538] },
-    isActive: true,
-  },
-];
 
 const normalizeBranch = (b) => {
   if (!b) return null;
+  const code = b.branchCode || b.code || '';
+  const isHq = Boolean(b.isHeadquarter || code === 'BR-HQ');
   return {
     ...b,
     _id: b._id || b.id,
     branchName: b.branchName || b.name,
     name: b.name || b.branchName,
-    branchCode: b.branchCode || b.code || '',
+    branchCode: code,
+    code,
     address: b.address || '',
     phone: b.phone || '',
+    location:
+      b.location ||
+      (b.longitude !== undefined && b.latitude !== undefined
+        ? { type: 'Point', coordinates: [Number(b.longitude), Number(b.latitude)] }
+        : null),
+    isHeadquarter: isHq,
+    bankInfo: b.bankInfo || { bankBin: '', bankName: '', accountNumber: '', accountName: '' },
+    managerName: b.managerName || (isHq ? 'Ban Quản Trị Trụ Sở (HQ)' : 'Chưa bổ nhiệm'),
+    stockCount: b.stockCount ?? 0,
   };
 };
 
-export const branchService = {
-  getBranches: async () => {
-    if (isMockEnabled()) {
-      return fallbackBranches;
-    }
+const buildCleanBranchPayload = (payload = {}) => {
+  const clean = {
+    branchCode: String(payload.branchCode || payload.code || '').trim().toUpperCase(),
+    name: String(payload.name || '').trim(),
+    address: String(payload.address || '').trim(),
+    phone: String(payload.phone || '').trim(),
+    location: payload.location || {
+      type: 'Point',
+      coordinates: [106.6917, 10.7725],
+    },
+  };
+  if (payload.isHeadquarter !== undefined) {
+    clean.isHeadquarter = Boolean(payload.isHeadquarter);
+  }
+  if (payload.isActive !== undefined) {
+    clean.isActive = Boolean(payload.isActive);
+  }
+  if (payload.bankInfo && typeof payload.bankInfo === 'object') {
+    clean.bankInfo = {
+      bankBin: String(payload.bankInfo.bankBin || '').trim(),
+      bankName: String(payload.bankInfo.bankName || '').trim(),
+      accountNumber: String(payload.bankInfo.accountNumber || '').trim(),
+      accountName: String(payload.bankInfo.accountName || '').trim().toUpperCase(),
+    };
+  }
+  return clean;
+};
 
+export const branchService = {
+  getBranches: async (params = {}) => {
     try {
-      const response = await axiosClient.get('/branches');
+      const response = await axiosClient.get('/branches', { params });
       const rawBranches =
         response?.data?.branches || (Array.isArray(response?.data) ? response.data : []);
-      return rawBranches.length > 0 ? rawBranches.map(normalizeBranch) : fallbackBranches;
+      return rawBranches.map(normalizeBranch);
     } catch (err) {
-      if (isDevOrTest()) {
+      if (import.meta.env.DEV) {
         console.error('[branchService.getBranches] Lỗi kết nối Live Database / API /branches:', err);
       }
-      return fallbackBranches;
+      return [];
     }
+  },
+
+  getAllBranches: async (params = {}) => {
+    return branchService.getBranches(params);
   },
 
   getBranchById: async (id) => {
-    if (isMockEnabled()) {
-      return fallbackBranches.find((b) => b._id === id);
-    }
-
-    try {
-      const response = await axiosClient.get(`/branches/${id}`);
-      const rawBranch = response?.data?.branch || response?.data;
-      return normalizeBranch(rawBranch) || fallbackBranches.find((b) => b._id === id);
-    } catch {
-      return fallbackBranches.find((b) => b._id === id);
-    }
+    const response = await axiosClient.get(`/branches/${id}`);
+    const rawBranch = response?.data?.branch || response?.data;
+    return normalizeBranch(rawBranch);
   },
 
   createBranch: async (payload) => {
-    if (isMockEnabled()) {
-      const newB = { _id: 'branch-' + Date.now(), ...payload };
-      return normalizeBranch(newB);
-    }
-    const response = await axiosClient.post('/branches', payload);
+    const cleanPayload = buildCleanBranchPayload(payload);
+    const response = await axiosClient.post('/branches', cleanPayload);
     const rawBranch = response?.data?.branch || response?.data;
     return normalizeBranch(rawBranch);
   },
 
   updateBranch: async (id, payload) => {
-    if (isMockEnabled()) {
-      return normalizeBranch({ _id: id, ...payload });
-    }
-    const response = await axiosClient.put(`/branches/${id}`, payload);
+    const cleanPayload = buildCleanBranchPayload(payload);
+    const response = await axiosClient.put(`/branches/${id}`, cleanPayload);
     const rawBranch = response?.data?.branch || response?.data;
     return normalizeBranch(rawBranch);
   },
 
   deleteBranch: async (id) => {
-    if (isMockEnabled()) {
-      return { success: true };
-    }
     const response = await axiosClient.delete(`/branches/${id}`);
     return response?.data || { success: true };
   },
 };
 
 export default branchService;
-

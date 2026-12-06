@@ -1,36 +1,99 @@
-import { useState } from 'react';
-import { X, Hash, ScanBarcode, Check, Plus, AlertTriangle } from 'lucide-react';
+import { useState, useEffect } from 'react';
+import { X, Hash, ScanBarcode, Check, Plus, AlertTriangle, RefreshCw } from 'lucide-react';
+import apiClient from '../../../services/api';
+import usePosAudio from '../hooks/usePosAudio.js';
 
 export const SerialAssignmentModal = ({
   isOpen,
   onClose,
   item,
+  branchId = '',
   onSaveSerials
 }) => {
   const [inputSerial, setInputSerial] = useState('');
-  const [serials, setSerials] = useState(item?.serialsAssigned || []);
+  const [serials, setSerials] = useState([]);
   const [errorMsg, setErrorMsg] = useState('');
+  const [isVerifying, setIsVerifying] = useState(false);
+
+  const audio = usePosAudio() || {};
+  const playSuccessBeep = audio.playSuccessBeep || audio.playSuccess || (() => {});
+  const playErrorBeep = audio.playErrorBeep || audio.playError || (() => {});
+
+  useEffect(() => {
+    if (isOpen && item) {
+      setSerials(Array.isArray(item.serialsAssigned) ? item.serialsAssigned : []);
+      setInputSerial('');
+      setErrorMsg('');
+    }
+  }, [isOpen, item]);
 
   if (!isOpen || !item) return null;
 
   const requiredCount = item.quantity || 1;
-  const availableDemoSerials = item.availableSerials || [];
+  const availableDemoSerials = Array.isArray(item.availableSerials) ? item.availableSerials : [];
 
-  const handleAddSerial = (sn) => {
-    const cleanSn = String(sn || inputSerial).trim().toUpperCase();
-    if (!cleanSn) return;
+  const handleAddSerial = async (sn) => {
+    const cleanSn = String(sn || inputSerial || '').trim().toUpperCase();
+    if (!cleanSn || isVerifying) return;
 
     if (serials.includes(cleanSn)) {
+      playErrorBeep();
       setErrorMsg(`Mã Serial [${cleanSn}] đã được thêm vào danh sách!`);
       return;
     }
 
     if (serials.length >= requiredCount) {
+      playErrorBeep();
       setErrorMsg(`Đã đủ số lượng ${requiredCount} Serial cho mặt hàng này!`);
       return;
     }
 
-    setSerials([...serials, cleanSn]);
+    // Nếu Serial nằm trong danh sách tồn khả dụng đã pre-load trực tiếp từ chi nhánh
+    const isPreloadedFromBranch = availableDemoSerials.some(
+      (s) => String(s?.serialNumber || s).trim().toUpperCase() === cleanSn
+    );
+
+    if (isPreloadedFromBranch) {
+      // Serial đã được xác thực nằm trong kho chi nhánh cho SKU này
+      playSuccessBeep();
+      setSerials((prev) => [...prev, cleanSn]);
+      setInputSerial('');
+      setErrorMsg('');
+      return;
+    }
+
+    // Kiểm tra qua Backend API nếu nhập tay hoặc quét barcode bên ngoài
+    setIsVerifying(true);
+    try {
+      const queryParam = branchId ? `?branchId=${encodeURIComponent(branchId)}` : '';
+      const res = await apiClient.get(`/serials/scan/${encodeURIComponent(cleanSn)}${queryParam}`);
+      const data = res?.data || res;
+
+      const targetSkuId = String(item.productSkuId?._id || item.productSkuId || '');
+      const scannedSkuId = String(data?.sku?._id || data?.productSkuId || '');
+
+      if (scannedSkuId && targetSkuId && scannedSkuId !== targetSkuId) {
+        playErrorBeep();
+        setErrorMsg(
+          `Mã Serial [${cleanSn}] thuộc biến thể "${data.product?.name || ''} (${data.sku?.sku || ''})", không khớp với sản phẩm đang chọn!`
+        );
+        return;
+      }
+    } catch (err) {
+      playErrorBeep();
+      setErrorMsg(
+        err?.response?.data?.message ||
+          err?.response?.data?.error?.message ||
+          err?.message ||
+          `Mã Serial [${cleanSn}] không hợp lệ hoặc không khả dụng tại chi nhánh!`
+      );
+      return;
+    } finally {
+      setIsVerifying(false);
+    }
+
+    playSuccessBeep();
+    setSerials((prev) => [...prev, cleanSn]);
     setInputSerial('');
     setErrorMsg('');
   };
@@ -42,10 +105,12 @@ export const SerialAssignmentModal = ({
 
   const handleSave = () => {
     if (serials.length !== requiredCount) {
+      playErrorBeep();
       setErrorMsg(`Cần gán chính xác ${requiredCount} Serial (hiện có ${serials.length})!`);
       return;
     }
-    onSaveSerials(item.productSkuId, serials);
+    const targetSkuId = String(item.productSkuId?._id || item.productSkuId || '');
+    onSaveSerials(targetSkuId, serials);
     onClose();
   };
 
@@ -65,7 +130,7 @@ export const SerialAssignmentModal = ({
           </div>
           <button
             onClick={onClose}
-            className="p-1 text-slate-400 hover:text-white rounded-lg hover:bg-slate-800 transition-colors"
+            className="p-1 text-slate-400 hover:text-white rounded-lg hover:bg-slate-800 transition-colors cursor-pointer"
           >
             <X className="w-5 h-5" />
           </button>
@@ -115,17 +180,21 @@ export const SerialAssignmentModal = ({
               </div>
               <button
                 type="submit"
-                disabled={!inputSerial.trim()}
+                disabled={!inputSerial.trim() || isVerifying}
                 className="px-3.5 py-2 bg-cyan-600 hover:bg-cyan-500 disabled:bg-slate-800 disabled:text-slate-500 text-white font-semibold text-xs rounded-xl flex items-center gap-1 cursor-pointer transition-colors"
               >
-                <Plus className="w-3.5 h-3.5" />
-                Thêm
+                {isVerifying ? (
+                  <RefreshCw className="w-3.5 h-3.5 animate-spin" />
+                ) : (
+                  <Plus className="w-3.5 h-3.5" />
+                )}
+                <span>Thêm</span>
               </button>
             </div>
             {errorMsg && (
               <p className="text-xs text-rose-400 flex items-center gap-1 mt-1">
-                <AlertTriangle className="w-3.5 h-3.5" />
-                {errorMsg}
+                <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
+                <span>{errorMsg}</span>
               </p>
             )}
           </form>
@@ -155,7 +224,7 @@ export const SerialAssignmentModal = ({
                     <button
                       type="button"
                       onClick={() => handleRemove(sn)}
-                      className="text-slate-500 hover:text-rose-400 text-xs font-semibold transition-colors"
+                      className="text-slate-500 hover:text-rose-400 text-xs font-semibold transition-colors cursor-pointer"
                     >
                       Gỡ bỏ
                     </button>
@@ -172,21 +241,22 @@ export const SerialAssignmentModal = ({
                 Gợi ý tồn kho chi nhánh ({availableDemoSerials.length} khả dụng):
               </label>
               <div className="flex flex-wrap gap-1.5">
-                {availableDemoSerials.map((sn) => {
-                  const isSelected = serials.includes(sn);
+                {availableDemoSerials.map((rawSn) => {
+                  const snStr = String(rawSn?.serialNumber || rawSn).trim();
+                  const isSelected = serials.includes(snStr.toUpperCase());
                   return (
                     <button
-                      key={sn}
+                      key={snStr}
                       type="button"
-                      disabled={isSelected || serials.length >= requiredCount}
-                      onClick={() => handleAddSerial(sn)}
+                      disabled={isSelected || serials.length >= requiredCount || isVerifying}
+                      onClick={() => handleAddSerial(snStr)}
                       className={`px-2 py-1 rounded text-[11px] font-mono transition-all cursor-pointer ${
                         isSelected
                           ? 'bg-slate-800 text-slate-500 cursor-not-allowed line-through'
                           : 'bg-slate-800/80 hover:bg-cyan-600 hover:text-white text-slate-300 border border-slate-700/60'
                       }`}
                     >
-                      + {sn}
+                      + {snStr}
                     </button>
                   );
                 })}

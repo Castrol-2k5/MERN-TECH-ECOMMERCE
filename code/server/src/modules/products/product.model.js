@@ -71,6 +71,11 @@ const productSkuSchema = new Schema({
     default: 0,
     min: [0, 'Giá khuyến mãi không được âm']
   },
+  costPrice: {
+    type: Number,
+    default: 0,
+    min: [0, 'Giá vốn nhập không được âm']
+  },
   images: {
     type: [String],
     default: []
@@ -78,6 +83,10 @@ const productSkuSchema = new Schema({
   optionValues: {
     type: [skuOptionValueSchema],
     default: []
+  },
+  isDefault: {
+    type: Boolean,
+    default: false
   },
   isActive: {
     type: Boolean,
@@ -107,6 +116,11 @@ const productSchema = new Schema(
       type: String,
       required: [true, 'Thương hiệu là bắt buộc'],
       trim: true
+    },
+    unit: {
+      type: String,
+      trim: true,
+      default: 'Cái'
     },
     description: {
       type: String,

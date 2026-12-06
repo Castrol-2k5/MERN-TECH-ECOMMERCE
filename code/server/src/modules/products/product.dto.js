@@ -26,8 +26,14 @@ export const skuSchema = z
       .number()
       .min(0, 'Giá khuyến mãi không được âm')
       .optional(),
+    costPrice: z
+      .number()
+      .min(0, 'Giá vốn nhập không được âm')
+      .optional()
+      .default(0),
     images: z.array(z.string().trim()).optional().default([]),
     optionValues: z.array(skuOptionValueSchema).optional().default([]),
+    isDefault: z.boolean().optional().default(false),
     isActive: z.boolean().optional().default(true)
   })
   .strict()
@@ -76,6 +82,7 @@ export const createProductSchema = z
       .string({ required_error: 'Thương hiệu là bắt buộc' })
       .trim()
       .min(1, 'Thương hiệu không được để trống'),
+    unit: z.string().trim().min(1).max(30).optional().default('Cái'),
     description: z.string().optional().default(''),
     images: z.array(z.string().trim()).optional().default([]),
     isSerialManaged: z.boolean().optional().default(true),
@@ -98,6 +105,7 @@ export const updateProductSchema = z
       .regex(/^[0-9a-fA-F]{24}$/, 'Mã danh mục (categoryId) phải là ObjectId hợp lệ')
       .optional(),
     brand: z.string().trim().min(1).optional(),
+    unit: z.string().trim().min(1).max(30).optional(),
     description: z.string().optional(),
     images: z.array(z.string().trim()).optional(),
     isSerialManaged: z.boolean().optional(),
@@ -120,3 +128,9 @@ export const queryProductSchema = z
     sortBy: z.enum(['price_asc', 'price_desc', 'newest', 'oldest', 'popular']).optional().default('newest')
   })
   .passthrough();
+
+export const queryRecommendationsSchema = z.object({
+  productIds: z.string().trim().optional().default(''),
+  limit: z.coerce.number().int().min(1).max(20).optional().default(4),
+  branchId: z.string().trim().optional()
+});

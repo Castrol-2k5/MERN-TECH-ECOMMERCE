@@ -58,7 +58,12 @@ export const toPosCheckoutPayload = (cartState = {}, userBranchId) => {
     };
   }
 
-  // Tuyệt đối không gửi subtotal, tax, discount, change, totalAmount...
+  const discountVal = Number(cartState.discount || 0);
+  if (discountVal > 0) {
+    payload.discountAmount = discountVal;
+  }
+
+  // Tuyệt đối không gửi subtotal, tax, change, totalAmount...
   return payload;
 };
 
@@ -89,6 +94,7 @@ export const toB2cCheckoutPayload = (cartState = {}, shippingForm = {}) => {
     items,
     shippingAddress,
     paymentMethod,
+    fulfillmentMethod: shippingForm.fulfillmentMethod || 'DELIVERY',
   };
 };
 

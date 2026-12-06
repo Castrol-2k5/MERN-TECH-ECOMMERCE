@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { Outlet, Link, useNavigate, useLocation } from 'react-router-dom';
 import { useSelector, useDispatch } from 'react-redux';
 import {
@@ -10,23 +10,41 @@ import {
   Truck,
   RotateCcw,
   ChevronDown,
+  ChevronLeft,
+  ChevronRight,
   Menu,
   X,
   Scale,
   LogOut,
   Package,
-  LayoutDashboard
+  LayoutDashboard,
+  ArrowRight,
+  Compass,
+  Navigation
 } from 'lucide-react';
 import { logout } from '../store/slices/authSlice.js';
+import { clearCart, setCartItems } from '../store/slices/cartSlice.js';
+import { cartService } from '../features/cart/services/cartService.js';
 import axiosClient from '../services/axiosClient.js';
 import branchService from '../features/branches/services/branchService.js';
+import useUserLocation from '../features/branches/hooks/useUserLocation.js';
+import BranchMapModal from '../features/branches/components/BranchMapModal.jsx';
+import {
+  extractBranchCoordinates,
+  calculateDistanceKm,
+  formatDistance,
+  getGoogleMapsDirectionsUrl
+} from '../features/branches/utils/geoUtils.js';
 import categoryService from '../features/categories/services/categoryService.js';
+import productService from '../features/products/services/productService.js';
+import ErrorBoundary from '../components/common/ErrorBoundary.jsx';
 
 export const StorefrontLayout = () => {
   const navigate = useNavigate();
   const location = useLocation();
   const dispatch = useDispatch();
   const totalCartQuantity = useSelector((state) => state.cart.totalQuantity);
+  const cartItems = useSelector((state) => state.cart.items);
   const compareCount = useSelector((state) => state.compare.products.length);
   const authUser = useSelector((state) => state.auth?.user);
   const isAuthenticated = useSelector((state) => state.auth?.isAuthenticated);
@@ -35,9 +53,157 @@ export const StorefrontLayout = () => {
   const [selectedBranch, setSelectedBranch] = useState(null);
   const [categories, setCategories] = useState([]);
   const [isBranchDropdownOpen, setIsBranchDropdownOpen] = useState(false);
+  const [activeHeaderMapBranch, setActiveHeaderMapBranch] = useState(null);
+
+  const { userCoords, loading: geoLoading, requestLocation } = useUserLocation(true);
+
+  // Compute distance and sort branches
+  const sortedBranches = branches.map((b) => {
+    const coords = extractBranchCoordinates(b);
+    const distanceKm =
+      userCoords && coords
+        ? calculateDistanceKm(userCoords.lat, userCoords.lng, coords.lat, coords.lng)
+        : null;
+    return { ...b, coords, distanceKm };
+  }).sort((a, b) => {
+    if (a.distanceKm !== null && b.distanceKm !== null) {
+      return a.distanceKm - b.distanceKm;
+    }
+    return 0;
+  });
   const [isUserDropdownOpen, setIsUserDropdownOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
+  const [suggestions, setSuggestions] = useState([]);
+  const [isSuggestOpen, setIsSuggestOpen] = useState(false);
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
+  const searchContainerRef = useRef(null);
+  const navContainerRef = useRef(null);
+  const [canScrollLeft, setCanScrollLeft] = useState(false);
+  const [canScrollRight, setCanScrollRight] = useState(false);
+  const isDraggingNav = useRef(false);
+  const startX = useRef(0);
+  const startScrollLeft = useRef(0);
+  const hasMoved = useRef(false);
+  const syncedUserIdRef = useRef(null);
+  const lastCartSnapshotRef = useRef('');
+
+  const toCartSnapshot = (list = []) =>
+    JSON.stringify(
+      (list || []).map((i) => ({
+        p: String(i.productId || ''),
+        s: String(i.productSkuId || ''),
+        q: Number(i.quantity || 1)
+      }))
+    );
+
+  useEffect(() => {
+    const userId = authUser?._id || authUser?.id || null;
+    if (!isAuthenticated || authUser?.role !== 'CUSTOMER' || !userId) {
+      syncedUserIdRef.current = null;
+      lastCartSnapshotRef.current = '';
+      return;
+    }
+    if (syncedUserIdRef.current === userId) return;
+
+    let cancelled = false;
+    cartService
+      .getMyCart()
+      .then((serverCart) => {
+        if (cancelled) return;
+        const serverItems = Array.isArray(serverCart?.items) ? serverCart.items : [];
+        lastCartSnapshotRef.current = toCartSnapshot(serverItems);
+        syncedUserIdRef.current = userId;
+        dispatch(setCartItems(serverItems));
+      })
+      .catch(() => {
+        if (!cancelled) {
+          syncedUserIdRef.current = userId;
+        }
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [isAuthenticated, authUser, dispatch]);
+
+  useEffect(() => {
+    const userId = authUser?._id || authUser?.id || null;
+    if (!isAuthenticated || authUser?.role !== 'CUSTOMER' || !userId) return;
+    if (syncedUserIdRef.current !== userId) return;
+
+    const snap = toCartSnapshot(cartItems);
+    if (snap === lastCartSnapshotRef.current) return;
+    lastCartSnapshotRef.current = snap;
+
+    cartService.syncCart(cartItems).catch(() => {
+      // Keep local cart fallback if network unavailable
+    });
+  }, [cartItems, isAuthenticated, authUser]);
+
+  const checkNavScroll = () => {
+    const el = navContainerRef.current;
+    if (!el) return;
+    const { scrollLeft, scrollWidth, clientWidth } = el;
+    setCanScrollLeft(scrollLeft > 6);
+    setCanScrollRight(scrollLeft + clientWidth < scrollWidth - 6);
+  };
+
+  useEffect(() => {
+    checkNavScroll();
+    const el = navContainerRef.current;
+    if (!el) return;
+
+    el.addEventListener('scroll', checkNavScroll, { passive: true });
+    window.addEventListener('resize', checkNavScroll);
+    const timer = setTimeout(checkNavScroll, 300);
+
+    return () => {
+      clearTimeout(timer);
+      el.removeEventListener('scroll', checkNavScroll);
+      window.removeEventListener('resize', checkNavScroll);
+    };
+  }, [categories]);
+
+  const handleNavScroll = (direction) => {
+    const el = navContainerRef.current;
+    if (!el) return;
+    const scrollAmount = direction === 'left' ? -280 : 280;
+    el.scrollBy({ left: scrollAmount, behavior: 'smooth' });
+  };
+
+  const handleNavMouseDown = (e) => {
+    if (e.button !== 0) return;
+    const el = navContainerRef.current;
+    if (!el) return;
+    isDraggingNav.current = true;
+    hasMoved.current = false;
+    startX.current = e.pageX - el.offsetLeft;
+    startScrollLeft.current = el.scrollLeft;
+  };
+
+  const handleNavMouseMove = (e) => {
+    if (!isDraggingNav.current) return;
+    const el = navContainerRef.current;
+    if (!el) return;
+    const x = e.pageX - el.offsetLeft;
+    const walk = (x - startX.current) * 1.5;
+    if (Math.abs(walk) > 4) {
+      hasMoved.current = true;
+    }
+    el.scrollLeft = startScrollLeft.current - walk;
+  };
+
+  const handleNavMouseUp = () => {
+    if (isDraggingNav.current && hasMoved.current) {
+      const preventClick = (clickEvent) => {
+        clickEvent.preventDefault();
+        clickEvent.stopPropagation();
+        window.removeEventListener('click', preventClick, true);
+      };
+      window.addEventListener('click', preventClick, true);
+    }
+    isDraggingNav.current = false;
+  };
 
   useEffect(() => {
     const fetchData = async () => {
@@ -47,18 +213,91 @@ export const StorefrontLayout = () => {
       ]);
       setBranches(branchList);
       if (branchList.length > 0) {
-        setSelectedBranch(branchList[0]);
+        let initialBranch = branchList[0];
+        try {
+          const saved = localStorage.getItem('techone_selected_branch');
+          if (saved) {
+            const parsed = JSON.parse(saved);
+            const found = branchList.find((b) => b._id === parsed._id);
+            if (found) initialBranch = found;
+          }
+        } catch {
+          // ignore
+        }
+        setSelectedBranch(initialBranch);
       }
       setCategories(catList);
     };
     fetchData();
   }, []);
 
+  // Auto-suggest search debounce
+  useEffect(() => {
+    const q = searchQuery.trim();
+    if (!q) {
+      let cancelled = false;
+      Promise.resolve().then(() => {
+        if (!cancelled) setSuggestions([]);
+      });
+      return () => {
+        cancelled = true;
+      };
+    }
+
+    let isMounted = true;
+    const timer = setTimeout(async () => {
+      try {
+        const res = await productService.getProducts({ search: q, limit: 5 });
+        if (isMounted) {
+          setSuggestions(res?.products || []);
+        }
+      } catch {
+        if (isMounted) setSuggestions([]);
+      }
+    }, 220);
+
+    return () => {
+      isMounted = false;
+      clearTimeout(timer);
+    };
+  }, [searchQuery]);
+
+  // Close auto-suggest when clicking outside
+  useEffect(() => {
+    const handleClickOutside = (e) => {
+      if (searchContainerRef.current && !searchContainerRef.current.contains(e.target)) {
+        setIsSuggestOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', handleClickOutside);
+    return () => document.removeEventListener('mousedown', handleClickOutside);
+  }, []);
+
+  const handleSelectBranch = (branch) => {
+    setSelectedBranch(branch);
+    setIsBranchDropdownOpen(false);
+    try {
+      localStorage.setItem('techone_selected_branch', JSON.stringify(branch));
+      window.dispatchEvent(new CustomEvent('techone-branch-changed', { detail: branch }));
+    } catch {
+      // ignore
+    }
+  };
+
   const handleSearchSubmit = (e) => {
     e.preventDefault();
     if (searchQuery.trim()) {
-      navigate(`/category/laptop?search=${encodeURIComponent(searchQuery.trim())}`);
+      setIsSuggestOpen(false);
+      setIsMobileMenuOpen(false);
+      navigate(`/category/all?search=${encodeURIComponent(searchQuery.trim())}`);
     }
+  };
+
+  const formatPrice = (val) => {
+    return new Intl.NumberFormat('vi-VN', {
+      style: 'currency',
+      currency: 'VND',
+    }).format(val || 0);
   };
 
   return (
@@ -74,6 +313,11 @@ export const StorefrontLayout = () => {
             <span className="hidden sm:inline">Đổi trả trong 30 ngày tận nơi</span>
           </div>
           <div className="flex items-center gap-4 text-slate-400">
+            <Link to="/order-tracking" className="hover:text-blue-400 transition-colors flex items-center gap-1.5 text-xs">
+              <Package className="w-3.5 h-3.5 text-blue-400" />
+              <span>Tra cứu đơn hàng</span>
+            </Link>
+            <span>•</span>
             <span>
               Hotline: <strong className="text-white hover:text-blue-400 cursor-pointer">1800 6868</strong>
             </span>
@@ -102,27 +346,93 @@ export const StorefrontLayout = () => {
           </Link>
 
           {/* Search Bar Auto-suggest */}
-          <form
-            onSubmit={handleSearchSubmit}
-            className="flex-1 max-w-xl relative hidden md:block"
-          >
-            <div className="relative flex items-center">
-              <Search className="w-4 h-4 text-slate-400 absolute left-3.5 pointer-events-none" />
-              <input
-                type="text"
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Tìm MacBook Air M4, ASUS ROG, Gaming Gear... (⌘K)"
-                className="w-full h-11 pl-10 pr-24 text-sm bg-slate-50 border border-slate-200 rounded-xl placeholder:text-slate-400 focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-600/20 focus:border-blue-600 transition-all"
-              />
-              <button
-                type="submit"
-                className="absolute right-1.5 px-3 py-1.5 text-xs font-semibold text-white bg-blue-600 hover:bg-blue-700 rounded-lg transition-colors cursor-pointer"
-              >
-                Tìm kiếm
-              </button>
-            </div>
-          </form>
+          <div ref={searchContainerRef} className="flex-1 max-w-xl relative hidden md:block">
+            <form onSubmit={handleSearchSubmit}>
+              <div className="relative flex items-center">
+                <Search className="w-4 h-4 text-slate-400 absolute left-3.5 pointer-events-none" />
+                <input
+                  type="text"
+                  value={searchQuery}
+                  onFocus={() => setIsSuggestOpen(true)}
+                  onChange={(e) => {
+                    setSearchQuery(e.target.value);
+                    setIsSuggestOpen(true);
+                  }}
+                  placeholder="Tìm MacBook Air M4, iPhone, ASUS ROG, Màn hình... (⌘K)"
+                  className="w-full h-11 pl-10 pr-24 text-sm bg-slate-50 border border-slate-200 rounded-xl placeholder:text-slate-400 focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-600/20 focus:border-blue-600 transition-all"
+                />
+                {searchQuery && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSearchQuery('');
+                      setSuggestions([]);
+                    }}
+                    className="absolute right-21 text-slate-400 hover:text-slate-600 p-1 cursor-pointer"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                )}
+                <button
+                  type="submit"
+                  className="absolute right-1.5 px-3 py-1.5 text-xs font-semibold text-white bg-blue-600 hover:bg-blue-700 rounded-lg transition-colors cursor-pointer"
+                >
+                  Tìm kiếm
+                </button>
+              </div>
+            </form>
+
+            {/* Auto-suggest Dropdown */}
+            {isSuggestOpen && searchQuery.trim().length > 0 && (
+              <div className="absolute left-0 right-0 mt-2 bg-white rounded-2xl shadow-2xl border border-slate-200 overflow-hidden z-50">
+                {suggestions.length === 0 ? (
+                  <div className="p-4 text-center text-xs text-slate-500">
+                    Không tìm thấy gợi ý nhanh cho &ldquo;<strong className="text-slate-800">{searchQuery.trim()}</strong>&rdquo;. Nhấn Enter để tìm toàn bộ.
+                  </div>
+                ) : (
+                  <div className="divide-y divide-slate-100">
+                    <div className="px-3.5 py-2 bg-slate-50 text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                      Sản phẩm gợi ý ({suggestions.length})
+                    </div>
+                    {suggestions.map((item) => (
+                      <button
+                        key={item._id || item.id}
+                        type="button"
+                        onClick={() => {
+                          setIsSuggestOpen(false);
+                          navigate(`/product/${item.slug}`);
+                        }}
+                        className="w-full px-3.5 py-2.5 flex items-center gap-3 hover:bg-blue-50/60 text-left transition-colors cursor-pointer"
+                      >
+                        <img
+                          src={item.images?.[0]}
+                          alt={item.name}
+                          className="w-10 h-10 rounded-lg object-contain bg-slate-50 border border-slate-100 p-1 shrink-0"
+                        />
+                        <div className="flex-1 min-w-0">
+                          <p className="text-xs font-bold text-slate-900 truncate">{item.name}</p>
+                          <p className="text-[11px] text-slate-400 truncate">
+                            {item.brand} • {item.specsSummary}
+                          </p>
+                        </div>
+                        <span className="text-xs font-black text-blue-600 shrink-0">
+                          {formatPrice(item.price)}
+                        </span>
+                      </button>
+                    ))}
+                    <button
+                      type="button"
+                      onClick={handleSearchSubmit}
+                      className="w-full px-3.5 py-2.5 bg-slate-50 hover:bg-blue-50 text-blue-600 font-bold text-xs flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
+                    >
+                      <span>Xem tất cả kết quả cho &ldquo;{searchQuery.trim()}&rdquo;</span>
+                      <ArrowRight className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
 
           {/* Header Action Items */}
           <div className="flex items-center gap-2 sm:gap-4 shrink-0">
@@ -145,28 +455,109 @@ export const StorefrontLayout = () => {
               </button>
 
               {isBranchDropdownOpen && (
-                <div className="absolute right-0 mt-2 w-72 bg-white rounded-2xl shadow-xl border border-slate-100 p-2 z-50">
-                  <div className="text-xs font-bold text-slate-400 uppercase px-3 py-1.5 tracking-wider">
-                    Chọn chi nhánh gần bạn
-                  </div>
-                  <div className="divide-y divide-slate-100 max-h-60 overflow-y-auto">
-                    {branches.map((b) => (
+                <div className="absolute right-0 mt-2 w-96 sm:w-[460px] bg-white rounded-3xl shadow-2xl border border-slate-200/90 p-4 z-50 animate-in fade-in duration-150">
+                  <div className="flex items-center justify-between pb-3 border-b border-slate-100 mb-2">
+                    <div className="text-xs font-bold text-slate-800 uppercase tracking-wider flex items-center gap-1.5">
+                      <MapPin className="w-3.5 h-3.5 text-blue-600" />
+                      <span>Hệ thống Showroom TechOne</span>
+                    </div>
+
+                    {userCoords ? (
+                      <span className="text-[10px] font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-full flex items-center gap-1">
+                        <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
+                        Đã định vị
+                      </span>
+                    ) : (
                       <button
-                        key={b._id}
-                        onClick={() => {
-                          setSelectedBranch(b);
-                          setIsBranchDropdownOpen(false);
-                        }}
-                        className={`w-full text-left p-2.5 rounded-xl text-xs hover:bg-blue-50 transition-colors flex flex-col gap-0.5 ${
-                          selectedBranch?._id === b._id ? 'bg-blue-50/70 border-l-3 border-blue-600' : ''
-                        }`}
+                        type="button"
+                        onClick={requestLocation}
+                        disabled={geoLoading}
+                        className="text-[10px] font-bold text-blue-700 bg-blue-50 hover:bg-blue-100 border border-blue-200 px-2.5 py-1 rounded-full flex items-center gap-1 transition-colors cursor-pointer"
                       >
-                        <span className="font-bold text-slate-900">{b.name}</span>
-                        <span className="text-slate-500 text-[11px] leading-relaxed line-clamp-1">
-                          {b.address}
-                        </span>
+                        <Compass className="w-3 h-3 text-blue-600" />
+                        <span>📍 Tìm gần tôi</span>
                       </button>
-                    ))}
+                    )}
+                  </div>
+
+                  <div className="space-y-2 max-h-80 overflow-y-auto pr-1 scrollbar-thin">
+                    {sortedBranches.map((b) => {
+                      const isSelected = selectedBranch?._id === b._id;
+                      return (
+                        <div
+                          key={b._id}
+                          onClick={() => handleSelectBranch(b)}
+                          className={`w-full text-left p-3 rounded-2xl text-xs transition-all flex flex-col gap-1.5 cursor-pointer border ${
+                            isSelected
+                              ? 'bg-blue-50/70 border-blue-600 ring-1 ring-blue-600/20'
+                              : 'bg-white border-slate-100 hover:border-slate-300 hover:bg-slate-50/70'
+                          }`}
+                        >
+                          <div className="flex items-center justify-between gap-2">
+                            <div className="flex items-center gap-2">
+                              <span className="font-bold text-slate-900">{b.name}</span>
+                              {b.distanceKm !== null && (
+                                <span className="text-[10px] font-bold text-blue-700 bg-blue-100/70 px-2 py-0.5 rounded-md flex items-center gap-1">
+                                  <Navigation className="w-2.5 h-2.5 rotate-45" />
+                                  {formatDistance(b.distanceKm)}
+                                </span>
+                              )}
+                            </div>
+                            {isSelected && (
+                              <span className="text-[10px] font-bold text-blue-600 bg-blue-100 px-2 py-0.5 rounded-full">
+                                Đang chọn
+                              </span>
+                            )}
+                          </div>
+
+                          {/* Full address - completely visible without line-clamp */}
+                          <div className="text-slate-600 text-[11px] leading-relaxed flex items-start gap-1.5 font-normal">
+                            <MapPin className="w-3.5 h-3.5 text-rose-500 shrink-0 mt-0.5" />
+                            <span>{b.address}</span>
+                          </div>
+
+                          {/* Action row: Bản đồ + Chỉ đường */}
+                          <div className="pt-1.5 border-t border-slate-100/80 flex items-center justify-between text-[11px] gap-2">
+                            {b.phone ? (
+                              <span className="text-slate-400">
+                                Hotline: <strong className="text-slate-600">{b.phone}</strong>
+                              </span>
+                            ) : <span />}
+
+                            <div className="flex items-center gap-2">
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  setActiveHeaderMapBranch(b);
+                                }}
+                                className="px-2.5 py-1 rounded-lg border border-slate-200 bg-white hover:bg-slate-100 text-slate-700 hover:text-blue-600 font-semibold flex items-center gap-1 transition-colors cursor-pointer"
+                              >
+                                <Compass className="w-3 h-3 text-blue-600" />
+                                <span>Xem bản đồ</span>
+                              </button>
+
+                              <a
+                                href={getGoogleMapsDirectionsUrl({
+                                  destLat: b.coords?.lat,
+                                  destLng: b.coords?.lng,
+                                  destAddress: b.address,
+                                  userLat: userCoords?.lat,
+                                  userLng: userCoords?.lng,
+                                })}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                onClick={(e) => e.stopPropagation()}
+                                className="p-1 rounded-lg border border-blue-200 bg-blue-50 hover:bg-blue-100 text-blue-700 transition-colors"
+                                title="Mở chỉ đường Google Maps"
+                              >
+                                <Navigation className="w-3.5 h-3.5" />
+                              </a>
+                            </div>
+                          </div>
+                        </div>
+                      );
+                    })}
                   </div>
                 </div>
               )}
@@ -231,6 +622,14 @@ export const StorefrontLayout = () => {
 
                     <div className="py-1">
                       <Link
+                        to="/account/profile"
+                        onClick={() => setIsUserDropdownOpen(false)}
+                        className="flex items-center gap-2.5 px-3 py-2 rounded-xl hover:bg-slate-50 text-slate-700 font-semibold transition-colors"
+                      >
+                        <User className="w-4 h-4 text-blue-600" />
+                        <span>Hồ sơ & Sổ địa chỉ</span>
+                      </Link>
+                      <Link
                         to="/account/orders"
                         onClick={() => setIsUserDropdownOpen(false)}
                         className="flex items-center gap-2.5 px-3 py-2 rounded-xl hover:bg-slate-50 text-slate-700 font-semibold transition-colors"
@@ -260,8 +659,9 @@ export const StorefrontLayout = () => {
                             // ignore
                           }
                           dispatch(logout());
+                          dispatch(clearCart());
                           setIsUserDropdownOpen(false);
-                          navigate('/login');
+                          navigate('/');
                         }}
                         className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl hover:bg-red-50 text-red-600 font-semibold transition-colors text-left cursor-pointer"
                       >
@@ -303,50 +703,121 @@ export const StorefrontLayout = () => {
             {/* Mobile Menu Button */}
             <button
               onClick={() => setIsMobileMenuOpen(!isMobileMenuOpen)}
-              className="p-2 rounded-xl text-slate-700 hover:bg-slate-100 md:hidden"
+              className="p-2 rounded-xl text-slate-700 hover:bg-slate-100 md:hidden cursor-pointer"
             >
               {isMobileMenuOpen ? <X className="w-6 h-6" /> : <Menu className="w-6 h-6" />}
             </button>
           </div>
         </div>
 
+        {/* Mobile Search Bar */}
+        {isMobileMenuOpen && (
+          <div className="px-4 pb-3 md:hidden border-t border-slate-100 pt-3 bg-white">
+            <form onSubmit={handleSearchSubmit} className="flex items-center gap-2">
+              <input
+                type="text"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder="Tìm kiếm sản phẩm công nghệ..."
+                className="flex-1 h-10 px-3.5 text-xs bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:border-blue-600"
+              />
+              <button
+                type="submit"
+                className="px-3.5 h-10 text-xs font-bold text-white bg-blue-600 rounded-xl"
+              >
+                Tìm
+              </button>
+            </form>
+          </div>
+        )}
+
         {/* 3. NAVIGATION BAR (FIGMA #11:1123) */}
-        <nav className="border-t border-slate-100 bg-white">
-          <div className="max-w-7xl mx-auto px-4 md:px-12 flex items-center gap-6 overflow-x-auto scrollbar-none h-12 text-sm font-semibold text-slate-600">
-            <Link
-              to="/category/laptop"
-              className="flex items-center gap-2 text-blue-600 hover:text-blue-700 shrink-0 font-bold"
+        <nav className="border-t border-slate-100 bg-white relative group">
+          <div className="max-w-7xl mx-auto px-4 md:px-12 relative flex items-center">
+            {/* Scroll Left Button */}
+            {canScrollLeft && (
+              <div className="absolute left-2 md:left-6 z-20 flex items-center h-full pr-4 bg-gradient-to-r from-white via-white/95 to-transparent">
+                <button
+                  type="button"
+                  onClick={() => handleNavScroll('left')}
+                  className="w-7 h-7 rounded-full bg-white border border-slate-200 text-slate-700 hover:text-blue-600 hover:border-blue-400 flex items-center justify-center shadow-md transition-all cursor-pointer hover:scale-110 active:scale-95"
+                  title="Cuộn sang trái"
+                  aria-label="Cuộn sang trái"
+                >
+                  <ChevronLeft className="w-4 h-4" />
+                </button>
+              </div>
+            )}
+
+            {/* Scrollable Categories List with Mouse Drag */}
+            <div
+              ref={navContainerRef}
+              onMouseDown={handleNavMouseDown}
+              onMouseMove={handleNavMouseMove}
+              onMouseUp={handleNavMouseUp}
+              onMouseLeave={handleNavMouseUp}
+              className="flex-1 flex items-center gap-6 overflow-x-auto scrollbar-none h-12 text-sm font-semibold text-slate-600 select-none scroll-smooth cursor-grab active:cursor-grabbing"
             >
-              <span>☰</span>
-              <span>Danh mục sản phẩm</span>
-            </Link>
-            <div className="h-4 w-px bg-slate-200 shrink-0" />
-            {categories.map((cat) => (
               <Link
-                key={cat.slug}
-                to={`/category/${cat.slug}`}
-                className={`hover:text-blue-600 transition-colors shrink-0 ${
-                  location.pathname.includes(`/category/${cat.slug}`) ? 'text-blue-600 font-bold' : ''
+                to="/category/all"
+                className="flex items-center gap-2 text-blue-600 hover:text-blue-700 shrink-0 font-bold whitespace-nowrap"
+              >
+                <span>☰</span>
+                <span>Danh mục sản phẩm</span>
+              </Link>
+              <div className="h-4 w-px bg-slate-200 shrink-0" />
+              {categories.map((cat) => (
+                <Link
+                  key={cat.slug}
+                  to={`/category/${cat.slug}`}
+                  className={`hover:text-blue-600 transition-colors shrink-0 whitespace-nowrap ${
+                    location.pathname.includes(`/category/${cat.slug}`) ? 'text-blue-600 font-bold' : ''
+                  }`}
+                >
+                  {cat.name.replace(' chính hãng', '').replace(' cao cấp', '')}
+                </Link>
+              ))}
+              <Link
+                to="/order-tracking"
+                className={`hover:text-blue-600 transition-colors shrink-0 text-slate-500 font-medium whitespace-nowrap ${
+                  location.pathname === '/order-tracking' ? 'text-blue-600 font-bold' : ''
                 }`}
               >
-                {cat.name.replace(' chính hãng', '').replace(' cao cấp', '')}
+                Tra cứu đơn hàng
               </Link>
-            ))}
-            <Link
-              to="/warranty-check"
-              className={`hover:text-blue-600 transition-colors shrink-0 text-slate-500 font-medium ${
-                location.pathname === '/warranty-check' ? 'text-blue-600 font-bold' : ''
-              }`}
-            >
-              Tra cứu bảo hành
-            </Link>
+              <Link
+                to="/warranty-check"
+                className={`hover:text-blue-600 transition-colors shrink-0 text-slate-500 font-medium whitespace-nowrap ${
+                  location.pathname === '/warranty-check' ? 'text-blue-600 font-bold' : ''
+                }`}
+              >
+                Tra cứu bảo hành
+              </Link>
+            </div>
+
+            {/* Scroll Right Button */}
+            {canScrollRight && (
+              <div className="absolute right-2 md:right-6 z-20 flex items-center h-full pl-4 bg-gradient-to-l from-white via-white/95 to-transparent">
+                <button
+                  type="button"
+                  onClick={() => handleNavScroll('right')}
+                  className="w-7 h-7 rounded-full bg-white border border-slate-200 text-slate-700 hover:text-blue-600 hover:border-blue-400 flex items-center justify-center shadow-md transition-all cursor-pointer hover:scale-110 active:scale-95"
+                  title="Cuộn sang phải"
+                  aria-label="Cuộn sang phải"
+                >
+                  <ChevronRight className="w-4 h-4" />
+                </button>
+              </div>
+            )}
           </div>
         </nav>
       </header>
 
       {/* 4. MAIN CONTENT AREA */}
       <main className="flex-1">
-        <Outlet />
+        <ErrorBoundary>
+          <Outlet />
+        </ErrorBoundary>
       </main>
 
       {/* 5. STOREFRONT FOOTER (FIGMA #11:1368 - #11:1436) */}
@@ -430,6 +901,7 @@ export const StorefrontLayout = () => {
           <div>
             <h5 className="text-white font-bold text-sm mb-4">Hỗ trợ khách hàng</h5>
             <ul className="space-y-2.5 text-sm text-slate-400">
+              <li><Link to="/order-tracking" className="hover:text-white transition-colors">Tra cứu tiến độ đơn hàng</Link></li>
               <li><Link to="/warranty-check" className="hover:text-white transition-colors">Tra cứu e-Warranty</Link></li>
               <li><a href="#return" className="hover:text-white transition-colors">Chính sách đổi trả 30 ngày</a></li>
               <li><a href="#installment" className="hover:text-white transition-colors">Hướng dẫn trả góp 0%</a></li>
@@ -460,6 +932,17 @@ export const StorefrontLayout = () => {
           </div>
         </div>
       </footer>
+
+      {/* Header Branch Map Modal */}
+      <BranchMapModal
+        isOpen={Boolean(activeHeaderMapBranch)}
+        onClose={() => setActiveHeaderMapBranch(null)}
+        branch={activeHeaderMapBranch}
+        userCoords={userCoords}
+        onSelectBranch={(b) => {
+          handleSelectBranch(b);
+        }}
+      />
     </div>
   );
 };

@@ -13,6 +13,8 @@ import {
 } from 'lucide-react';
 import axiosClient from '../../../services/axiosClient.js';
 import { setCredentials } from '../../../store/slices/authSlice.js';
+import { setCartItems } from '../../../store/slices/cartSlice.js';
+import { cartService } from '../../cart/services/cartService.js';
 
 export const LoginForm = () => {
   const navigate = useNavigate();
@@ -26,14 +28,27 @@ export const LoginForm = () => {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
 
+  const infoMessage = location.state?.message || '';
   const from = location.state?.from?.pathname || null;
 
-  const handleLoginSuccess = (user, accessToken) => {
+  const handleLoginSuccess = async (user, accessToken) => {
     dispatch(setCredentials({ user, accessToken }));
+
+    if (user.role === 'CUSTOMER') {
+      try {
+        const localItems = JSON.parse(localStorage.getItem('techone_cart') || '[]');
+        const mergedCart = await cartService.mergeCart(Array.isArray(localItems) ? localItems : []);
+        if (mergedCart?.items) {
+          dispatch(setCartItems(mergedCart.items));
+        }
+      } catch {
+        // Keep local cart fallback if sync temporarily fails
+      }
+    }
 
     // RBAC Navigation
     if (user.role === 'SUPER_ADMIN') {
-      navigate('/portal/admin/products', { replace: true });
+      navigate('/portal/hq/command-center', { replace: true });
     } else if (user.role === 'BRANCH_MANAGER' || user.role === 'STAFF') {
       navigate('/portal/pos', { replace: true });
     } else {
@@ -63,7 +78,7 @@ export const LoginForm = () => {
       });
 
       const { user, accessToken } = res.data;
-      handleLoginSuccess(user, accessToken);
+      await handleLoginSuccess(user, accessToken);
     } catch (err) {
       setError(
         err.response?.data?.message ||
@@ -102,6 +117,13 @@ export const LoginForm = () => {
 
       {/* Main Card */}
       <div className="bg-white rounded-3xl border border-slate-200/80 p-8 shadow-xl shadow-slate-200/40">
+        {infoMessage && !error && (
+          <div className="mb-6 p-4 rounded-2xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs flex items-start gap-3 animate-fade-in">
+            <ShieldCheck className="w-4 h-4 shrink-0 mt-0.5 text-emerald-600" />
+            <div className="leading-relaxed font-semibold">{infoMessage}</div>
+          </div>
+        )}
+
         {error && (
           <div className="mb-6 p-4 rounded-2xl bg-red-50 border border-red-200/80 text-red-700 text-xs flex items-start gap-3 animate-fade-in">
             <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />

@@ -1,4 +1,5 @@
 import { Serial, SERIAL_STATUS } from './serial.model.js';
+import { WarrantyTicket } from '../warranty/warranty.model.js';
 import { BranchInventory } from '../inventory/inventory.model.js';
 import { Branch } from '../branches/branch.model.js';
 import { Product } from '../products/product.model.js';
@@ -31,6 +32,14 @@ export class SerialService {
     const product = await Product.findById(productId).lean();
     if (!product) {
       throw new AppError('Không tìm thấy sản phẩm yêu cầu.', 404, 'PRODUCT_NOT_FOUND');
+    }
+
+    if (product.isSerialManaged === false) {
+      throw new AppError(
+        'Sản phẩm này quản lý theo số lượng tổng, không hỗ trợ nhập mã Serial/IMEI.',
+        400,
+        'NOT_SERIAL_MANAGED'
+      );
     }
 
     const targetSku = product.skus?.find((s) => s._id.toString() === productSkuId.toString());
@@ -83,7 +92,7 @@ export class SerialService {
    * Barcode/QR scan at POS counter
    * Verifies existence, IN_STOCK state, and branch assignment
    */
-  static async scanSerial(serialNumber, currentUser) {
+  static async scanSerial(serialNumber, currentUser, targetBranchId = null) {
     if (!serialNumber || !serialNumber.trim()) {
       throw new AppError('Mã Serial/IMEI không được để trống.', 400, 'VALIDATION_ERROR');
     }
@@ -116,9 +125,18 @@ export class SerialService {
 
     // 3. Does serial belong to the POS personnel's branch?
     if (currentUser && currentUser.role !== USER_ROLES.SUPER_ADMIN) {
-      if (!currentUser.branchId || serial.branchId.toString() !== currentUser.branchId.toString()) {
+      const activeBranchId = targetBranchId || currentUser.branchId;
+      if (!activeBranchId || serial.branchId.toString() !== activeBranchId.toString()) {
         throw new AppError(
           'Thiết bị thuộc chi nhánh khác, không được phép thao tác tại quầy này.',
+          403,
+          'CROSS_BRANCH_ACCESS_DENIED'
+        );
+      }
+    } else if (currentUser && currentUser.role === USER_ROLES.SUPER_ADMIN && targetBranchId) {
+      if (serial.branchId.toString() !== targetBranchId.toString()) {
+        throw new AppError(
+          'Thiết bị thuộc chi nhánh khác so với chi nhánh đang thao tác tại quầy POS.',
           403,
           'CROSS_BRANCH_ACCESS_DENIED'
         );
@@ -156,7 +174,7 @@ export class SerialService {
 
   /**
    * Public e-Warranty verification
-   * Returns product, SKU, warranty date, and active/expired status
+   * Returns product, SKU, warranty date, and active/expired status + warranty history
    */
   static async verifySerial(serialNumber) {
     if (!serialNumber || !serialNumber.trim()) {
@@ -166,7 +184,13 @@ export class SerialService {
     const cleanSerial = serialNumber.trim().toUpperCase();
 
     const serial = await Serial.findOne({ serialNumber: cleanSerial })
-      .populate('productId', 'name slug images brand skus')
+      .populate({
+        path: 'productId',
+        select: 'name slug images brand skus categoryId',
+        populate: { path: 'categoryId', select: 'name slug' }
+      })
+      .populate('branchId', 'name branchCode address')
+      .populate('orderId', 'customerInfo shippingAddress orderCode createdAt')
       .lean();
 
     if (!serial) {
@@ -180,14 +204,61 @@ export class SerialService {
     const now = new Date();
     const isExpired = serial.warrantyEndDate ? new Date(serial.warrantyEndDate) < now : null;
 
+    // Fetch related warranty tickets for history timeline
+    const warrantyTickets = await WarrantyTicket.find({ serialNumber: cleanSerial })
+      .populate('branchId', 'name address phone')
+      .populate('diagnosis.diagnosedBy', 'fullName')
+      .populate('resolution.repairedBy', 'fullName')
+      .populate('handover.staffId', 'fullName')
+      .sort({ createdAt: -1 })
+      .lean();
+
+    const history = (warrantyTickets || []).map((t) => ({
+      id: t.ticketCode || t._id.toString(),
+      ticketCode: t.ticketCode,
+      title: t.issueDescription ? `Bảo hành: ${t.issueDescription.slice(0, 45)}` : 'Phiếu tiếp nhận bảo hành',
+      date: t.createdAt,
+      description: t.resolution?.repairNotes || t.issueDescription || 'Đang xử lý tại trung tâm kỹ thuật',
+      status: t.status,
+      branchName: t.branchId?.name || '',
+      issueDescription: t.issueDescription,
+      appearanceCondition: t.appearanceCondition,
+      devicePassword: t.devicePassword,
+      powerStatus: t.powerStatus,
+      accessories: t.accessories,
+      estimatedReturnDate: t.estimatedReturnDate,
+      diagnosis: t.diagnosis,
+      quotation: t.quotation,
+      customerApproval: t.customerApproval,
+      resolution: t.resolution,
+      handover: t.handover
+    }));
+
     return {
       serialNumber: serial.serialNumber,
+      productId: serial.productId?._id || null,
       productName: serial.productId?.name || '',
+      categoryName: serial.productId?.categoryId?.name || '',
+      categorySlug: serial.productId?.categoryId?.slug || '',
+      orderId: serial.orderId?._id || null,
+      orderCode: serial.orderId?.orderCode || '',
+      image: sku?.images?.[0] || serial.productId?.images?.[0] || '',
+      branchId: serial.branchId?._id || serial.branchId || null,
+      branchPurchased: serial.branchId?.name
+        ? `${serial.branchId.name}${serial.branchId.address ? ` • ${serial.branchId.address}` : ''}`
+        : 'TechOne Retail',
+      customer: {
+        fullName: (serial.orderId?.customerInfo?.fullName || serial.orderId?.shippingAddress?.fullName) || '',
+        phone: (serial.orderId?.customerInfo?.phone || serial.orderId?.shippingAddress?.phone) || '',
+        address: (serial.orderId?.customerInfo?.address || serial.orderId?.shippingAddress?.address) || ''
+      },
+      warrantyExpiresAt: serial.warrantyEndDate || null,
       sku: sku ? sku.sku : '',
       status: serial.status,
       soldAt: serial.soldAt || null,
       warrantyEndDate: serial.warrantyEndDate || null,
-      isExpired
+      isExpired,
+      history
     };
   }
 
@@ -227,4 +298,3 @@ export class SerialService {
     };
   }
 }
-

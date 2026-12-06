@@ -1,5 +1,6 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { X, ScanBarcode, CheckCircle2, PackageCheck, AlertCircle } from 'lucide-react';
+import inventoryService from '../../inventory/services/inventoryService.js';
 
 export const OrderSerialAssignDrawer = ({
   isOpen,
@@ -9,7 +10,51 @@ export const OrderSerialAssignDrawer = ({
 }) => {
   const [scannedSerial, setScannedSerial] = useState('');
   const [assignedSerials, setAssignedSerials] = useState(order?.serials || []);
+  const [availableSerials, setAvailableSerials] = useState([]);
   const [errorMsg, setErrorMsg] = useState('');
+
+  useEffect(() => {
+    setAssignedSerials(order?.serials || []);
+    setErrorMsg('');
+    setScannedSerial('');
+
+    if (!isOpen || !order) {
+      setAvailableSerials([]);
+      return;
+    }
+
+    let ignore = false;
+    const skuIds = Array.from(
+      new Set(
+        (Array.isArray(order.items) && order.items.length > 0
+          ? order.items.map((it) => it.productSkuId)
+          : [order.productSkuId]
+        ).filter(Boolean)
+      )
+    );
+
+    Promise.all(
+      skuIds.map((skuId) =>
+        inventoryService.getSerials({
+          branchId: order.branchId,
+          productSkuId: skuId,
+          status: 'IN_STOCK'
+        })
+      )
+    )
+      .then((results) => {
+        if (!ignore) {
+          setAvailableSerials(results.flat());
+        }
+      })
+      .catch(() => {
+        if (!ignore) setAvailableSerials([]);
+      });
+
+    return () => {
+      ignore = true;
+    };
+  }, [isOpen, order]);
 
   if (!isOpen || !order) return null;
 
@@ -83,9 +128,25 @@ export const OrderSerialAssignDrawer = ({
                   {order.fulfillmentType || 'Giao 2 giờ'}
                 </span>
               </div>
-              <div className="pt-2 border-t border-slate-900 text-xs">
-                <p className="font-semibold text-slate-200">{order.productName || 'iPhone 16 Pro Max 256GB'}</p>
-                <p className="text-[11px] font-mono text-slate-400">SKU: {order.sku || 'IP16PM-256-DESERT'} • SL: {requiredCount}</p>
+              <div className="pt-2 border-t border-slate-900 text-xs space-y-1.5">
+                {Array.isArray(order.items) && order.items.length > 0 ? (
+                  order.items.map((it, idx) => (
+                    <div key={it.productSkuId || idx} className="flex items-center justify-between">
+                      <div>
+                        <p className="font-semibold text-slate-200">{it.productName}</p>
+                        <p className="text-[11px] font-mono text-slate-400">SKU: {it.sku}</p>
+                      </div>
+                      <span className="px-2 py-0.5 rounded bg-slate-900 border border-slate-800 font-mono text-[11px] text-cyan-300 font-bold">
+                        SL: {it.quantity}
+                      </span>
+                    </div>
+                  ))
+                ) : (
+                  <div>
+                    <p className="font-semibold text-slate-200">{order.productName || 'Thiết bị công nghệ'}</p>
+                    <p className="text-[11px] font-mono text-slate-400">SKU: {order.sku} • SL: {requiredCount}</p>
+                  </div>
+                )}
               </div>
             </div>
 
@@ -121,6 +182,43 @@ export const OrderSerialAssignDrawer = ({
                 </p>
               )}
             </form>
+
+            {/* Quick Pick Available Serials at Branch */}
+            {availableSerials.length > 0 && (
+              <div className="p-3 rounded-xl bg-slate-950 border border-slate-800 space-y-2">
+                <div className="flex items-center justify-between text-[11px] font-semibold text-slate-400">
+                  <span>Serial khả dụng trong kho chi nhánh ({availableSerials.length}):</span>
+                  <span className="text-cyan-400">Bấm để chọn nhanh</span>
+                </div>
+                <div className="flex flex-wrap gap-1.5 max-h-28 overflow-y-auto">
+                  {availableSerials.map((s) => {
+                    const sn = s.serialNumber;
+                    const isPicked = assignedSerials.includes(sn);
+                    return (
+                      <button
+                        key={sn}
+                        type="button"
+                        onClick={() => {
+                          if (isPicked) {
+                            handleRemoveSerial(sn);
+                          } else if (assignedSerials.length < requiredCount) {
+                            setAssignedSerials((prev) => [...prev, sn]);
+                            setErrorMsg('');
+                          }
+                        }}
+                        className={`px-2 py-1 rounded-lg font-mono text-[11px] border transition-colors cursor-pointer ${
+                          isPicked
+                            ? 'bg-cyan-500/20 border-cyan-500 text-cyan-300 font-bold'
+                            : 'bg-slate-900 border-slate-800 text-slate-300 hover:border-slate-700'
+                        }`}
+                      >
+                        {sn}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
 
             {/* List of assigned serials */}
             <div>
