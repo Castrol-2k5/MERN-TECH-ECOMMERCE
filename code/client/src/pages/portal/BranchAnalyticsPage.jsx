@@ -10,7 +10,8 @@ import {
   Store,
   Globe,
   ArrowRight,
-  ExternalLink
+  ExternalLink,
+  FileSpreadsheet
 } from 'lucide-react';
 import {
   ResponsiveContainer,
@@ -26,6 +27,7 @@ import {
 } from 'recharts';
 import analyticsService from '../../features/analytics/services/analyticsService.js';
 import { branchService } from '../../features/branches/services/branchService.js';
+import BranchReportHubTab from '../../features/analytics/components/BranchReportHubTab.jsx';
 
 const formatVND = (val) => `${Number(val || 0).toLocaleString('vi-VN')} ₫`;
 
@@ -42,7 +44,9 @@ export const BranchAnalyticsPage = () => {
   const myBranchId =
     typeof authUser?.branchId === 'object' ? authUser?.branchId?._id || '' : authUser?.branchId || '';
 
+  const [activeTab, setActiveTab] = useState('BI'); // 'BI' | 'REPORTS'
   const [days, setDays] = useState(30);
+  const [velocitySort, setVelocitySort] = useState('UNITS'); // 'UNITS' | 'PROFIT'
   const [selectedBranchId, setSelectedBranchId] = useState(isSuperAdmin ? '' : myBranchId);
   const [branches, setBranches] = useState([]);
   const [data, setData] = useState(null);
@@ -105,7 +109,15 @@ export const BranchAnalyticsPage = () => {
   };
   const peakHours = data?.peakHours || [];
   const dailyTrend = data?.dailyTrend || [];
-  const salesVelocity = data?.salesVelocity || [];
+  const categoryBreakdown = data?.categoryBreakdown || [];
+  const salesVelocityRaw = data?.salesVelocity || [];
+  const salesVelocity = [...salesVelocityRaw]
+    .sort((a, b) =>
+      velocitySort === 'PROFIT'
+        ? (b.grossProfit || 0) - (a.grossProfit || 0)
+        : (b.unitsSold || 0) - (a.unitsSold || 0)
+    )
+    .slice(0, 12);
   const agingStock = data?.agingStock || [];
 
   return (
@@ -145,32 +157,72 @@ export const BranchAnalyticsPage = () => {
             </select>
           )}
 
-          <div className="inline-flex bg-slate-900 border border-slate-800 rounded-xl p-1">
-            {DAY_FILTERS.map((d) => (
-              <button
-                key={d.value}
-                type="button"
-                onClick={() => setDays(d.value)}
-                className={`px-3 py-1.5 rounded-lg text-xs font-semibold cursor-pointer ${
-                  days === d.value ? 'bg-blue-600 text-white' : 'text-slate-400 hover:text-white'
-                }`}
-              >
-                {d.label}
-              </button>
-            ))}
-          </div>
+          {activeTab === 'BI' && (
+            <>
+              <div className="inline-flex bg-slate-900 border border-slate-800 rounded-xl p-1">
+                {DAY_FILTERS.map((d) => (
+                  <button
+                    key={d.value}
+                    type="button"
+                    onClick={() => setDays(d.value)}
+                    className={`px-3 py-1.5 rounded-lg text-xs font-semibold cursor-pointer ${
+                      days === d.value ? 'bg-blue-600 text-white' : 'text-slate-400 hover:text-white'
+                    }`}
+                  >
+                    {d.label}
+                  </button>
+                ))}
+              </div>
 
-          <button
-            type="button"
-            onClick={() => setRefreshTick((t) => t + 1)}
-            disabled={isLoading}
-            className="px-3 py-2 bg-slate-900 hover:bg-slate-800 border border-slate-800 rounded-xl text-xs font-semibold text-slate-200 inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
-          >
-            <RefreshCw className={`w-3.5 h-3.5 text-cyan-400 ${isLoading ? 'animate-spin' : ''}`} />
-            <span>Làm mới</span>
-          </button>
+              <button
+                type="button"
+                onClick={() => setRefreshTick((t) => t + 1)}
+                disabled={isLoading}
+                className="px-3 py-2 bg-slate-900 hover:bg-slate-800 border border-slate-800 rounded-xl text-xs font-semibold text-slate-200 inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+              >
+                <RefreshCw className={`w-3.5 h-3.5 text-cyan-400 ${isLoading ? 'animate-spin' : ''}`} />
+                <span>Làm mới</span>
+              </button>
+            </>
+          )}
         </div>
       </div>
+
+      {/* Main 2-Tab Switcher: BI+ vs Report Hub */}
+      <div className="inline-flex bg-slate-900 border border-slate-800 rounded-2xl p-1">
+        <button
+          type="button"
+          onClick={() => setActiveTab('BI')}
+          className={`px-4 py-2 rounded-xl text-xs font-bold inline-flex items-center gap-1.5 transition-all cursor-pointer ${
+            activeTab === 'BI' ? 'bg-blue-600 text-white shadow' : 'text-slate-400 hover:text-white'
+          }`}
+        >
+          <BarChart3 className="w-3.5 h-3.5" />
+          <span>Phân Tích Kinh Doanh (BI+)</span>
+        </button>
+        <button
+          type="button"
+          onClick={() => setActiveTab('REPORTS')}
+          className={`px-4 py-2 rounded-xl text-xs font-bold inline-flex items-center gap-1.5 transition-all cursor-pointer ${
+            activeTab === 'REPORTS' ? 'bg-blue-600 text-white shadow' : 'text-slate-400 hover:text-white'
+          }`}
+        >
+          <FileSpreadsheet className="w-3.5 h-3.5" />
+          <span>Trung Tâm Xuất Báo Cáo (5 Bộ Hồ Sơ)</span>
+        </button>
+      </div>
+
+      {activeTab === 'REPORTS' ? (
+        <BranchReportHubTab
+          branchId={effectiveBranchId}
+          branchLabel={
+            branches.find((b) => String(b._id) === String(effectiveBranchId))?.name ||
+            authUser?.branch?.name ||
+            'Toàn chuỗi / Chi nhánh'
+          }
+        />
+      ) : (
+        <>
 
       {errorMsg && (
         <div className="p-3 rounded-2xl bg-rose-950/60 border border-rose-500/40 text-xs text-rose-300">
@@ -178,53 +230,80 @@ export const BranchAnalyticsPage = () => {
         </div>
       )}
 
-      {/* 4 Strategic KPI Cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
+      {/* 5 Strategic KPI Cards */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3.5">
         <div className="p-4 rounded-2xl bg-slate-900 border border-emerald-500/30 flex items-center justify-between">
-          <div>
-            <p className="text-xs text-slate-400">Tổng doanh thu đa kênh ({days}d)</p>
-            <p className="text-2xl font-black font-mono text-emerald-400 mt-1">{formatVND(omni.totalRevenue)}</p>
+          <div className="min-w-0">
+            <div className="flex items-center gap-1.5">
+              <p className="text-xs text-slate-400 truncate">Doanh thu đa kênh ({days}d)</p>
+              {omni.revenueGrowthPercent !== null && omni.revenueGrowthPercent !== undefined && (
+                <span
+                  className={`px-1.5 py-0.5 rounded text-[10px] font-mono font-bold ${
+                    omni.revenueGrowthPercent >= 0
+                      ? 'bg-emerald-500/15 text-emerald-300'
+                      : 'bg-rose-500/15 text-rose-300'
+                  }`}
+                >
+                  {omni.revenueGrowthPercent >= 0 ? '+' : ''}
+                  {omni.revenueGrowthPercent}%
+                </span>
+              )}
+            </div>
+            <p className="text-lg font-black font-mono text-emerald-400 mt-1 truncate">{formatVND(omni.totalRevenue)}</p>
             <p className="text-[11px] text-slate-500 mt-0.5">{omni.posOrders + omni.onlineOrders} đơn trong kỳ</p>
           </div>
-          <TrendingUp className="w-6 h-6 text-emerald-400" />
+          <TrendingUp className="w-5 h-5 text-emerald-400 shrink-0" />
+        </div>
+
+        <div className="p-4 rounded-2xl bg-slate-900 border border-teal-500/30 flex items-center justify-between">
+          <div className="min-w-0">
+            <p className="text-xs text-slate-400">Lợi nhuận gộp ({days}d)</p>
+            <p className="text-lg font-black font-mono text-teal-300 mt-1 truncate">
+              {formatVND(omni.grossProfit || 0)}
+            </p>
+            <p className="text-[11px] text-slate-400 mt-0.5">
+              Biên lãi gộp: <span className="font-mono font-bold text-teal-300">{omni.grossMarginPercent || 0}%</span>
+            </p>
+          </div>
+          <BarChart3 className="w-5 h-5 text-teal-400 shrink-0" />
         </div>
 
         <div className="p-4 rounded-2xl bg-slate-900 border border-cyan-500/30 flex items-center justify-between">
-          <div>
-            <p className="text-xs text-slate-400">Tỷ trọng Offline POS vs Online</p>
-            <p className="text-xl font-black font-mono text-cyan-400 mt-1">
-              {omni.posSharePercent}% POS • {omni.onlineSharePercent}% B2C
+          <div className="min-w-0">
+            <p className="text-xs text-slate-400">Tỷ trọng POS vs Online</p>
+            <p className="text-base font-black font-mono text-cyan-400 mt-1">
+              {omni.posSharePercent}% • {omni.onlineSharePercent}%
             </p>
             <p className="text-[11px] text-slate-500 mt-0.5">
-              {omni.posOrders} đơn quầy / {omni.onlineOrders} đơn web
+              {omni.posOrders} quầy / {omni.onlineOrders} web
             </p>
           </div>
-          <div className="flex gap-1 text-cyan-400">
+          <div className="flex gap-1 text-cyan-400 shrink-0">
             <Store className="w-4 h-4" />
             <Globe className="w-4 h-4 text-blue-400" />
           </div>
         </div>
 
         <div className="p-4 rounded-2xl bg-slate-900 border border-blue-500/30 flex items-center justify-between">
-          <div>
-            <p className="text-xs text-slate-400">Khung giờ cao điểm (Peak)</p>
-            <p className="text-2xl font-black font-mono text-blue-400 mt-1">
+          <div className="min-w-0">
+            <p className="text-xs text-slate-400">Khung giờ cao điểm</p>
+            <p className="text-lg font-black font-mono text-blue-400 mt-1">
               {data?.peakHourSlot?.hourLabel || 'Chưa có'}
             </p>
             <p className="text-[11px] text-slate-500 mt-0.5">
-              {data?.peakHourSlot ? `${data.peakHourSlot.totalOrders} đơn trong khung giờ` : 'Chờ phát sinh đơn'}
+              {data?.peakHourSlot ? `${data.peakHourSlot.totalOrders} đơn trong giờ` : 'Chờ phát sinh'}
             </p>
           </div>
-          <Clock className="w-6 h-6 text-blue-400" />
+          <Clock className="w-5 h-5 text-blue-400 shrink-0" />
         </div>
 
         <div className="p-4 rounded-2xl bg-slate-900 border border-amber-500/30 flex items-center justify-between">
-          <div>
-            <p className="text-xs text-slate-400">Cảnh báo tồn kho &gt; 30 ngày</p>
-            <p className="text-2xl font-black font-mono text-amber-400 mt-1">{agingStock.length} mã SKU</p>
-            <p className="text-[11px] text-slate-500 mt-0.5">Cần cân nhắc xả hàng / điều chuyển</p>
+          <div className="min-w-0">
+            <p className="text-xs text-slate-400">Tồn kho &gt; 30 ngày</p>
+            <p className="text-lg font-black font-mono text-amber-400 mt-1">{agingStock.length} mã SKU</p>
+            <p className="text-[11px] text-slate-500 mt-0.5">Cần xả / điều chuyển</p>
           </div>
-          <AlertTriangle className="w-6 h-6 text-amber-400" />
+          <AlertTriangle className="w-5 h-5 text-amber-400 shrink-0" />
         </div>
       </div>
 
@@ -327,29 +406,121 @@ export const BranchAnalyticsPage = () => {
         </div>
       </div>
 
+      {/* Category Revenue & Gross Profit Chart */}
+      <div className="bg-slate-900 border border-slate-800 rounded-2xl p-5 space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 className="text-sm font-bold text-white">Cơ cấu Doanh thu &amp; Lợi nhuận gộp theo Danh mục</h2>
+            <p className="text-xs text-slate-400">Đánh giá nhóm ngành hàng đóng góp doanh số và biên lãi chủ lực</p>
+          </div>
+        </div>
+        {categoryBreakdown.length === 0 ? (
+          <div className="h-44 flex items-center justify-center text-xs text-slate-500">
+            Chưa phát sinh đơn hàng hoàn tất theo danh mục trong kỳ này.
+          </div>
+        ) : (
+          <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 items-center">
+            <div className="lg:col-span-2 h-56 w-full">
+              <ResponsiveContainer width="100%" height="100%">
+                <BarChart data={categoryBreakdown} margin={{ top: 10, right: 12, left: 0, bottom: 0 }}>
+                  <CartesianGrid strokeDasharray="3 3" stroke="#334155" opacity={0.45} vertical={false} />
+                  <XAxis dataKey="categoryName" stroke="#94a3b8" fontSize={11} tickLine={false} />
+                  <YAxis
+                    stroke="#94a3b8"
+                    fontSize={11}
+                    tickLine={false}
+                    tickFormatter={(v) => `${Math.round(v / 1000000)}tr`}
+                  />
+                  <Tooltip
+                    contentStyle={{
+                      backgroundColor: '#0f172a',
+                      borderColor: '#334155',
+                      borderRadius: '0.75rem',
+                      fontSize: '11px',
+                      color: '#f8fafc'
+                    }}
+                    formatter={(val, name) => [
+                      formatVND(val),
+                      name === 'revenue' ? 'Doanh thu' : 'Lợi nhuận gộp'
+                    ]}
+                  />
+                  <Legend
+                    wrapperStyle={{ fontSize: '11px' }}
+                    formatter={(val) => (val === 'revenue' ? 'Doanh thu' : 'Lợi nhuận gộp')}
+                  />
+                  <Bar dataKey="revenue" fill="#3b82f6" radius={[6, 6, 0, 0]} />
+                  <Bar dataKey="grossProfit" fill="#14b8a6" radius={[6, 6, 0, 0]} />
+                </BarChart>
+              </ResponsiveContainer>
+            </div>
+            <div className="space-y-2 text-xs">
+              {categoryBreakdown.map((c) => (
+                <div
+                  key={c.categoryName}
+                  className="p-2.5 rounded-xl bg-slate-950/70 border border-slate-800 flex items-center justify-between gap-2"
+                >
+                  <div className="min-w-0">
+                    <div className="font-bold text-slate-200 truncate">{c.categoryName}</div>
+                    <div className="text-[10px] text-slate-400">
+                      {c.unitsSold} SP • Biên LN <span className="text-teal-300 font-bold">{c.marginPercent}%</span>
+                    </div>
+                  </div>
+                  <div className="text-right font-mono shrink-0">
+                    <div className="font-bold text-blue-300">{formatVND(c.revenue)}</div>
+                    <div className="text-[10px] text-teal-400">Lãi: {formatVND(c.grossProfit)}</div>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+      </div>
+
       {/* Velocity & Aging Stock Tables */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
         {/* Sales Velocity */}
         <div className="bg-slate-900 border border-slate-800 rounded-2xl overflow-hidden">
-          <div className="px-5 py-3.5 border-b border-slate-800 flex items-center justify-between gap-2">
+          <div className="px-5 py-3.5 border-b border-slate-800 flex flex-wrap items-center justify-between gap-2">
             <div>
-              <h2 className="text-sm font-bold text-white">Tốc độ bán hàng (Sales Velocity)</h2>
+              <h2 className="text-sm font-bold text-white">Tốc độ bán hàng &amp; Lãi gộp theo SKU</h2>
               <p className="text-xs text-slate-400">Đã trừ hàng trả lại • Tính trên tồn khả dụng thực tế</p>
             </div>
-            <Link
-              to="/portal/inventory?tab=requests"
-              className="px-2.5 py-1 rounded-lg bg-blue-600/20 hover:bg-blue-600/30 border border-blue-500/30 text-blue-300 text-[11px] font-semibold inline-flex items-center gap-1 shrink-0"
-            >
-              <span>Xin cấp hàng</span>
-              <ArrowRight className="w-3 h-3" />
-            </Link>
+            <div className="flex items-center gap-1.5">
+              <div className="inline-flex bg-slate-950 border border-slate-800 rounded-lg p-0.5 text-[10px]">
+                <button
+                  type="button"
+                  onClick={() => setVelocitySort('UNITS')}
+                  className={`px-2 py-1 rounded-md font-semibold cursor-pointer ${
+                    velocitySort === 'UNITS' ? 'bg-blue-600 text-white' : 'text-slate-400 hover:text-white'
+                  }`}
+                >
+                  Theo SL
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setVelocitySort('PROFIT')}
+                  className={`px-2 py-1 rounded-md font-semibold cursor-pointer ${
+                    velocitySort === 'PROFIT' ? 'bg-teal-600 text-white' : 'text-slate-400 hover:text-white'
+                  }`}
+                >
+                  Theo Lãi gộp
+                </button>
+              </div>
+              <Link
+                to="/portal/inventory?tab=requests"
+                className="px-2.5 py-1 rounded-lg bg-blue-600/20 hover:bg-blue-600/30 border border-blue-500/30 text-blue-300 text-[11px] font-semibold inline-flex items-center gap-1 shrink-0"
+              >
+                <span>Xin cấp</span>
+                <ArrowRight className="w-3 h-3" />
+              </Link>
+            </div>
           </div>
           <div className="overflow-x-auto">
             <table className="w-full text-left text-xs text-slate-300">
               <thead>
                 <tr className="bg-slate-950 border-b border-slate-800 text-[11px] font-bold uppercase text-slate-400">
                   <th className="py-2.5 px-4">Sản phẩm / SKU</th>
-                  <th className="py-2.5 px-3 text-center">Đã bán</th>
+                  <th className="py-2.5 px-3 text-center">Đã bán / Lãi gộp</th>
                   <th className="py-2.5 px-3 text-center">Khả dụng</th>
                   <th className="py-2.5 px-4 text-right">Cảnh báo &amp; Xử lý</th>
                 </tr>
@@ -363,7 +534,12 @@ export const BranchAnalyticsPage = () => {
                         {v.sku} • {v.dailyVelocity}/ngày
                       </div>
                     </td>
-                    <td className="py-2.5 px-3 text-center font-mono font-bold text-emerald-400">{v.unitsSold}</td>
+                    <td className="py-2.5 px-3 text-center font-mono">
+                      <div className="font-bold text-emerald-400">{v.unitsSold} SP</div>
+                      <div className="text-[10px] text-teal-300">
+                        +{formatVND(v.grossProfit || 0)} ({v.marginPercent || 0}%)
+                      </div>
+                    </td>
                     <td className="py-2.5 px-3 text-center font-mono text-slate-200">{v.currentStock}</td>
                     <td className="py-2.5 px-4 text-right space-y-1">
                       <div>
@@ -473,6 +649,8 @@ export const BranchAnalyticsPage = () => {
           </div>
         </div>
       </div>
+        </>
+      )}
     </div>
   );
 };

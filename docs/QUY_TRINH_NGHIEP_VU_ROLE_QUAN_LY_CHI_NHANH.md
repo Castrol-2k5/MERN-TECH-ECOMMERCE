@@ -11,10 +11,11 @@
 2. **Chương 2 – Phê Duyệt Đặc Quyền (`/portal/manager/approvals`)** *(Đã kiểm toán & chuẩn hóa)*
 3. **Chương 3 – Giám Sát Két Tiền & Ca Thu Ngân (`/portal/shifts`)** *(Đã kiểm toán & chuẩn hóa)*
 4. **Chương 4 – Nhân Sự & KPI Đội Ngũ (`/portal/branch/staff`)** *(Đã kiểm toán & chuẩn hóa)*
-5. **Chương 5 – Lịch Ca & Chấm Công** *(Chờ kiểm toán)*
-6. **Chương 6 – Đơn Hàng Chi Nhánh & Điều Phối Giao Nhận** *(Chờ kiểm toán)*
-7. **Chương 7 – Khiếu Nại Khách Hàng & Chăm Sóc SLA** *(Chờ kiểm toán)*
-8. **Chương 8 – Chiến Lược Chi Nhánh & Đối Soát Bù Trừ Chuỗi** *(Chờ kiểm toán)*
+5. **Chương 5 – Chiến Lược Chi Nhánh (BI+) & Trung Tâm Báo Cáo (`/portal/branch/analytics`)** *(Đã kiểm toán & chuẩn hóa)*
+6. **Chương 6 – Lịch Ca & Chấm Công** *(Chờ kiểm toán)*
+7. **Chương 7 – Đơn Hàng Chi Nhánh & Điều Phối Giao Nhận** *(Chờ kiểm toán)*
+8. **Chương 8 – Khiếu Nại Khách Hàng & Chăm Sóc SLA** *(Chờ kiểm toán)*
+9. **Chương 9 – Đối Soát Bù Trừ Chuỗi** *(Chờ kiểm toán)*
 
 ---
 
@@ -232,3 +233,35 @@ flowchart TD
   - Khóa/Mở khóa tài khoản có Modal xác nhận; khi khóa sẽ thu hồi toàn bộ `Session` ngay lập tức.
   - Nhân sự không thể xem mật khẩu cũ của người khác (hash một chiều `bcrypt`); Quản lý có thể đặt lại mật khẩu mới cho `STAFF` qua `UserFormModal`, và mọi nhân sự Portal có thể tự **Đổi mật khẩu nhanh** qua biểu tượng chìa khóa ở góc dưới thanh sidebar (`PortalLayout.jsx`).
 - **Dữ liệu Seed mẫu tại `BR-Q1` (`seedExpansion.js`):** Đã gắn `monthlyKpiTarget` & `commissionRate` cho `staffQ1User` (`120tr / 0.8%`) và `staff2Q1User` (`80tr / 0.5%`), bổ sung đơn lịch sử 1–3 tháng trước (`ORD-POS-Q1-HIST-M1..M3`, `ORD-POS-Q1-S2-HIST`) và 1 tài khoản đang khóa (`staff3.q1@techstore.com`, `isActive: false`) để test đầy đủ mọi trạng thái.
+
+---
+
+## CHƯƠNG 5: CHIẾN LƯỢC CHI NHÁNH (BI+) & TRUNG TÂM BÁO CÁO (`/portal/branch/analytics`)
+
+Phân hệ **Phân tích Đa kênh & Báo cáo Chi nhánh** (`BranchAnalyticsPage.jsx` + `BranchReportHubTab.jsx`) kết hợp giữa **Business Intelligence (BI+)** phục vụ ra quyết định điều hành và **Trung tâm Xuất 5 Bộ Hồ Sơ Báo Cáo** tổng hợp trực tiếp từ dữ liệu gốc (không tạo bảng snapshot trùng lặp).
+
+### 5.1. Sơ đồ luồng Phân tích BI+ & Xuất Báo Cáo
+
+```mermaid
+flowchart TD
+    MGR["Quản lý Chi nhánh (/portal/branch/analytics)"] -->|Tab 1: Phân tích BI+| BI["GET /analytics/branch-strategy (1d / 7d / 30d / 90d)"]
+    BI -->|Doanh thu, Lãi gộp, Tăng trưởng & Danh mục| CHART["Xu hướng ngày + Giờ vàng 24h + Danh mục"]
+    BI -->|Cảnh báo thiếu hàng| REQ["Chuyển sang /portal/inventory?tab=requests"]
+    BI -->|Cảnh báo tồn > 30 ngày| TRF["Chuyển sang /portal/inventory?tab=transfers / ?tab=stock&search=sku"]
+    MGR -->|Tab 2: Trung tâm Báo cáo| REP["GET /analytics/branch-reports (5 loại báo cáo)"]
+    REP --> TYPES["Cuối ngày | Bán hàng & LN | Tồn kho | Nhân viên KPI | Tài chính & Két"]
+    TYPES -->|Xem trước & Tải hồ sơ| EXP["Xuất CSV (UTF-8 BOM) / In PDF A4"]
+```
+
+### 5.2. Chi tiết 2 Tab nghiệp vụ & API tương ứng
+
+- **Tab 1 — Phân tích Kinh doanh BI+ (`GET /api/v1/analytics/branch-strategy`):**
+  - **5 thẻ KPI tổng quan:** Doanh thu đa kênh kèm `%` tăng trưởng so với kỳ liền trước (`revenueGrowthPercent`), **Lợi nhuận gộp & Biên lợi nhuận (%)** (`grossProfit`, `grossMarginPercent`), Tỷ trọng POS vs Online, Khung giờ cao điểm 24h, và Cảnh báo tồn kho `> 30 ngày`.
+  - **3 khối biểu đồ phân tích:** Xu hướng Doanh thu POS vs Online theo ngày (`dailyTrend`), Khung giờ cao điểm **24h (`00h–23h`)** bao gồm cả đơn Online ban đêm, và **Cơ cấu Doanh thu & Lãi gộp theo Danh mục sản phẩm** (`categoryBreakdown`).
+  - **Bảng Tốc độ bán hàng (`salesVelocity`) & Hàng tồn lâu (`agingStock`):**
+    - Tính số lượng bán thuần đã trừ `returnedQuantity`, đối chiếu với **tồn khả dụng (`quantity - reservedQuantity`)**, hỗ trợ chuyển sắp xếp **`Theo SL`** / **`Theo Lãi gộp`**.
+    - Gắn nút chuyển tiếp sang `/portal/inventory?tab=requests`, `?tab=transfers`, và `?tab=stock&search=<sku>` (tự động điền sẵn bộ lọc tìm kiếm).
+- **Tab 2 — Trung tâm Xuất Báo Cáo (`GET /api/v1/analytics/branch-reports`):**
+  - Tổng hợp trực tiếp (on-the-fly) từ `Order`, `BranchInventory`, `Serial`, `PosShift`, `WarrantyTicket`, `BranchExpense`, `InterBranchSettlement` — đảm bảo số liệu luôn khớp 100% dữ liệu gốc.
+  - Bao phủ **5 bộ hồ sơ cốt lõi:** `END_OF_DAY` (Cuối ngày), `SALES_PROFIT` (Bán hàng & Lợi nhuận), `INVENTORY` (Hàng hóa & Định giá tồn kho), `STAFF_KPI` (Nhân viên & KPI), `FINANCE_CASH` (Tài chính, Két tiền & OPEX).
+  - Hỗ trợ lọc kỳ (`Hôm nay`, `7 ngày`, `30 ngày`, `Tháng này`, `Tùy chỉnh`), xem trước bảng phân trang, **Xuất CSV** (UTF-8 BOM cho Excel) và **In / Xuất PDF** (khổ A4 kèm chữ ký xác nhận).

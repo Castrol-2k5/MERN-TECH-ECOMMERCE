@@ -95,10 +95,26 @@ export const analyticsService = {
         },
         peakHourSlot: null,
         peakHours: [],
+        dailyTrend: [],
         salesVelocity: [],
         agingStock: []
       }
     );
+  },
+
+  getBranchReport: async ({
+    type = 'END_OF_DAY',
+    range = 'today',
+    branchId = '',
+    startDate = '',
+    endDate = ''
+  } = {}) => {
+    const query = new URLSearchParams({ type, range });
+    if (branchId) query.set('branchId', branchId);
+    if (range === 'custom' && startDate) query.set('startDate', startDate);
+    if (range === 'custom' && endDate) query.set('endDate', endDate);
+    const res = await axiosClient.get(`/analytics/branch-reports?${query.toString()}`);
+    return res?.data || null;
   },
 
   getOverview: async (params = {}) => {

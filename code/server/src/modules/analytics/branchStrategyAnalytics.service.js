@@ -49,7 +49,12 @@ export class BranchStrategyAnalyticsService {
       orderStatus: { $in: [ORDER_STATUS.COMPLETED, ORDER_STATUS.PARTIALLY_RETURNED] }
     };
 
-    const [channelAgg, hourlyAgg, dailyAgg, velocityAgg, inventories, agedSerialsAgg] = await Promise.all([
+    const prevEnd = new Date(startDate.getTime() - 1);
+    const prevStart = new Date(prevEnd);
+    prevStart.setDate(prevStart.getDate() - (days - 1));
+    prevStart.setHours(0, 0, 0, 0);
+
+    const [channelAgg, prevChannelAgg, hourlyAgg, dailyAgg, velocityAgg, categoryAgg, inventories, agedSerialsAgg] = await Promise.all([
       Order.aggregate([
         { $match: orderMatch },
         {
@@ -59,6 +64,23 @@ export class BranchStrategyAnalyticsService {
               $sum: { $max: [0, { $subtract: ['$totalAmount', { $ifNull: ['$refundedAmount', 0] }] }] }
             },
             ordersCount: { $sum: 1 }
+          }
+        }
+      ]),
+      Order.aggregate([
+        {
+          $match: {
+            ...branchFilter,
+            createdAt: { $gte: prevStart, $lte: prevEnd },
+            orderStatus: { $in: ACTIVE_REVENUE_STATUSES }
+          }
+        },
+        {
+          $group: {
+            _id: null,
+            revenue: {
+              $sum: { $max: [0, { $subtract: ['$totalAmount', { $ifNull: ['$refundedAmount', 0] }] }] }
+            }
           }
         }
       ]),
@@ -145,7 +167,14 @@ export class BranchStrategyAnalyticsService {
                 }
               ]
             },
-            unitPrice: { $ifNull: ['$items.unitPrice', 0] }
+            unitPrice: { $ifNull: ['$items.unitPrice', 0] },
+            unitCost: {
+              $cond: [
+                { $gt: [{ $ifNull: ['$items.costPrice', 0] }, 0] },
+                '$items.costPrice',
+                { $round: [{ $multiply: [{ $ifNull: ['$items.unitPrice', 0] }, 0.78] }, 0] }
+              ]
+            }
           }
         },
         { $match: { netQty: { $gt: 0 } } },
@@ -155,11 +184,67 @@ export class BranchStrategyAnalyticsService {
             productName: { $first: '$productName' },
             sku: { $first: '$sku' },
             unitsSold: { $sum: '$netQty' },
-            revenue: { $sum: { $multiply: ['$netQty', '$unitPrice'] } }
+            revenue: { $sum: { $multiply: ['$netQty', '$unitPrice'] } },
+            cost: { $sum: { $multiply: ['$netQty', '$unitCost'] } }
           }
         },
         { $sort: { unitsSold: -1, revenue: -1 } },
-        { $limit: 12 }
+        { $limit: 20 }
+      ]),
+      Order.aggregate([
+        { $match: completedMatch },
+        { $unwind: '$items' },
+        {
+          $project: {
+            productId: '$items.productId',
+            netQty: {
+              $max: [
+                0,
+                {
+                  $subtract: [
+                    { $ifNull: ['$items.quantity', 1] },
+                    { $ifNull: ['$items.returnedQuantity', 0] }
+                  ]
+                }
+              ]
+            },
+            unitPrice: { $ifNull: ['$items.unitPrice', 0] },
+            unitCost: {
+              $cond: [
+                { $gt: [{ $ifNull: ['$items.costPrice', 0] }, 0] },
+                '$items.costPrice',
+                { $round: [{ $multiply: [{ $ifNull: ['$items.unitPrice', 0] }, 0.78] }, 0] }
+              ]
+            }
+          }
+        },
+        { $match: { netQty: { $gt: 0 } } },
+        {
+          $lookup: {
+            from: 'products',
+            localField: 'productId',
+            foreignField: '_id',
+            as: 'prodDocs'
+          }
+        },
+        {
+          $lookup: {
+            from: 'categories',
+            localField: 'prodDocs.categoryId',
+            foreignField: '_id',
+            as: 'catDocs'
+          }
+        },
+        {
+          $group: {
+            _id: { $ifNull: [{ $arrayElemAt: ['$catDocs.name', 0] }, 'Sản phẩm công nghệ'] },
+            revenue: { $sum: { $multiply: ['$netQty', '$unitPrice'] } },
+            cost: { $sum: { $multiply: ['$netQty', '$unitCost'] } },
+            unitsSold: { $sum: '$netQty' }
+          }
+        },
+        { $sort: { revenue: -1 } },
+        { $limit: 6 }
       ]),
       BranchInventory.find({ ...branchFilter, quantity: { $gt: 0 } })
         .populate('productId', 'name skus isSerialManaged')
@@ -242,16 +327,46 @@ export class BranchStrategyAnalyticsService {
       const currentStock = stockBySkuMap.get(skuKey) || 0;
       const dailyVelocity = Number((v.unitsSold / days).toFixed(2));
       const daysOfSupply = dailyVelocity > 0 ? Math.round(currentStock / dailyVelocity) : null;
+      const cost = Number(v.cost || 0);
+      const grossProfit = Number(v.revenue || 0) - cost;
+      const marginPercent = v.revenue > 0 ? Number(((grossProfit / v.revenue) * 100).toFixed(1)) : 0;
       return {
         productSkuId: skuKey,
         productName: v.productName,
         sku: v.sku,
         unitsSold: v.unitsSold,
         revenue: v.revenue,
+        cost,
+        grossProfit,
+        marginPercent,
         currentStock,
         dailyVelocity,
         daysOfSupply,
         restockAlert: currentStock <= 2 || (daysOfSupply !== null && daysOfSupply <= 7)
+      };
+    });
+
+    const prevRevenue = Number(prevChannelAgg?.[0]?.revenue || 0);
+    const revenueGrowthPercent =
+      prevRevenue > 0 ? Number((((totalRevenue - prevRevenue) / prevRevenue) * 100).toFixed(1)) : null;
+
+    const totalCompletedRevenue = categoryAgg.reduce((s, c) => s + Number(c.revenue || 0), 0);
+    const totalCompletedCost = categoryAgg.reduce((s, c) => s + Number(c.cost || 0), 0);
+    const grossProfit = totalCompletedRevenue - totalCompletedCost;
+    const grossMarginPercent =
+      totalCompletedRevenue > 0 ? Number(((grossProfit / totalCompletedRevenue) * 100).toFixed(1)) : 0;
+
+    const categoryBreakdown = categoryAgg.map((c) => {
+      const rev = Number(c.revenue || 0);
+      const cost = Number(c.cost || 0);
+      const profit = rev - cost;
+      return {
+        categoryName: c._id,
+        revenue: rev,
+        cost,
+        grossProfit: profit,
+        marginPercent: rev > 0 ? Number(((profit / rev) * 100).toFixed(1)) : 0,
+        unitsSold: Number(c.unitsSold || 0)
       };
     });
 
@@ -302,11 +417,16 @@ export class BranchStrategyAnalyticsService {
         posOrders: posBucket.ordersCount,
         onlineOrders: onlineBucket.ordersCount,
         posSharePercent,
-        onlineSharePercent
+        onlineSharePercent,
+        prevRevenue,
+        revenueGrowthPercent,
+        grossProfit,
+        grossMarginPercent
       },
       peakHourSlot: peakHourSlot && peakHourSlot.totalOrders > 0 ? peakHourSlot : null,
       peakHours,
       dailyTrend,
+      categoryBreakdown,
       salesVelocity,
       agingStock: agingStock.slice(0, 15)
     };

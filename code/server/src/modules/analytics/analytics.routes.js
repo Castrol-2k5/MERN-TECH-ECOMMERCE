@@ -40,6 +40,14 @@ router.get(
   AnalyticsController.getBranchStrategy
 );
 
+router.get(
+  '/branch-reports',
+  protect,
+  authorize(USER_ROLES.SUPER_ADMIN, USER_ROLES.BRANCH_MANAGER),
+  scopeBranch,
+  AnalyticsController.getBranchReport
+);
+
 // Protected: View Business Intelligence Overview (SUPER_ADMIN, BRANCH_MANAGER - scoped by branch)
 router.get(
   '/overview',
