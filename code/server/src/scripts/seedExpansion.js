@@ -426,6 +426,102 @@ export async function seedExpansionData({
     totalOrdersCount: 3
   });
 
+  // Bổ sung các ca mẫu tại Q1: Ca mở quá 12h (Chốt hộ), Ca lệch thiếu UNRESOLVED (có mệnh giá), Ca lệch dư RESOLVED, Ca của Quản lý (test Dual-Control)
+  await PosShift.create([
+    {
+      shiftCode: 'SHF-Q1-OPEN-OVERDUE',
+      branchId: branchQ1._id,
+      cashierId: staff2Q1User._id,
+      openedAt: new Date(now.getTime() - 15 * 60 * 60 * 1000),
+      status: SHIFT_STATUS.OPEN,
+      openingBalance: 1500000,
+      cashSales: 3200000,
+      cashDrops: [
+        {
+          amount: 2000000,
+          reason: 'Nộp két sắt cuối ca tối',
+          performedAt: new Date(now.getTime() - 6 * 60 * 60 * 1000),
+          performedById: staff2Q1User._id
+        }
+      ],
+      expectedEndingBalance: 2700000,
+      totalOrdersCount: 2
+    },
+    {
+      shiftCode: 'SHF-Q1-DISC-UNRES',
+      branchId: branchQ1._id,
+      cashierId: staffQ1User._id,
+      openedAt: daysAgo(1),
+      closedAt: new Date(daysAgo(1).getTime() + 8 * 60 * 60 * 1000),
+      status: SHIFT_STATUS.CLOSED,
+      openingBalance: 2000000,
+      cashSales: 12000000,
+      cashRefunds: 500000,
+      expectedEndingBalance: 13500000,
+      actualEndingBalance: 13350000,
+      discrepancy: -150000,
+      discrepancyNote: 'Thiếu 150.000đ, nghi ngờ thối nhầm tờ 200k thành 50k giờ cao điểm',
+      denominations: [
+        { denomination: 500000, count: 20 },
+        { denomination: 200000, count: 12 },
+        { denomination: 100000, count: 8 },
+        { denomination: 50000, count: 3 }
+      ],
+      discrepancyResolution: { status: 'UNRESOLVED' },
+      totalOrdersCount: 5
+    },
+    {
+      shiftCode: 'SHF-Q1-DISC-RES01',
+      branchId: branchQ1._id,
+      cashierId: staff2Q1User._id,
+      openedAt: daysAgo(2),
+      closedAt: new Date(daysAgo(2).getTime() + 8 * 60 * 60 * 1000),
+      status: SHIFT_STATUS.CLOSED,
+      openingBalance: 2000000,
+      cashSales: 8000000,
+      expectedEndingBalance: 10000000,
+      actualEndingBalance: 10100000,
+      discrepancy: 100000,
+      discrepancyNote: 'Dư 100.000đ trong ngăn tiền lẻ khi kiểm đếm cuối ca',
+      denominations: [
+        { denomination: 500000, count: 16 },
+        { denomination: 200000, count: 8 },
+        { denomination: 100000, count: 5 }
+      ],
+      approvedById: managerQ1User._id,
+      discrepancyResolution: {
+        status: 'RESOLVED',
+        resolutionType: 'CONFIRMED',
+        note: 'Đã kiểm tra camera quầy 2, xác nhận khớp sau đối soát tiền thừa khách để lại',
+        resolvedById: managerQ1User._id,
+        resolvedByName: managerQ1User.fullName,
+        resolvedAt: daysAgo(1)
+      },
+      totalOrdersCount: 4
+    },
+    {
+      shiftCode: 'SHF-Q1-MGR-DUAL',
+      branchId: branchQ1._id,
+      cashierId: managerQ1User._id,
+      openedAt: daysAgo(3),
+      closedAt: new Date(daysAgo(3).getTime() + 6 * 60 * 60 * 1000),
+      status: SHIFT_STATUS.CLOSED,
+      openingBalance: 1000000,
+      cashSales: 4000000,
+      expectedEndingBalance: 5000000,
+      actualEndingBalance: 4950000,
+      discrepancy: -50000,
+      discrepancyNote: 'Quản lý đứng quầy hỗ trợ giờ trưa, thiếu 50.000đ tiền thối',
+      denominations: [
+        { denomination: 500000, count: 9 },
+        { denomination: 200000, count: 2 },
+        { denomination: 50000, count: 1 }
+      ],
+      discrepancyResolution: { status: 'UNRESOLVED' },
+      totalOrdersCount: 2
+    }
+  ]);
+
   await Serial.create({
     serialNumber: 'WAR-REPAIR-MBP-Q1',
     productId: pMap['macbook-pro-16-m3-max']._id,

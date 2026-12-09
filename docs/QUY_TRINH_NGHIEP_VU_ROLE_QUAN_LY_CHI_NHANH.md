@@ -9,7 +9,7 @@
 ## Mục Lục Kiểm Toán Nghiệp Vụ
 1. **Chương 1 – Trung Tâm Kho Chi Nhánh 5-in-1 (`/portal/inventory`)** *(Đã kiểm toán, hợp nhất & chuẩn hóa)*
 2. **Chương 2 – Phê Duyệt Đặc Quyền (`/portal/manager/approvals`)** *(Đã kiểm toán & chuẩn hóa)*
-3. **Chương 3 – Giám Sát Két Tiền & Ca Thu Ngân** *(Chờ kiểm toán)*
+3. **Chương 3 – Giám Sát Két Tiền & Ca Thu Ngân (`/portal/shifts`)** *(Đã kiểm toán & chuẩn hóa)*
 4. **Chương 4 – Nhân Sự, KPI Đội Ngũ & Lịch Ca / Chấm Công** *(Chờ kiểm toán)*
 5. **Chương 5 – Đơn Hàng Chi Nhánh & Điều Phối Giao Nhận** *(Chờ kiểm toán)*
 6. **Chương 6 – Khiếu Nại Khách Hàng & Chăm Sóc SLA** *(Chờ kiểm toán)*
@@ -156,3 +156,39 @@ flowchart TD
 - **Tìm kiếm, lọc & phân trang:** Hỗ trợ `?search=` (tìm theo `requestCode`, `targetCode`, `reason`, `requestedBy.fullName`), lọc theo `status`, `type`, phân trang qua `DataTablePagination`.
 - **Tự hủy yêu cầu (`PATCH /api/v1/approvals/:id/cancel`):** Chỉ người gửi ban đầu (`requestedBy.userId`) hoặc `SUPER_ADMIN` mới được hủy khi phiếu đang `PENDING`, chuyển sang `CANCELLED` và ghi `AuditLog` (`APPROVAL_REQUEST_CANCEL`).
 - **Dữ liệu Seed mẫu tại `BR-Q1` (`seedExpansion.js`):** Có đủ phiếu chờ duyệt thực thi thật (`APR-BM-Q1-001`, `APR-Q1-RET-PEND-01`, `APR-Q1-VOID-PEND-01`), đã duyệt kèm `executionResult` (`APR-STF-Q1-OK01`, `APR-Q1-RET-DONE-01`), từ chối (`APR-STF-Q1-REJ02`), tự hủy (`APR-Q1-VOID-CANC-01`) và phiếu gửi HQ (`APR-Q1-EXEC-OPEX-01`, `APR-Q1-EXEC-RET-01`).
+
+---
+
+## CHƯƠNG 3: GIÁM SÁT KÉT TIỀN & CA THU NGÂN (`/portal/shifts`)
+
+Phân hệ **Báo cáo Két tiền & Ca thu ngân POS** (`PosShiftReportPage.jsx`) giúp Quản lý Chi nhánh (`BRANCH_MANAGER`) giám sát dòng tiền mặt trực tiếp tại các quầy thu ngân, đối soát tiền mặt với doanh thu phi tiền mặt (VietQR/VNPAY), xử lý chênh lệch cuối ca (UC-BM-03) và chốt ca hộ khi nhân viên quên chốt ca.
+
+### 3.1. Sơ đồ luồng giám sát & xử lý lệch ca
+
+```mermaid
+flowchart TD
+    OPEN["Thu ngân Mở ca (OPEN)"] -->|Bán hàng / Thu-Chi nội bộ / Nộp két| LIVE["Live Cash Monitor (GET /shifts/monitor)"]
+    LIVE -->|Ca mở > 12h chưa chốt| FORCE["Quản lý bấm 'Chốt hộ' (POST /shifts/:id/close)"]
+    OPEN -->|Thu ngân tự kiểm đếm mệnh giá & chốt| CLOSED["Ca Đã Chốt (CLOSED)"]
+    FORCE --> CLOSED
+    CLOSED -->|discrepancy = 0| BAL["Cân khớp (0 đ) -> Hoàn tất"]
+    CLOSED -->|discrepancy != 0| UNRES["Chênh lệch (UNRESOLVED)"]
+    UNRES -->|Kiểm tra Dual-Control: Quản lý != Thu ngân đứng ca| RES["Lập Biên bản (PATCH /shifts/:id/resolve-discrepancy)"]
+    RES --> TYPES["CONFIRMED / DEDUCT_STAFF / BRANCH_EXPENSE / FOUND_LATER -> RESOLVED + AuditLog"]
+```
+
+### 3.2. Các điểm chuẩn hóa & API tương ứng
+
+- **Giám sát trực tiếp (`GET /api/v1/shifts/monitor`):**
+  - Hiển thị tổng tiền mặt lý thuyết đang có trong các ca `OPEN` (`totalLiveCashInDrawers`) và số ca `CLOSED` có chênh lệch chưa lập biên bản (`unresolvedDiscrepancyCount`).
+  - Nút **Xử lý ca** mở trực tiếp Modal lập biên bản đối soát ngay cả khi ca lệch đang bị ẩn bởi bộ lọc hoặc ở trang khác, kèm nút **Lọc tất cả** ca chưa xử lý.
+- **Lịch sử ca & Thống kê tổng (`GET /api/v1/shifts/history`):**
+  - Tự động scope theo `branchId` của Quản lý chi nhánh.
+  - Hỗ trợ tìm theo mã ca (`search`), lọc theo **Thu ngân (`cashierId`)**, **Trạng thái (`OPEN` / `CLOSED`)**, **Đối soát két (`discrepancyStatus`: `HAS_DISCREPANCY` / `UNRESOLVED` / `RESOLVED`)** và khoảng thời gian chi tiết **`datetime-local`** (kèm nút chọn nhanh `Hôm nay`, `7 ngày`, `Đặt lại`).
+  - Trả về `summary` tổng hợp toàn bộ kết quả lọc (`totalCashCollected`, `discrepancyCount`, `unresolvedCount`) thay vì chỉ cộng trên trang hiện tại.
+- **Chi tiết đối soát từng ca (`GET /api/v1/shifts/:id/detail`):**
+  - Tách bạch rõ 2 cột **Đối soát két tiền mặt** (gồm bảng kê mệnh giá thực đếm `denominations` và giải trình lúc chốt ca `discrepancyNote`) và **Doanh thu phi tiền mặt** (VietQR / VNPAY).
+  - Khối **Biên Bản Đối Soát & Xử Lý Chênh Lệch Quỹ Cuối Ca** được tách thành card độc lập bên dưới: gửi đúng trường `note` tới `PATCH /api/v1/shifts/:id/resolve-discrepancy`, kiểm tra `discrepancyResolution.status === 'RESOLVED'` để hiển thị biên bản đã hoàn tất, và áp dụng kiểm soát kép (**Dual-Control**: chặn quản lý tự duyệt lệch cho ca do chính mình đứng bán).
+  - Liệt kê phiếu thu/chi nội bộ, nộp két an toàn, danh sách đơn hàng phát sinh trong ca (kèm link nhảy sang `/portal/branch/orders?search=<orderCode>`) và hỗ trợ **In biên bản bàn giao ca** (`ShiftHandoverPrintModal`).
+- **Quản lý chốt ca hộ (`POST /api/v1/shifts/:id/close`):** Gắn nhãn cảnh báo `Mở Xh` cho ca treo `>= 12` giờ và cho phép Quản lý nhập số tiền thực đếm + giải trình để chốt ca hộ thu ngân.
+- **Dữ liệu Seed mẫu tại `BR-Q1` (`seedExpansion.js`):** Có đủ ca đang mở (`SHF-TODAY-Q1-OPEN`), ca mở treo 15h (`SHF-Q1-OPEN-OVERDUE`), ca lệch thiếu chưa xử lý kèm bảng mệnh giá (`SHF-Q1-DISC-UNRES`), ca lệch dư đã lập biên bản (`SHF-Q1-DISC-RES01`), ca quản lý tự bán để test Dual-Control (`SHF-Q1-MGR-DUAL`) và ca cân khớp (`SHF-20261109-Q1`).
