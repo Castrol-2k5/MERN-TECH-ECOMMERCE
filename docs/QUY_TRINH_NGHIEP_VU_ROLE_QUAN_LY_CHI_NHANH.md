@@ -12,9 +12,9 @@
 3. **Chương 3 – Giám Sát Két Tiền & Ca Thu Ngân (`/portal/shifts`)** *(Đã kiểm toán & chuẩn hóa)*
 4. **Chương 4 – Nhân Sự & KPI Đội Ngũ (`/portal/branch/staff`)** *(Đã kiểm toán & chuẩn hóa)*
 5. **Chương 5 – Chiến Lược Chi Nhánh (BI+) & Trung Tâm Báo Cáo (`/portal/branch/analytics`)** *(Đã kiểm toán & chuẩn hóa)*
-6. **Chương 6 – Lịch Ca & Chấm Công** *(Chờ kiểm toán)*
-7. **Chương 7 – Đơn Hàng Chi Nhánh & Điều Phối Giao Nhận** *(Chờ kiểm toán)*
-8. **Chương 8 – Khiếu Nại Khách Hàng & Chăm Sóc SLA** *(Chờ kiểm toán)*
+6. **Chương 6 – Khiếu Nại Khách Hàng & Chăm Sóc SLA (`/portal/branch/complaints`)** *(Đã kiểm toán & chuẩn hóa)*
+7. **Chương 7 – Lịch Ca & Chấm Công** *(Chờ kiểm toán)*
+8. **Chương 8 – Đơn Hàng Chi Nhánh & Điều Phối Giao Nhận** *(Chờ kiểm toán)*
 9. **Chương 9 – Đối Soát Bù Trừ Chuỗi** *(Chờ kiểm toán)*
 
 ---
@@ -265,3 +265,35 @@ flowchart TD
   - Tổng hợp trực tiếp (on-the-fly) từ `Order`, `BranchInventory`, `Serial`, `PosShift`, `WarrantyTicket`, `BranchExpense`, `InterBranchSettlement` — đảm bảo số liệu luôn khớp 100% dữ liệu gốc.
   - Bao phủ **5 bộ hồ sơ cốt lõi:** `END_OF_DAY` (Cuối ngày), `SALES_PROFIT` (Bán hàng & Lợi nhuận), `INVENTORY` (Hàng hóa & Định giá tồn kho), `STAFF_KPI` (Nhân viên & KPI), `FINANCE_CASH` (Tài chính, Két tiền & OPEX).
   - Hỗ trợ lọc kỳ (`Hôm nay`, `7 ngày`, `30 ngày`, `Tháng này`, `Tùy chỉnh`), xem trước bảng phân trang, **Xuất CSV** (UTF-8 BOM cho Excel) và **In / Xuất PDF** (khổ A4 kèm chữ ký xác nhận).
+
+---
+
+## CHƯƠNG 6: KHIẾU NẠI KHÁCH HÀNG & CHĂM SÓC SLA (`/portal/branch/complaints`)
+
+Phân hệ **Tiếp nhận Khiếu nại & Theo dõi Bảo hành Chuỗi** (`BranchComplaintsPage.jsx`) là đầu mối xử lý các sự cố vượt cấp từ quầy (`Escalation`) và yêu cầu hậu mãi trực tuyến do khách hàng gửi (`UC-BM-08`), kết hợp giám sát tiến độ bảo hành để tránh trễ hẹn.
+
+### 6.1. Sơ đồ luồng Khiếu nại SLA & Watchlist Bảo hành
+
+```mermaid
+flowchart TD
+    SRC1["Nhân viên lập phiếu Escalation (POST /complaints)"] --> OPEN["OPEN (Chờ xử lý)"]
+    SRC2["Khách hàng gửi từ Storefront (POST /complaints/customer)"] --> OPEN
+    OPEN -->|Quản lý theo dõi SLA 4h / 24h / 48h| INV["INVESTIGATING (Đang xác minh)"]
+    INV -->|Ghi phương án & bồi hoàn| DONE["RESOLVED / CLOSED (PATCH /complaints/:id) + AuditLog"]
+    DONE -->|Đồng bộ kết quả| CUS["Khách hàng xem kết quả tại Storefront"]
+
+    WT["Tab 2: Bảo Hành Cần Chú Ý (GET /complaints/warranty-watchlist)"] -->|Lọc trừ RETURNED & CANCELLED| ATT{"QUOTATION_PENDING / READY_FOR_PICKUP / > 3 ngày?"}
+    ATT -->|Có| CALL["Cảnh báo 'Cần gọi cập nhật khách' -> Link Mở phiếu BH"]
+```
+
+### 6.2. Các điểm chuẩn hóa & API tương ứng
+
+- **Thống kê & Cảnh báo SLA (`BranchComplaintsPage.jsx`):**
+  - 3 thẻ tóm tắt: *Ca đang mở / xác minh*, *Ca trễ hạn SLA*, và *Bảo hành cần gọi khách*.
+  - Tự động tính thời gian mở phiếu và cảnh báo **`Trễ SLA`** theo 3 mức độ: **`CRITICAL` (4h)**, **`HIGH` (24h)**, **`NORMAL` (48h)**.
+- **Tìm kiếm, Lọc & Tạo phiếu đầy đủ (`GET /api/v1/complaints`, `POST /api/v1/complaints`):**
+  - Hỗ trợ tìm kiếm theo mã phiếu, mã đơn, Serial, tên/SĐT khách; lọc theo Trạng thái (`OPEN`, `INVESTIGATING`, `RESOLVED`, `CLOSED`), Mức độ, và Loại yêu cầu (`SERVICE_COMPLAINT`, `WARRANTY_REQUEST`, `RETURN_REQUEST`).
+  - Modal tạo phiếu bổ sung đầy đủ `requestType` và `serialNumber`; thẻ khiếu nại có link **`Đơn: <orderCode>`** nhảy thẳng sang `/portal/branch/orders?search=<orderCode>`, hiển thị Quản lý phụ trách và thời gian hoàn tất.
+- **Bảo hành cần chú ý (`GET /api/v1/complaints/warranty-watchlist`):**
+  - Loại trừ cả phiếu đã trả (`RETURNED`) và đã hủy (`CANCELLED`); gắn nút **`Mở phiếu BH`** chuyển thẳng sang `/portal/warranty-reception?search=<ticketCode>`.
+- **Dữ liệu Seed mẫu tại `BR-Q1` (`seedExpansion.js`):** Có đủ ca trễ SLA (`CMP-Q1-CRIT-SLA`), ca đang xác minh (`CMP-Q1-INV-003`), ca chờ xử lý (`CMP-Q1-OPEN-001`, `CMP-Q1-WAR-ONLINE-01`, `CMP-CUS-RET-002`) và ca đã giải quyết (`CMP-Q1-DONE-002`).

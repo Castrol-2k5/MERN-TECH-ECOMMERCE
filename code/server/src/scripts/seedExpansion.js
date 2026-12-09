@@ -986,6 +986,35 @@ export async function seedExpansionData({
       resolutionNote: 'Quản lý Q1 đã gọi điện giải thích và tặng lượt vệ sinh máy miễn phí',
       compensationNote: 'Miễn phí vệ sinh + tra keo tản nhiệt 1 lần',
       resolvedAt: daysAgo(1)
+    },
+    {
+      complaintCode: 'CMP-Q1-CRIT-SLA',
+      branchId: branchQ1._id,
+      orderId: posOrder._id,
+      orderCode: posOrder.orderCode,
+      serialNumber: 'ROG-SOLD-EXPIRED',
+      requestType: COMPLAINT_REQUEST_TYPES.SERVICE_COMPLAINT,
+      customerInfo: { fullName: 'Trần Minh Quang (Trễ SLA)', phone: '0909555666' },
+      severity: COMPLAINT_SEVERITY.CRITICAL,
+      status: COMPLAINT_STATUS.OPEN,
+      description: 'Khách phản ánh máy bị tắt nguồn đột ngột ngay sau khi nhận từ quầy, yêu cầu Quản lý gọi lại gấp',
+      reportedBy: { userId: staffQ1User._id, fullName: staffQ1User.fullName },
+      createdAt: new Date(now.getTime() - 8 * 60 * 60 * 1000)
+    },
+    {
+      complaintCode: 'CMP-Q1-INV-003',
+      branchId: branchQ1._id,
+      orderId: recentOrders[0]._id,
+      orderCode: recentOrders[0].orderCode,
+      requestType: COMPLAINT_REQUEST_TYPES.RETURN_REQUEST,
+      customerInfo: { fullName: 'Lê Thảo Vy', phone: '0909333444' },
+      severity: COMPLAINT_SEVERITY.HIGH,
+      status: COMPLAINT_STATUS.INVESTIGATING,
+      description: 'Khách yêu cầu đổi sang bản dung lượng cao hơn sau 2 ngày sử dụng',
+      reportedBy: { userId: staff2Q1User._id, fullName: staff2Q1User.fullName },
+      assignedManagerId: managerQ1User._id,
+      resolutionNote: 'Đang kiểm tra tình trạng ngoại quan và đối chiếu chính sách thu cũ đổi mới',
+      createdAt: new Date(now.getTime() - 5 * 60 * 60 * 1000)
     }
   ]);
 
