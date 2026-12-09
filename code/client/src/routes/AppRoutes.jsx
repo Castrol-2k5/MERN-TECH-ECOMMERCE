@@ -31,7 +31,6 @@ import OrderDetailPage from '../pages/account/OrderDetailPage.jsx';
 import PosPage from '../pages/portal/PosPage.jsx';
 import BranchInventoryPage from '../pages/portal/BranchInventoryPage.jsx';
 import WarrantyReceptionPage from '../pages/portal/WarrantyReceptionPage.jsx';
-import StockTransferPage from '../pages/portal/StockTransferPage.jsx';
 import BranchOrdersPage from '../pages/portal/BranchOrdersPage.jsx';
 
 // HQ Admin & Operations Pages (Phase 3)
@@ -46,7 +45,6 @@ import AuditTrailPage from '../pages/portal/AuditTrailPage.jsx';
 import MyPerformancePage from '../pages/portal/MyPerformancePage.jsx';
 import BranchStaffPage from '../pages/portal/BranchStaffPage.jsx';
 import ManagerApprovalsPage from '../pages/portal/ManagerApprovalsPage.jsx';
-import BranchStocktakePage from '../pages/portal/BranchStocktakePage.jsx';
 import BranchAnalyticsPage from '../pages/portal/BranchAnalyticsPage.jsx';
 import BranchComplaintsPage from '../pages/portal/BranchComplaintsPage.jsx';
 import BranchRosterPage from '../pages/portal/BranchRosterPage.jsx';
@@ -84,8 +82,8 @@ export const AppRoutes = () => {
           {/* Branch Manager & Super Admin Operations */}
           <Route element={<RoleProtectedRoute allowedRoles={['BRANCH_MANAGER', 'SUPER_ADMIN']} />}>
             <Route path="inventory" element={<BranchInventoryPage />} />
-            <Route path="branch/transfers" element={<StockTransferPage />} />
-            <Route path="branch/stocktaking" element={<BranchStocktakePage />} />
+            <Route path="branch/transfers" element={<Navigate to="/portal/inventory?tab=transfers" replace />} />
+            <Route path="branch/stocktaking" element={<Navigate to="/portal/inventory?tab=stocktakes" replace />} />
             <Route path="branch/complaints" element={<BranchComplaintsPage />} />
             <Route path="settlements" element={<InterBranchSettlementPage />} />
             <Route path="branch/staff" element={<BranchStaffPage />} />

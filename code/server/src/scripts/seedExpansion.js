@@ -16,6 +16,8 @@ import {
   VOUCHER_TYPES,
   Stocktake,
   STOCKTAKE_STATUS,
+  StockTransfer,
+  TRANSFER_STATUS,
   TransferRequest,
   TRANSFER_REQUEST_STATUS,
   RmaOutbound,
@@ -657,51 +659,68 @@ export async function seedExpansionData({
   ]);
 
   // ----------------------------------------------------
-  // 4. Nghiệp vụ Quản lý Chi nhánh (Stocktake, TransferRequest, RMA, Complaints, Roster)
+  // 4. Nghiệp vụ Quản lý Chi nhánh (TransferRequest, RMA, Complaints, Roster; Stocktake tạo ở cuối sau khi đủ Serial/Tồn kho)
   // ----------------------------------------------------
-  await Stocktake.create({
-    stocktakeCode: 'STK-Q1-INPROG-01',
-    branchId: branchQ1._id,
-    createdBy: { userId: managerQ1User._id, fullName: managerQ1User.fullName },
-    status: STOCKTAKE_STATUS.IN_PROGRESS,
-    note: 'Kiểm kho định kỳ tuần này khu vực Apple Q1',
-    expectedSerials: [
-      {
-        serialNumber: 'IP16PM-Q1-001',
-        productId: pMap['iphone-16-pro-max']._id,
-        productSkuId: p6Sku1Id,
-        sku: ip16Sku.sku,
-        productName: pMap['iphone-16-pro-max'].name
-      },
-      {
-        serialNumber: 'IP16PM-Q1-002',
-        productId: pMap['iphone-16-pro-max']._id,
-        productSkuId: p6Sku1Id,
-        sku: ip16Sku.sku,
-        productName: pMap['iphone-16-pro-max'].name
-      }
-    ],
-    scannedSerials: ['IP16PM-Q1-001'],
-    summary: { expectedCount: 2, scannedCount: 1, matchedCount: 1, missingCount: 1, surplusCount: 0 }
-  });
-
-  await TransferRequest.create({
-    requestCode: 'REQ-TDUC-HQ-001',
-    requestingBranchId: branchTDuc._id,
-    sourceBranchId: branchHQ._id,
-    requestedBy: { userId: staffTDucUser._id, fullName: staffTDucUser.fullName },
-    items: [
-      {
-        productId: pMap['macbook-pro-16-m3-max']._id,
-        productSkuId: p1Sku1Id,
-        sku: mbpSku.sku,
-        productName: pMap['macbook-pro-16-m3-max'].name,
-        quantity: 2
-      }
-    ],
-    reason: 'Khách doanh nghiệp Thủ Đức đặt cọc 2 máy MacBook M3 Max',
-    status: TRANSFER_REQUEST_STATUS.PENDING
-  });
+  await TransferRequest.create([
+    {
+      requestCode: 'REQ-TDUC-HQ-001',
+      requestingBranchId: branchTDuc._id,
+      sourceBranchId: branchHQ._id,
+      requestedBy: { userId: staffTDucUser._id, fullName: staffTDucUser.fullName },
+      items: [
+        {
+          productId: pMap['macbook-pro-16-m3-max']._id,
+          productSkuId: p1Sku1Id,
+          sku: mbpSku.sku,
+          productName: pMap['macbook-pro-16-m3-max'].name,
+          quantity: 2
+        }
+      ],
+      reason: 'Khách doanh nghiệp Thủ Đức đặt cọc 2 máy MacBook M3 Max',
+      status: TRANSFER_REQUEST_STATUS.PENDING
+    },
+    {
+      requestCode: 'REQ-TDUC-Q1-002',
+      requestingBranchId: branchTDuc._id,
+      sourceBranchId: branchQ1._id,
+      requestedBy: { userId: staffTDucUser._id, fullName: staffTDucUser.fullName },
+      items: [
+        {
+          productId: pMap['iphone-16-pro-max']._id,
+          productSkuId: p6Sku1Id,
+          sku: ip16Sku.sku,
+          productName: pMap['iphone-16-pro-max'].name,
+          quantity: 1
+        },
+        {
+          productId: pMap['chuot-logitech-g502-hero']._id,
+          productSkuId: p21Sku1Id,
+          sku: g502Sku.sku,
+          productName: pMap['chuot-logitech-g502-hero'].name,
+          quantity: 2
+        }
+      ],
+      reason: 'Thủ Đức hết iPhone 16 Pro Max & Chuột G502, xin Q1 hỗ trợ gấp (Test duyệt 1 chạm)',
+      status: TRANSFER_REQUEST_STATUS.PENDING
+    },
+    {
+      requestCode: 'REQ-Q1-HQ-003',
+      requestingBranchId: branchQ1._id,
+      sourceBranchId: branchHQ._id,
+      requestedBy: { userId: managerQ1User._id, fullName: managerQ1User.fullName },
+      items: [
+        {
+          productId: pMap['macbook-pro-16-m3-max']._id,
+          productSkuId: p1Sku1Id,
+          sku: mbpSku.sku,
+          productName: pMap['macbook-pro-16-m3-max'].name,
+          quantity: 2
+        }
+      ],
+      reason: 'Bổ sung trưng bày MacBook Pro 16 M3 Max tại Flagship Q1 (Test Hủy yêu cầu)',
+      status: TRANSFER_REQUEST_STATUS.PENDING
+    }
+  ]);
 
   await RmaOutbound.create({
     rmaCode: 'RMA-Q1-261110-01',
@@ -1492,6 +1511,323 @@ export async function seedExpansionData({
       reviewNote: 'Tiền VNPAY đã vào hệ thống, không thể hủy ngang đơn'
     }
   ]);
+
+  // Dữ liệu mẫu Điều chuyển kho (Multi-SKU Inbound Q1, Bulk 10-Serial Inbound, Completed có sai lệch chưa/đã xử lý, Cancelled Outbound)
+  const bulkTransferSerialNumbers = Array.from(
+    { length: 10 },
+    (_, i) => `TRF-BULK-IP16-${String(i + 1).padStart(2, '0')}`
+  );
+
+  await Serial.insertMany([
+    {
+      serialNumber: 'TRF-HQ-IP16-01',
+      productId: pMap['iphone-16-pro-max']._id,
+      productSkuId: p6Sku1Id,
+      branchId: branchHQ._id,
+      status: SERIAL_STATUS.TRANSIT
+    },
+    {
+      serialNumber: 'TRF-HQ-IP16-02',
+      productId: pMap['iphone-16-pro-max']._id,
+      productSkuId: p6Sku1Id,
+      branchId: branchHQ._id,
+      status: SERIAL_STATUS.TRANSIT
+    },
+    ...bulkTransferSerialNumbers.map((sn) => ({
+      serialNumber: sn,
+      productId: pMap['iphone-16-pro-max']._id,
+      productSkuId: p6Sku1Id,
+      branchId: branchHQ._id,
+      status: SERIAL_STATUS.TRANSIT
+    })),
+    {
+      serialNumber: 'TRF-TD-IP16-DONE-01',
+      productId: pMap['iphone-16-pro-max']._id,
+      productSkuId: p6Sku1Id,
+      branchId: branchQ1._id,
+      status: SERIAL_STATUS.IN_STOCK
+    },
+    {
+      serialNumber: 'TRF-TD-IP16-DEF-01',
+      productId: pMap['iphone-16-pro-max']._id,
+      productSkuId: p6Sku1Id,
+      branchId: branchTDuc._id,
+      status: SERIAL_STATUS.DEFECTIVE
+    },
+    {
+      serialNumber: 'TRF-RES-IP16-OK-01',
+      productId: pMap['iphone-16-pro-max']._id,
+      productSkuId: p6Sku1Id,
+      branchId: branchQ1._id,
+      status: SERIAL_STATUS.IN_STOCK
+    },
+    {
+      serialNumber: 'TRF-RES-IP16-DEF-01',
+      productId: pMap['iphone-16-pro-max']._id,
+      productSkuId: p6Sku1Id,
+      branchId: branchTDuc._id,
+      status: SERIAL_STATUS.DEFECTIVE
+    },
+    {
+      serialNumber: 'TRF-Q1-IP16-CANC-01',
+      productId: pMap['iphone-16-pro-max']._id,
+      productSkuId: p6Sku1Id,
+      branchId: branchQ1._id,
+      status: SERIAL_STATUS.IN_STOCK
+    }
+  ]);
+
+  await StockTransfer.create([
+    {
+      transferCode: 'TRF-HQ-Q1-MULTI-01',
+      sourceBranchId: branchHQ._id,
+      destinationBranchId: branchQ1._id,
+      items: [
+        {
+          productId: pMap['iphone-16-pro-max']._id,
+          productSkuId: p6Sku1Id,
+          sku: ip16Sku.sku,
+          productName: pMap['iphone-16-pro-max'].name,
+          quantity: 2,
+          serialNumbers: ['TRF-HQ-IP16-01', 'TRF-HQ-IP16-02']
+        },
+        {
+          productId: pMap['chuot-logitech-g502-hero']._id,
+          productSkuId: p21Sku1Id,
+          sku: g502Sku.sku,
+          productName: pMap['chuot-logitech-g502-hero'].name,
+          quantity: 3,
+          serialNumbers: []
+        }
+      ],
+      carrierInfo: {
+        carrierName: 'Xe tải nội bộ TechOne',
+        driverName: 'Lê Văn Hùng',
+        driverPhone: '0909333888',
+        trackingNumber: 'TO-HQ-Q1-01'
+      },
+      productId: pMap['iphone-16-pro-max']._id,
+      productSkuId: p6Sku1Id,
+      sku: ip16Sku.sku,
+      productName: pMap['iphone-16-pro-max'].name,
+      quantity: 5,
+      serialNumbers: ['TRF-HQ-IP16-01', 'TRF-HQ-IP16-02'],
+      status: TRANSFER_STATUS.IN_TRANSIT,
+      createdById: adminUser._id,
+      notes: 'Bổ sung hàng Multi-SKU từ Tổng kho HQ về Quận 1 (Test quét nhận hàng & biên bản thiếu)'
+    },
+    {
+      transferCode: 'TRF-TD-Q1-DONE-01',
+      sourceBranchId: branchTDuc._id,
+      destinationBranchId: branchQ1._id,
+      items: [
+        {
+          productId: pMap['iphone-16-pro-max']._id,
+          productSkuId: p6Sku1Id,
+          sku: ip16Sku.sku,
+          productName: pMap['iphone-16-pro-max'].name,
+          quantity: 2,
+          serialNumbers: ['TRF-TD-IP16-DONE-01', 'TRF-TD-IP16-DEF-01'],
+          receivedQuantity: 1,
+          receivedSerials: ['TRF-TD-IP16-DONE-01'],
+          discrepancyCount: 1,
+          discrepancyReason: 'Thiếu 1 máy khi mở niêm phong kiện hàng'
+        }
+      ],
+      carrierInfo: {
+        carrierName: 'Giao hàng nội bộ TechOne',
+        driverName: 'Trần Văn B',
+        driverPhone: '0909777666'
+      },
+      productId: pMap['iphone-16-pro-max']._id,
+      productSkuId: p6Sku1Id,
+      sku: ip16Sku.sku,
+      productName: pMap['iphone-16-pro-max'].name,
+      quantity: 2,
+      serialNumbers: ['TRF-TD-IP16-DONE-01', 'TRF-TD-IP16-DEF-01'],
+      hasDiscrepancy: true,
+      discrepancyReport: 'Thiếu 1 máy TRF-TD-IP16-DEF-01 khi mở niêm phong tại Q1',
+      status: TRANSFER_STATUS.COMPLETED,
+      createdById: staffTDucUser._id,
+      receivedById: managerQ1User._id,
+      receivedAt: daysAgo(1),
+      notes: 'Chuyển hoàn máy từ Thủ Đức về Q1'
+    },
+    {
+      transferCode: 'TRF-Q1-TD-CANCEL-01',
+      sourceBranchId: branchQ1._id,
+      destinationBranchId: branchTDuc._id,
+      items: [
+        {
+          productId: pMap['iphone-16-pro-max']._id,
+          productSkuId: p6Sku1Id,
+          sku: ip16Sku.sku,
+          productName: pMap['iphone-16-pro-max'].name,
+          quantity: 1,
+          serialNumbers: ['TRF-Q1-IP16-CANC-01']
+        }
+      ],
+      productId: pMap['iphone-16-pro-max']._id,
+      productSkuId: p6Sku1Id,
+      sku: ip16Sku.sku,
+      productName: pMap['iphone-16-pro-max'].name,
+      quantity: 1,
+      serialNumbers: ['TRF-Q1-IP16-CANC-01'],
+      status: TRANSFER_STATUS.CANCELLED,
+      createdById: managerQ1User._id,
+      cancelledById: managerQ1User._id,
+      cancelledAt: daysAgo(2),
+      cancelReason: 'Tạo nhầm chi nhánh nhận, đã hoàn kho về Q1',
+      notes: 'Phiếu mẫu đã hủy'
+    },
+    {
+      transferCode: 'TRF-HQ-Q1-BULK-01',
+      sourceBranchId: branchHQ._id,
+      destinationBranchId: branchQ1._id,
+      items: [
+        {
+          productId: pMap['iphone-16-pro-max']._id,
+          productSkuId: p6Sku1Id,
+          sku: ip16Sku.sku,
+          productName: pMap['iphone-16-pro-max'].name,
+          quantity: 10,
+          serialNumbers: bulkTransferSerialNumbers
+        },
+        {
+          productId: pMap['chuot-logitech-g502-hero']._id,
+          productSkuId: p21Sku1Id,
+          sku: g502Sku.sku,
+          productName: pMap['chuot-logitech-g502-hero'].name,
+          quantity: 5,
+          serialNumbers: []
+        }
+      ],
+      carrierInfo: {
+        carrierName: 'Xe tải lớn TechOne Logistics',
+        driverName: 'Phạm Quốc Bảo',
+        driverPhone: '0909555111',
+        trackingNumber: 'TO-BULK-Q1-10'
+      },
+      productId: pMap['iphone-16-pro-max']._id,
+      productSkuId: p6Sku1Id,
+      sku: ip16Sku.sku,
+      productName: pMap['iphone-16-pro-max'].name,
+      quantity: 15,
+      serialNumbers: bulkTransferSerialNumbers,
+      status: TRANSFER_STATUS.IN_TRANSIT,
+      createdById: adminUser._id,
+      notes: 'Lô hàng số lượng lớn (10 Serial + 5 Chuột) để test thu gọn Serial & kiểm đếm lưới 3 cột'
+    },
+    {
+      transferCode: 'TRF-TD-Q1-RES-01',
+      sourceBranchId: branchTDuc._id,
+      destinationBranchId: branchQ1._id,
+      items: [
+        {
+          productId: pMap['iphone-16-pro-max']._id,
+          productSkuId: p6Sku1Id,
+          sku: ip16Sku.sku,
+          productName: pMap['iphone-16-pro-max'].name,
+          quantity: 2,
+          serialNumbers: ['TRF-RES-IP16-OK-01', 'TRF-RES-IP16-DEF-01'],
+          receivedQuantity: 1,
+          receivedSerials: ['TRF-RES-IP16-OK-01'],
+          discrepancyCount: 1,
+          discrepancyReason: '1 máy bị móp hộp khi vận chuyển'
+        }
+      ],
+      carrierInfo: {
+        carrierName: 'Giao hàng nội bộ TechOne',
+        driverName: 'Nguyễn Văn Tài',
+        driverPhone: '0909888222'
+      },
+      productId: pMap['iphone-16-pro-max']._id,
+      productSkuId: p6Sku1Id,
+      sku: ip16Sku.sku,
+      productName: pMap['iphone-16-pro-max'].name,
+      quantity: 2,
+      serialNumbers: ['TRF-RES-IP16-OK-01', 'TRF-RES-IP16-DEF-01'],
+      hasDiscrepancy: true,
+      discrepancyReport: '1 máy TRF-RES-IP16-DEF-01 móp hộp khi nhận tại Q1',
+      discrepancyResolved: true,
+      discrepancyResolutionNote: 'HQ đã xác nhận thu hồi máy lỗi về kho tổng và đối soát xong',
+      discrepancyResolvedById: adminUser._id,
+      discrepancyResolvedAt: daysAgo(1),
+      status: TRANSFER_STATUS.COMPLETED,
+      createdById: staffTDucUser._id,
+      receivedById: managerQ1User._id,
+      receivedAt: daysAgo(2),
+      notes: 'Phiếu mẫu sai lệch đã xử lý đối soát xong'
+    }
+  ]);
+
+  // Tạo phiên kiểm kho mẫu STK-Q1-INPROG-01 từ dữ liệu thật 100% của Chi nhánh Q1 (Serial IN_STOCK + Hàng số lượng)
+  const [realQ1Serials, realQ1QtyInventories] = await Promise.all([
+    Serial.find({ branchId: branchQ1._id, status: SERIAL_STATUS.IN_STOCK })
+      .populate('productId', 'name skus')
+      .sort({ createdAt: -1 })
+      .lean(),
+    BranchInventory.find({ branchId: branchQ1._id, quantity: { $gt: 0 } })
+      .populate('productId', 'name skus isSerialManaged')
+      .lean()
+  ]);
+
+  const realExpectedSerials = realQ1Serials.map((sn) => {
+    const prod = sn.productId;
+    const skuObj = prod?.skus?.find((s) => s._id.toString() === sn.productSkuId.toString());
+    return {
+      serialNumber: sn.serialNumber,
+      productId: prod?._id || sn.productId,
+      productSkuId: sn.productSkuId,
+      sku: skuObj?.sku || '',
+      productName: prod?.name || 'Sản phẩm công nghệ'
+    };
+  });
+
+  const realScannedSerials = realExpectedSerials.slice(0, 2).map((s) => s.serialNumber);
+  const realMissingSerials = realExpectedSerials.slice(2).map((s) => s.serialNumber);
+
+  const realQuantityItems = realQ1QtyInventories
+    .filter((inv) => inv.productId && inv.productId.isSerialManaged === false)
+    .map((inv, idx) => {
+      const prod = inv.productId;
+      const skuObj = prod?.skus?.find((s) => s._id.toString() === inv.productSkuId.toString());
+      const expectedQty = Number(inv.quantity || 0);
+      const countedQty = idx === 0 ? expectedQty : 0;
+      return {
+        productId: prod._id,
+        productSkuId: inv.productSkuId,
+        sku: skuObj?.sku || '',
+        productName: prod.name || 'Sản phẩm số lượng',
+        expectedQuantity: expectedQty,
+        countedQuantity: countedQty,
+        variance: countedQty - expectedQty
+      };
+    });
+
+  await Stocktake.create({
+    stocktakeCode: 'STK-Q1-INPROG-01',
+    branchId: branchQ1._id,
+    createdBy: { userId: managerQ1User._id, fullName: managerQ1User.fullName },
+    status: STOCKTAKE_STATUS.IN_PROGRESS,
+    note: 'Kiểm kho định kỳ toàn kho Q1 (Serial + Hàng số lượng từ dữ liệu thật)',
+    expectedSerials: realExpectedSerials,
+    quantityItems: realQuantityItems,
+    scannedSerials: realScannedSerials,
+    missingSerials: realMissingSerials,
+    surplusSerials: [],
+    summary: {
+      expectedCount: realExpectedSerials.length,
+      scannedCount: realScannedSerials.length,
+      matchedCount: realScannedSerials.length,
+      missingCount: realMissingSerials.length,
+      surplusCount: 0,
+      quantitySkuCount: realQuantityItems.length,
+      quantityExpectedTotal: realQuantityItems.reduce((s, it) => s + it.expectedQuantity, 0),
+      quantityCountedTotal: realQuantityItems.reduce((s, it) => s + it.countedQuantity, 0),
+      quantityDiscrepancyCount: realQuantityItems.filter((it) => it.countedQuantity !== it.expectedQuantity).length
+    }
+  });
 
   void shiftCashOrder;
   void partialReturnOrder;
