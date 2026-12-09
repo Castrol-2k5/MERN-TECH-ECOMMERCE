@@ -232,7 +232,8 @@ describe('Branch Manager Wave 4: Strategy Analytics & Complaints Escalation (UC-
     expect(data.omnichannel.posRevenue).toBe(90000000);
     expect(data.omnichannel.onlineRevenue).toBe(30000000);
     expect(data.omnichannel.posSharePercent).toBe(75);
-    expect(data.peakHours.length).toBe(15); // 08:00 -> 22:00
+    expect(data.peakHours.length).toBe(24); // 00h -> 23h
+    expect(data.dailyTrend.length).toBeGreaterThanOrEqual(1);
 
     expect(data.salesVelocity.length).toBe(1);
     expect(data.salesVelocity[0].sku).toBe('HOT-IP16');

@@ -301,6 +301,7 @@ export const BranchInventoryPage = () => {
         items={safeItems}
         loading={loading}
         canAdjust={canAdjustSelectedBranch}
+        initialSearch={searchParams.get('search') || ''}
         onOpenSerials={(item) => setActiveSerialItem(item)}
         onOpenAdjust={(item) => setActiveAdjustItem(item)}
         onOpenShelfEdit={(item) => {

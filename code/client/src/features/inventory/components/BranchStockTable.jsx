@@ -32,10 +32,17 @@ export const BranchStockTable = ({
   selectedCategory = 'TẤT CẢ',
   selectedStatus = 'ALL',
   loading = false,
-  canAdjust = true
+  canAdjust = true,
+  initialSearch = ''
 }) => {
   const safeItems = Array.isArray(items) ? items : [];
-  const [searchTerm, setSearchTerm] = useState('');
+  const [searchTerm, setSearchTerm] = useState(initialSearch);
+
+  useEffect(() => {
+    if (initialSearch) {
+      setSearchTerm(initialSearch);
+    }
+  }, [initialSearch]);
   const [allCategories, setAllCategories] = useState([]);
   const [selectedCategoryPath, setSelectedCategoryPath] = useState([]);
   const [crossBranchItem, setCrossBranchItem] = useState(null);
