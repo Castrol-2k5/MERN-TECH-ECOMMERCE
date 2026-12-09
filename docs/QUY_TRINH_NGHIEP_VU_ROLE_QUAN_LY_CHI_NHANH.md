@@ -10,10 +10,11 @@
 1. **Chương 1 – Trung Tâm Kho Chi Nhánh 5-in-1 (`/portal/inventory`)** *(Đã kiểm toán, hợp nhất & chuẩn hóa)*
 2. **Chương 2 – Phê Duyệt Đặc Quyền (`/portal/manager/approvals`)** *(Đã kiểm toán & chuẩn hóa)*
 3. **Chương 3 – Giám Sát Két Tiền & Ca Thu Ngân (`/portal/shifts`)** *(Đã kiểm toán & chuẩn hóa)*
-4. **Chương 4 – Nhân Sự, KPI Đội Ngũ & Lịch Ca / Chấm Công** *(Chờ kiểm toán)*
-5. **Chương 5 – Đơn Hàng Chi Nhánh & Điều Phối Giao Nhận** *(Chờ kiểm toán)*
-6. **Chương 6 – Khiếu Nại Khách Hàng & Chăm Sóc SLA** *(Chờ kiểm toán)*
-7. **Chương 7 – Chiến Lược Chi Nhánh & Đối Soát Bù Trừ Chuỗi** *(Chờ kiểm toán)*
+4. **Chương 4 – Nhân Sự & KPI Đội Ngũ (`/portal/branch/staff`)** *(Đã kiểm toán & chuẩn hóa)*
+5. **Chương 5 – Lịch Ca & Chấm Công** *(Chờ kiểm toán)*
+6. **Chương 6 – Đơn Hàng Chi Nhánh & Điều Phối Giao Nhận** *(Chờ kiểm toán)*
+7. **Chương 7 – Khiếu Nại Khách Hàng & Chăm Sóc SLA** *(Chờ kiểm toán)*
+8. **Chương 8 – Chiến Lược Chi Nhánh & Đối Soát Bù Trừ Chuỗi** *(Chờ kiểm toán)*
 
 ---
 
@@ -192,3 +193,42 @@ flowchart TD
   - Liệt kê phiếu thu/chi nội bộ, nộp két an toàn, danh sách đơn hàng phát sinh trong ca (kèm link nhảy sang `/portal/branch/orders?search=<orderCode>`) và hỗ trợ **In biên bản bàn giao ca** (`ShiftHandoverPrintModal`).
 - **Quản lý chốt ca hộ (`POST /api/v1/shifts/:id/close`):** Gắn nhãn cảnh báo `Mở Xh` cho ca treo `>= 12` giờ và cho phép Quản lý nhập số tiền thực đếm + giải trình để chốt ca hộ thu ngân.
 - **Dữ liệu Seed mẫu tại `BR-Q1` (`seedExpansion.js`):** Có đủ ca đang mở (`SHF-TODAY-Q1-OPEN`), ca mở treo 15h (`SHF-Q1-OPEN-OVERDUE`), ca lệch thiếu chưa xử lý kèm bảng mệnh giá (`SHF-Q1-DISC-UNRES`), ca lệch dư đã lập biên bản (`SHF-Q1-DISC-RES01`), ca quản lý tự bán để test Dual-Control (`SHF-Q1-MGR-DUAL`) và ca cân khớp (`SHF-20261109-Q1`).
+
+---
+
+## CHƯƠNG 4: NHÂN SỰ & KPI ĐỘI NGŨ (`/portal/branch/staff`)
+
+Phân hệ **Nhân sự Chi nhánh & Bảng xếp hạng KPI** (`BranchStaffPage.jsx`) giúp Quản lý Chi nhánh (`BRANCH_MANAGER`) theo dõi hiệu suất bán hàng & hậu mãi của đội ngũ (UC-BM-02), giao KPI/hoa hồng dựa trên dữ liệu lịch sử 6 tháng, tra cứu chi tiết hoạt động từng nhân sự, xuất báo cáo CSV và quản trị vòng đời tài khoản `STAFF` thuộc chi nhánh mình (UC-BM-01).
+
+### 4.1. Sơ đồ luồng quản trị Nhân sự & KPI
+
+```mermaid
+flowchart TD
+    MGR["Quản lý Chi nhánh (/portal/branch/staff)"] -->|Tab 1: Xếp hạng KPI| KPI["GET /analytics/branch-staff-kpi (today / 7d / 30d / month / quarter / custom)"]
+    KPI -->|Bấm vào dòng nhân sự| DRW["StaffDetailDrawer: GET /analytics/branch-staff-kpi/:staffId/detail"]
+    DRW -->|Tra cứu chéo ?search=| LINK["Đơn hàng (/portal/branch/orders) / Ca trực (/portal/shifts) / Bảo hành (/portal/warranty-reception)"]
+    KPI -->|Bấm 'Cài KPI' (chỉ STAFF)| MOD["Modal Cài KPI + Lịch sử 6 tháng & Gợi ý +10% / +15%"]
+    MOD -->|PATCH /users/:id| USR[(User: monthlyKpiTarget, commissionRate)]
+    KPI -->|Bấm 'Xuất CSV'| CSV["Tải file kpi-nhan-su-*.csv (UTF-8 BOM)"]
+    MGR -->|Tab 2: Tài khoản nhân sự| ACC["GET /users (khóa cứng branchId cho BRANCH_MANAGER)"]
+    ACC -->|Tạo / Sửa / Đặt lại MK| CRUD["POST / PATCH /users (assertManagerStaffScope)"]
+    ACC -->|Khóa / Mở khóa (Modal xác nhận)| LOCK["PATCH /users/:id/status -> Thu hồi Session ngay khi khóa"]
+```
+
+### 4.2. Các điểm chuẩn hóa & API tương ứng
+
+- **Bảng xếp hạng KPI & Thống kê tổng (`GET /api/v1/analytics/branch-staff-kpi`):**
+  - 4 thẻ thống kê cân đối: *Tổng doanh số đội ngũ*, *Tổng đơn hoàn tất*, *Top 1 doanh số*, và *Hài lòng 5★ & Tổng hoa hồng dự kiến*.
+  - 2 biểu đồ đặt cạnh nhau: **Doanh số thuần vs Mục tiêu KPI** (`BarChart`) và **Tỷ trọng đóng góp doanh số** (`PieChart`).
+  - Hỗ trợ 5 mốc chọn nhanh (`Hôm nay`, `7 ngày qua`, `30 ngày qua`, `Tháng này`, `Quý này`) và `Tùy chỉnh` (`datetime-local`), giữ cơ chế tải lại theo thao tác/nút **Làm mới** để giảm tải DB.
+  - Cột *Đơn hoàn tất* tách rõ `(X POS • Y Online)`; cột *KPI / Hoa hồng* hiển thị thanh tiến độ `% đạt KPI` và hoa hồng dự kiến (`netRevenue * commissionRate / 100`), ẩn nút `Cài KPI` với dòng `BRANCH_MANAGER` (`Chỉ HQ cài`).
+  - Hỗ trợ **Xuất CSV** toàn bộ bảng xếp hạng theo kỳ lọc hiện tại (UTF-8 BOM cho Excel).
+- **Hồ sơ chi tiết nhân sự (`GET /api/v1/analytics/branch-staff-kpi/:staffId/detail`):**
+  - Bấm trực tiếp vào bất kỳ dòng nhân sự nào để mở `StaffDetailDrawer` gồm 5 tab: *Xu hướng 6 tháng* (`AreaChart` + tăng trưởng từng tháng), *Đơn hàng*, *Ca trực & Lệch két*, *Bảo hành*, và *Đánh giá & Yêu cầu phê duyệt đặc quyền*.
+  - Cho phép nhảy thẳng và tự động điền `?search=` sang `/portal/branch/orders`, `/portal/shifts`, và `/portal/warranty-reception`.
+- **Giao KPI & Hoa hồng có cơ sở dữ liệu:** Modal `Cài KPI` tự động tải doanh thu tháng trước & trung bình 3 tháng, cung cấp nút gợi ý 1 chạm (`= TB 3 tháng`, `+10% tháng trước`, `+15% TB 3 tháng`) và tính trước quỹ hoa hồng dự kiến khi đạt 100% KPI.
+- **Quản trị tài khoản & Đổi mật khẩu (`GET/POST/PATCH /api/v1/users` & `PortalLayout`):**
+  - `UserService.getUsers` khóa cứng `branchId` và giới hạn role `STAFF`/`BRANCH_MANAGER` khi `BRANCH_MANAGER` truy vấn.
+  - Khóa/Mở khóa tài khoản có Modal xác nhận; khi khóa sẽ thu hồi toàn bộ `Session` ngay lập tức.
+  - Nhân sự không thể xem mật khẩu cũ của người khác (hash một chiều `bcrypt`); Quản lý có thể đặt lại mật khẩu mới cho `STAFF` qua `UserFormModal`, và mọi nhân sự Portal có thể tự **Đổi mật khẩu nhanh** qua biểu tượng chìa khóa ở góc dưới thanh sidebar (`PortalLayout.jsx`).
+- **Dữ liệu Seed mẫu tại `BR-Q1` (`seedExpansion.js`):** Đã gắn `monthlyKpiTarget` & `commissionRate` cho `staffQ1User` (`120tr / 0.8%`) và `staff2Q1User` (`80tr / 0.5%`), bổ sung đơn lịch sử 1–3 tháng trước (`ORD-POS-Q1-HIST-M1..M3`, `ORD-POS-Q1-S2-HIST`) và 1 tài khoản đang khóa (`staff3.q1@techstore.com`, `isActive: false`) để test đầy đủ mọi trạng thái.

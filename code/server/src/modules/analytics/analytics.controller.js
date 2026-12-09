@@ -30,13 +30,35 @@ export class AnalyticsController {
 
   static getBranchStaffKpi = catchAsync(async (req, res) => {
     const targetBranchId = req.scopedBranchId || req.query.branchId || null;
-    const { range } = req.query;
-    const report = await StaffAnalyticsService.getBranchStaffKpi(targetBranchId, range);
+    const { range, startDate, endDate, month, quarter, year } = req.query;
+    const report = await StaffAnalyticsService.getBranchStaffKpi(targetBranchId, range, {
+      startDate,
+      endDate,
+      month,
+      quarter,
+      year
+    });
 
     return sendSuccess(res, {
       statusCode: 200,
       message: 'Lấy bảng xếp hạng KPI nhân sự chi nhánh thành công',
       data: report
+    });
+  });
+
+  static getBranchStaffDetail = catchAsync(async (req, res) => {
+    const { range, startDate, endDate, month, quarter, year } = req.query;
+    const detail = await StaffAnalyticsService.getBranchStaffDetail(
+      req.params.staffId,
+      range,
+      { startDate, endDate, month, quarter, year },
+      req.user
+    );
+
+    return sendSuccess(res, {
+      statusCode: 200,
+      message: 'Lấy hồ sơ chi tiết hiệu suất nhân sự thành công',
+      data: detail
     });
   });
 

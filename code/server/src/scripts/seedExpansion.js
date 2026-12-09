@@ -1,5 +1,6 @@
 import mongoose from 'mongoose';
 import {
+  User,
   BranchInventory,
   Serial,
   SERIAL_STATUS,
@@ -156,8 +157,129 @@ export async function seedExpansionData({
     updatedAt: daysAgo(38)
   });
 
+  // Cập nhật KPI & hoa hồng mẫu cho đội ngũ Q1 + thêm đơn lịch sử 1-3 tháng trước để biểu đồ xu hướng 6 tháng có dữ liệu đầy đủ
+  await User.updateOne(
+    { _id: staffQ1User._id },
+    { $set: { monthlyKpiTarget: 120000000, commissionRate: 0.8 } }
+  );
+  await User.updateOne(
+    { _id: staff2Q1User._id },
+    { $set: { monthlyKpiTarget: 80000000, commissionRate: 0.5 } }
+  );
+  await User.create({
+    fullName: 'Phạm Minh Khôi (Tạm khóa)',
+    email: 'staff3.q1@techstore.com',
+    phone: '0909888333',
+    passwordHash: '123456',
+    role: 'STAFF',
+    branchId: branchQ1._id,
+    isActive: false,
+    monthlyKpiTarget: 60000000,
+    commissionRate: 0.5
+  });
+
   // Đơn POS gần đây cho Nhân viên 2 Q1 + Đơn B2C đang giữ chỗ (PENDING) + Đơn hoàn tại Thủ Đức
   const recentOrders = await Order.create([
+    {
+      orderCode: 'ORD-POS-Q1-HIST-M1',
+      orderType: ORDER_TYPES.POS_STORE,
+      branchId: branchQ1._id,
+      staffId: staffQ1User._id,
+      customerInfo: { fullName: 'Trần Hữu Nghĩa (Tháng -1)', phone: '0908991101', address: 'Quận 1, TP.HCM' },
+      items: [
+        {
+          productId: pMap['macbook-pro-16-m3-max']._id,
+          productSkuId: p1Sku1Id,
+          productName: pMap['macbook-pro-16-m3-max'].name,
+          sku: mbpSku.sku,
+          quantity: 1,
+          unitPrice: mbpSku.salePrice,
+          costPrice: mbpSku.costPrice,
+          subtotal: mbpSku.salePrice
+        }
+      ],
+      totalAmount: mbpSku.salePrice,
+      paymentMethod: PAYMENT_METHODS.BANK_TRANSFER,
+      paymentStatus: PAYMENT_STATUS.PAID,
+      orderStatus: ORDER_STATUS.COMPLETED,
+      completedAt: daysAgo(35),
+      createdAt: daysAgo(35)
+    },
+    {
+      orderCode: 'ORD-POS-Q1-HIST-M2',
+      orderType: ORDER_TYPES.POS_STORE,
+      branchId: branchQ1._id,
+      staffId: staffQ1User._id,
+      customerInfo: { fullName: 'Nguyễn Bảo Ngọc (Tháng -2)', phone: '0908991102', address: 'Quận 1, TP.HCM' },
+      items: [
+        {
+          productId: pMap['iphone-16-pro-max']._id,
+          productSkuId: p6Sku1Id,
+          productName: pMap['iphone-16-pro-max'].name,
+          sku: ip16Sku.sku,
+          quantity: 2,
+          unitPrice: ip16Sku.salePrice,
+          costPrice: ip16Sku.costPrice,
+          subtotal: ip16Sku.salePrice * 2
+        }
+      ],
+      totalAmount: ip16Sku.salePrice * 2,
+      paymentMethod: PAYMENT_METHODS.CASH,
+      paymentStatus: PAYMENT_STATUS.PAID,
+      orderStatus: ORDER_STATUS.COMPLETED,
+      completedAt: daysAgo(65),
+      createdAt: daysAgo(65)
+    },
+    {
+      orderCode: 'ORD-POS-Q1-HIST-M3',
+      orderType: ORDER_TYPES.POS_STORE,
+      branchId: branchQ1._id,
+      staffId: staffQ1User._id,
+      customerInfo: { fullName: 'Lý Gia Bảo (Tháng -3)', phone: '0908991103', address: 'Quận 1, TP.HCM' },
+      items: [
+        {
+          productId: pMap['iphone-16-pro-max']._id,
+          productSkuId: p6Sku1Id,
+          productName: pMap['iphone-16-pro-max'].name,
+          sku: ip16Sku.sku,
+          quantity: 1,
+          unitPrice: ip16Sku.salePrice,
+          costPrice: ip16Sku.costPrice,
+          subtotal: ip16Sku.salePrice
+        }
+      ],
+      totalAmount: ip16Sku.salePrice,
+      paymentMethod: PAYMENT_METHODS.VNPAY,
+      paymentStatus: PAYMENT_STATUS.PAID,
+      orderStatus: ORDER_STATUS.COMPLETED,
+      completedAt: daysAgo(95),
+      createdAt: daysAgo(95)
+    },
+    {
+      orderCode: 'ORD-POS-Q1-S2-HIST',
+      orderType: ORDER_TYPES.POS_STORE,
+      branchId: branchQ1._id,
+      staffId: staff2Q1User._id,
+      customerInfo: { fullName: 'Đặng Minh Thư (Tháng -1)', phone: '0908991104', address: 'Quận 1, TP.HCM' },
+      items: [
+        {
+          productId: pMap['iphone-16-pro-max']._id,
+          productSkuId: p6Sku1Id,
+          productName: pMap['iphone-16-pro-max'].name,
+          sku: ip16Sku.sku,
+          quantity: 1,
+          unitPrice: ip16Sku.salePrice,
+          costPrice: ip16Sku.costPrice,
+          subtotal: ip16Sku.salePrice
+        }
+      ],
+      totalAmount: ip16Sku.salePrice,
+      paymentMethod: PAYMENT_METHODS.BANK_TRANSFER,
+      paymentStatus: PAYMENT_STATUS.PAID,
+      orderStatus: ORDER_STATUS.COMPLETED,
+      completedAt: daysAgo(35),
+      createdAt: daysAgo(35)
+    },
     {
       orderCode: 'ORD-POS-Q1-002',
       orderType: ORDER_TYPES.POS_STORE,

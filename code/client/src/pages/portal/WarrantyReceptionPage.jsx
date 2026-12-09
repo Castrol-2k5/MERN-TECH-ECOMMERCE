@@ -1,5 +1,6 @@
 import { useState, useCallback, useEffect } from 'react';
 import { useSelector } from 'react-redux';
+import { useSearchParams } from 'react-router-dom';
 import {
   Wrench,
   ShieldCheck,
@@ -89,11 +90,13 @@ export const WarrantyReceptionPage = () => {
     setToast({ type, title, message });
   }, [playSuccessBeep, playErrorBeep]);
 
-  const [activeTab, setActiveTab] = useState('RECEPTION'); // 'RECEPTION' | 'ONLINE_QUEUE' | 'TICKETS'
+  const [searchParams] = useSearchParams();
+  const initialSearch = searchParams.get('search') || '';
+  const [activeTab, setActiveTab] = useState(initialSearch ? 'TICKETS' : 'RECEPTION'); // 'RECEPTION' | 'ONLINE_QUEUE' | 'TICKETS'
   const [tickets, setTickets] = useState([]);
   const [isLoadingTickets, setIsLoadingTickets] = useState(false);
   const [statusFilter, setStatusFilter] = useState('ALL');
-  const [searchCode, setSearchCode] = useState('');
+  const [searchCode, setSearchCode] = useState(initialSearch);
 
   const [onlineRequests, setOnlineRequests] = useState([]);
   const [isLoadingOnline, setIsLoadingOnline] = useState(false);

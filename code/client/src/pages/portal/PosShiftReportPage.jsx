@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { useSelector } from 'react-redux';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import {
   Coins,
   Filter,
@@ -71,12 +71,14 @@ export const PosShiftReportPage = () => {
   const [closeError, setCloseError] = useState('');
 
   // Filters & Pagination
+  const [searchParams] = useSearchParams();
+  const initialSearch = searchParams.get('search') || '';
   const [selectedBranchId, setSelectedBranchId] = useState('ALL');
   const [statusFilter, setStatusFilter] = useState('ALL');
   const [discrepancyFilter, setDiscrepancyFilter] = useState('ALL');
   const [cashierFilter, setCashierFilter] = useState('ALL');
-  const [searchInput, setSearchInput] = useState('');
-  const [searchQuery, setSearchQuery] = useState('');
+  const [searchInput, setSearchInput] = useState(initialSearch);
+  const [searchQuery, setSearchQuery] = useState(initialSearch);
   const [dateFrom, setDateFrom] = useState('');
   const [dateTo, setDateTo] = useState('');
   const [currentPage, setCurrentPage] = useState(1);
