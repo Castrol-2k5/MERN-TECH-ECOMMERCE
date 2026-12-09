@@ -1475,8 +1475,129 @@ export async function seedExpansionData({
   await Serial.updateOne({ serialNumber: 'IP16PM-Q1-SOLD-QR01' }, { $set: { orderId: shiftQrOrder._id } });
   await Serial.updateOne({ serialNumber: 'IP16PM-Q1-CC-RESV01' }, { $set: { orderId: ccPaidSerialOrder._id } });
 
-  // Bổ sung 1 yêu cầu APPROVED & 1 REJECTED gần đây cho staffQ1User để test Chuông phản hồi 2 chiều
+  // Tạo 2 đơn POS + 2 Serial SOLD tại Q1 để các phiếu phê duyệt PENDING (HIGH_VALUE_RETURN & VOID_POS_ORDER) có thể bấm Duyệt & Thực thi thật
+  const [approvalReturnOrder, approvalVoidOrder] = await Order.create([
+    {
+      orderCode: 'ORD-POS-RET-Q1-99',
+      orderType: ORDER_TYPES.POS_STORE,
+      branchId: branchQ1._id,
+      staffId: staffQ1User._id,
+      customerInfo: { fullName: 'Nguyễn Minh Tuấn (Test Hoàn Tiền > 5tr)', phone: '0909111222', address: 'Quầy Q1' },
+      items: [
+        {
+          productId: pMap['iphone-16-pro-max']._id,
+          productSkuId: p6Sku1Id,
+          productName: pMap['iphone-16-pro-max'].name,
+          sku: ip16Sku.sku,
+          quantity: 1,
+          unitPrice: ip16Sku.salePrice,
+          costPrice: ip16Sku.costPrice,
+          subtotal: ip16Sku.salePrice,
+          serialsAssigned: ['IP16PM-Q1-RET-TEST01']
+        }
+      ],
+      totalAmount: ip16Sku.salePrice,
+      paymentMethod: PAYMENT_METHODS.BANK_TRANSFER,
+      paymentStatus: PAYMENT_STATUS.PAID,
+      orderStatus: ORDER_STATUS.COMPLETED,
+      completedAt: twentyMinsAgo,
+      createdAt: twentyMinsAgo
+    },
+    {
+      orderCode: 'ORD-POS-VOID-Q1-99',
+      orderType: ORDER_TYPES.POS_STORE,
+      branchId: branchQ1._id,
+      staffId: staffQ1User._id,
+      customerInfo: { fullName: 'Lê Thảo Vy (Test Hủy Hóa Đơn POS)', phone: '0909333444', address: 'Quầy Q1' },
+      items: [
+        {
+          productId: pMap['iphone-16-pro-max']._id,
+          productSkuId: p6Sku1Id,
+          productName: pMap['iphone-16-pro-max'].name,
+          sku: ip16Sku.sku,
+          quantity: 1,
+          unitPrice: ip16Sku.salePrice,
+          costPrice: ip16Sku.costPrice,
+          subtotal: ip16Sku.salePrice,
+          serialsAssigned: ['IP16PM-Q1-VOID-TEST01']
+        }
+      ],
+      totalAmount: ip16Sku.salePrice,
+      paymentMethod: PAYMENT_METHODS.BANK_TRANSFER,
+      paymentStatus: PAYMENT_STATUS.PAID,
+      orderStatus: ORDER_STATUS.COMPLETED,
+      completedAt: twentyMinsAgo,
+      createdAt: twentyMinsAgo
+    }
+  ]);
+
+  await Serial.insertMany([
+    {
+      serialNumber: 'IP16PM-Q1-RET-TEST01',
+      productId: pMap['iphone-16-pro-max']._id,
+      productSkuId: p6Sku1Id,
+      branchId: branchQ1._id,
+      orderId: approvalReturnOrder._id,
+      status: SERIAL_STATUS.SOLD,
+      soldAt: twentyMinsAgo
+    },
+    {
+      serialNumber: 'IP16PM-Q1-VOID-TEST01',
+      productId: pMap['iphone-16-pro-max']._id,
+      productSkuId: p6Sku1Id,
+      branchId: branchQ1._id,
+      orderId: approvalVoidOrder._id,
+      status: SERIAL_STATUS.SOLD,
+      soldAt: twentyMinsAgo
+    }
+  ]);
+
+  // Bộ dữ liệu Phê duyệt đặc quyền đầy đủ mọi trạng thái & cấp duyệt cho Quản lý Chi nhánh Q1
   await ApprovalRequest.create([
+    {
+      requestCode: 'APR-Q1-RET-PEND-01',
+      branchId: branchQ1._id,
+      type: APPROVAL_TYPES.HIGH_VALUE_RETURN,
+      approvalLevel: APPROVAL_LEVELS.BRANCH_MANAGER,
+      status: APPROVAL_STATUS.PENDING,
+      requestedBy: { userId: staffQ1User._id, fullName: staffQ1User.fullName, role: staffQ1User.role },
+      targetModel: 'Order',
+      targetId: approvalReturnOrder._id,
+      targetCode: approvalReturnOrder.orderCode,
+      estimatedAmount: ip16Sku.salePrice,
+      reason: 'Khách đổi ý muốn hoàn trả máy nguyên seal vừa mua tại quầy (chờ Quản lý duyệt)',
+      payload: {
+        refundMethod: 'BANK_TRANSFER',
+        items: [
+          {
+            productSkuId: p6Sku1Id,
+            sku: ip16Sku.sku,
+            productName: pMap['iphone-16-pro-max'].name,
+            quantity: 1,
+            unitPrice: ip16Sku.salePrice,
+            serials: ['IP16PM-Q1-RET-TEST01']
+          }
+        ]
+      }
+    },
+    {
+      requestCode: 'APR-Q1-VOID-PEND-01',
+      branchId: branchQ1._id,
+      type: APPROVAL_TYPES.VOID_POS_ORDER,
+      approvalLevel: APPROVAL_LEVELS.BRANCH_MANAGER,
+      status: APPROVAL_STATUS.PENDING,
+      requestedBy: { userId: staffQ1User._id, fullName: staffQ1User.fullName, role: staffQ1User.role },
+      targetModel: 'Order',
+      targetId: approvalVoidOrder._id,
+      targetCode: approvalVoidOrder.orderCode,
+      estimatedAmount: ip16Sku.salePrice,
+      reason: 'Thu ngân xuất nhầm mã khách hàng trên hóa đơn POS, xin hủy để xuất lại hóa đơn mới',
+      payload: {
+        orderCode: approvalVoidOrder.orderCode,
+        totalAmount: ip16Sku.salePrice,
+        paymentMethod: PAYMENT_METHODS.BANK_TRANSFER
+      }
+    },
     {
       requestCode: 'APR-STF-Q1-OK01',
       branchId: branchQ1._id,
@@ -1492,7 +1613,42 @@ export async function seedExpansionData({
       payload: { category: 'Vật tư đóng gói', amount: 1200000 },
       reviewedBy: { userId: managerQ1User._id, fullName: managerQ1User.fullName, role: managerQ1User.role },
       reviewedAt: thirtyMinsAgo,
-      reviewNote: 'Đã duyệt chi, lưu hóa đơn đỏ cuối ca'
+      reviewNote: 'Đã duyệt chi, lưu hóa đơn đỏ cuối ca',
+      executionResult: {
+        shiftCode: activeShiftQ1.shiftCode,
+        expectedEndingBalance: activeShiftQ1.expectedEndingBalance
+      }
+    },
+    {
+      requestCode: 'APR-Q1-RET-DONE-01',
+      branchId: branchQ1._id,
+      type: APPROVAL_TYPES.HIGH_VALUE_RETURN,
+      approvalLevel: APPROVAL_LEVELS.BRANCH_MANAGER,
+      status: APPROVAL_STATUS.APPROVED,
+      requestedBy: { userId: staffQ1User._id, fullName: staffQ1User.fullName, role: staffQ1User.role },
+      targetModel: 'Order',
+      targetId: shiftQrOrder._id,
+      targetCode: shiftQrOrder.orderCode,
+      estimatedAmount: 8500000,
+      reason: 'Hoàn trả sản phẩm lỗi kỹ thuật trong 7 ngày đầu (đã kiểm tra nguyên vẹn)',
+      payload: {
+        refundMethod: 'BANK_TRANSFER',
+        items: [
+          {
+            productSkuId: p6Sku1Id,
+            sku: ip16Sku.sku,
+            productName: pMap['iphone-16-pro-max'].name,
+            quantity: 1
+          }
+        ]
+      },
+      reviewedBy: { userId: managerQ1User._id, fullName: managerQ1User.fullName, role: managerQ1User.role },
+      reviewedAt: thirtyMinsAgo,
+      reviewNote: 'Đã xác nhận tình trạng máy và hoàn tiền chuyển khoản cho khách',
+      executionResult: {
+        returnCode: 'RTN-20261209-Q101',
+        orderCode: shiftQrOrder.orderCode
+      }
     },
     {
       requestCode: 'APR-STF-Q1-REJ02',
@@ -1509,6 +1665,70 @@ export async function seedExpansionData({
       reviewedBy: { userId: managerQ1User._id, fullName: managerQ1User.fullName, role: managerQ1User.role },
       reviewedAt: thirtyMinsAgo,
       reviewNote: 'Tiền VNPAY đã vào hệ thống, không thể hủy ngang đơn'
+    },
+    {
+      requestCode: 'APR-Q1-VOID-CANC-01',
+      branchId: branchQ1._id,
+      type: APPROVAL_TYPES.VOID_POS_ORDER,
+      approvalLevel: APPROVAL_LEVELS.BRANCH_MANAGER,
+      status: APPROVAL_STATUS.CANCELLED,
+      requestedBy: { userId: staffQ1User._id, fullName: staffQ1User.fullName, role: staffQ1User.role },
+      targetModel: 'Order',
+      targetId: shiftQrOrder._id,
+      targetCode: shiftQrOrder.orderCode,
+      estimatedAmount: shiftQrOrder.totalAmount,
+      reason: 'Khách yêu cầu hủy hóa đơn để đổi sang thanh toán trả góp',
+      reviewedBy: { userId: staffQ1User._id, fullName: staffQ1User.fullName, role: staffQ1User.role },
+      reviewedAt: thirtyMinsAgo,
+      reviewNote: 'Khách đồng ý giữ nguyên thanh toán QR, thu ngân tự hủy yêu cầu'
+    },
+    {
+      requestCode: 'APR-Q1-EXEC-OPEX-01',
+      branchId: branchQ1._id,
+      type: APPROVAL_TYPES.EXECUTIVE_EXPENSE,
+      approvalLevel: APPROVAL_LEVELS.EXECUTIVE,
+      status: APPROVAL_STATUS.PENDING,
+      requestedBy: { userId: managerQ1User._id, fullName: managerQ1User.fullName, role: managerQ1User.role },
+      targetModel: 'BranchExpense',
+      targetId: new mongoose.Types.ObjectId(),
+      targetCode: 'OPEX-Q1-202612-01',
+      estimatedAmount: 12500000,
+      reason: 'Đề xuất chi phí tổ chức booth trải nghiệm sản phẩm mới tại Flagship Quận 1 (>= 5tr chờ HQ duyệt)',
+      payload: {
+        category: EXPENSE_CATEGORIES.MARKETING,
+        monthKey,
+        amount: 12500000
+      }
+    },
+    {
+      requestCode: 'APR-Q1-EXEC-RET-01',
+      branchId: branchQ1._id,
+      type: APPROVAL_TYPES.EXECUTIVE_HIGH_REFUND,
+      approvalLevel: APPROVAL_LEVELS.EXECUTIVE,
+      status: APPROVAL_STATUS.APPROVED,
+      requestedBy: { userId: managerQ1User._id, fullName: managerQ1User.fullName, role: managerQ1User.role },
+      targetModel: 'Order',
+      targetId: shiftVnpayOrder._id,
+      targetCode: shiftVnpayOrder.orderCode,
+      estimatedAmount: 34990000,
+      reason: 'Đề xuất hoàn tiền đơn laptop cao cấp > 20 triệu do lỗi phần cứng từ nhà sản xuất',
+      payload: {
+        refundMethod: 'BANK_TRANSFER',
+        items: [
+          {
+            sku: 'ROG-G16-16GB-GRY',
+            productName: 'Laptop ASUS ROG Strix G16',
+            quantity: 1
+          }
+        ]
+      },
+      reviewedBy: { userId: adminUser._id, fullName: adminUser.fullName, role: adminUser.role },
+      reviewedAt: thirtyMinsAgo,
+      reviewNote: 'HQ đã xác nhận biên bản kỹ thuật và duyệt hoàn tiền',
+      executionResult: {
+        returnCode: 'RTN-HQ-20261201-01',
+        orderCode: shiftVnpayOrder.orderCode
+      }
     }
   ]);
 

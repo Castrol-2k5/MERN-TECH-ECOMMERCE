@@ -8,11 +8,12 @@
 
 ## Mục Lục Kiểm Toán Nghiệp Vụ
 1. **Chương 1 – Trung Tâm Kho Chi Nhánh 5-in-1 (`/portal/inventory`)** *(Đã kiểm toán, hợp nhất & chuẩn hóa)*
-2. **Chương 2 – Phê Duyệt Đặc Quyền & Giám Sát Ca Thu Ngân** *(Chờ kiểm toán)*
-3. **Chương 3 – Nhân Sự, KPI Đội Ngũ & Lịch Ca / Chấm Công** *(Chờ kiểm toán)*
-4. **Chương 4 – Đơn Hàng Chi Nhánh & Điều Phối Giao Nhận** *(Chờ kiểm toán)*
-5. **Chương 5 – Khiếu Nại Khách Hàng & Chăm Sóc SLA** *(Chờ kiểm toán)*
-6. **Chương 6 – Chiến Lược Chi Nhánh & Đối Soát Bù Trừ Chuỗi** *(Chờ kiểm toán)*
+2. **Chương 2 – Phê Duyệt Đặc Quyền (`/portal/manager/approvals`)** *(Đã kiểm toán & chuẩn hóa)*
+3. **Chương 3 – Giám Sát Két Tiền & Ca Thu Ngân** *(Chờ kiểm toán)*
+4. **Chương 4 – Nhân Sự, KPI Đội Ngũ & Lịch Ca / Chấm Công** *(Chờ kiểm toán)*
+5. **Chương 5 – Đơn Hàng Chi Nhánh & Điều Phối Giao Nhận** *(Chờ kiểm toán)*
+6. **Chương 6 – Khiếu Nại Khách Hàng & Chăm Sóc SLA** *(Chờ kiểm toán)*
+7. **Chương 7 – Chiến Lược Chi Nhánh & Đối Soát Bù Trừ Chuỗi** *(Chờ kiểm toán)*
 
 ---
 
@@ -116,3 +117,42 @@ flowchart TD
   - `tests/integration/seed-script.test.js`: **1 / 1 passed**
 - **Frontend Production Build:** `npm --prefix code/client run build` thành công (**2682 modules**, `889ms`).
 - **Dữ liệu Seed mẫu tại `BR-Q1` (`seedExpansion.js`):** Có đủ phiếu chuyển Multi-SKU (`TRF-HQ-Q1-MULTI-01`), lô lớn 10 Serial (`TRF-HQ-Q1-BULK-01`), phiếu sai lệch chờ/đã xử lý (`TRF-TD-Q1-DONE-01`, `TRF-TD-Q1-RES-01`), phiếu đã hủy (`TRF-Q1-TD-CANCEL-01`), phiên kiểm kho thật cả Serial + Số lượng (`STK-Q1-INPROG-01`), đề xuất cấp hàng (`REQ-TDUC-Q1-002`, `REQ-Q1-HQ-003`) và phiếu RMA (`RMA-Q1-261110-01`).
+
+---
+
+## CHƯƠNG 2: PHÊ DUYỆT ĐẶC QUYỀN (`/portal/manager/approvals`)
+
+Phân hệ **Phê duyệt đặc quyền** (`ManagerApprovalsPage.jsx`) là lớp kiểm soát nội bộ (maker-checker) ngăn chặn rủi ro thất thoát tiền mặt, hoàn tiền giá trị lớn, hủy hóa đơn POS trái phép và chi phí vận hành vượt ngưỡng tại chi nhánh. Toàn bộ phiếu được hệ thống **tự động sinh** khi thao tác vượt ngưỡng tại POS / Đổi trả / Chi phí OPEX (không tạo thủ công trên trang duyệt).
+
+### 2.1. Ma trận 2 cấp duyệt & Ngưỡng kiểm soát (`APPROVAL_THRESHOLDS`)
+
+| Loại yêu cầu (`type`) | Nguồn phát sinh | Ngưỡng kích hoạt | Cấp duyệt (`approvalLevel`) | Tác động khi `Duyệt & Thực thi` |
+| :--- | :--- | :--- | :--- | :--- |
+| `HIGH_VALUE_RETURN` | Thu ngân đổi/trả đơn POS | Giá trị hoàn `> 5.000.000đ` | `BRANCH_MANAGER` | Tự động tạo phiếu trả (`returnCode`), hoàn `BranchInventory` & `Serial -> IN_STOCK`, trừ két ca nếu hoàn tiền mặt |
+| `LARGE_CASH_OUT` | Thu ngân chi tiền két ca | Số tiền chi `> 1.000.000đ` | `BRANCH_MANAGER` | Tự động ghi nhận `cashDrops` vào `PosShift` đang mở và trừ `expectedEndingBalance` |
+| `VOID_POS_ORDER` | Thu ngân xin hủy hóa đơn POS | Mọi hóa đơn POS cần hủy | `BRANCH_MANAGER` | Tự động hủy đơn `Order -> CANCELLED`, hoàn kho/Serial, trừ két ca nếu thanh toán tiền mặt |
+| `EXECUTIVE_HIGH_REFUND` | Đổi/trả giá trị rất lớn | Giá trị hoàn `> 20.000.000đ` | `EXECUTIVE` (`SUPER_ADMIN`) | Thực thi hoàn trả tương tự sau khi HQ phê duyệt |
+| `EXECUTIVE_EXPENSE` | Quản lý CN tạo chi phí OPEX | Chi phí `>= 5.000.000đ` | `EXECUTIVE` (`SUPER_ADMIN`) | Chuyển trạng thái `BranchExpense` sang đã duyệt cấp HQ |
+
+### 2.2. Sơ đồ luồng phê duyệt & thực thi
+
+```mermaid
+flowchart TD
+    ACT["Thao tác vượt ngưỡng (POS / Đổi trả / Chi OPEX)"] -->|Hệ thống tự sinh ApprovalRequest| PEND["PENDING (Chờ duyệt)"]
+    PEND -->|Chuông cảnh báo 2 chiều| BELL["ApprovalAlertBell (BRANCH_MANAGER / SUPER_ADMIN)"]
+    PEND -->|Người gửi bấm 'Hủy yêu cầu'| CANC["CANCELLED (PATCH /:id/cancel) + AuditLog"]
+    PEND -->|Cấp có thẩm quyền bấm 'Từ chối'| REJ["REJECTED (PATCH /:id/reject) + reviewNote"]
+    PEND -->|Cấp có thẩm quyền xác nhận Modal| APP["APPROVED (PATCH /:id/approve)"]
+    APP -->|Thực thi tự động trong Transaction| EXEC["Cập nhật Order / BranchInventory / Serial / PosShift + lưu executionResult"]
+```
+
+### 2.3. Các điểm chuẩn hóa & API tương ứng
+
+- **Phân tách cấp duyệt (`approvalLevel`):**
+  - `GET /api/v1/approvals` mặc định khóa `BRANCH_MANAGER` chỉ xem phiếu cấp `BRANCH_MANAGER` thuộc chi nhánh mình quản lý.
+  - Chế độ chuyển tab **Phiếu đã gửi HQ (`?approvalLevel=EXECUTIVE`)** cho phép Quản lý chi nhánh theo dõi các phiếu OPEX/hoàn tiền lớn đã gửi lên HQ, **ẩn hoàn toàn nút Duyệt / Từ chối** để tránh lỗi `403`, và cho phép tự hủy khi phiếu còn `PENDING`.
+- **Chi tiết `payload` & `executionResult`:** Mỗi thẻ yêu cầu hiển thị đầy đủ dữ liệu đầu vào (`refundMethod`, danh sách sản phẩm trả/đổi, hạng mục chi két) và kết quả sau khi hệ thống tự động thực thi (`returnCode`, `newOrderCode`, `shiftCode`, `expectedEndingBalance`, `orderCode`, `expenseCode`).
+- **Xác nhận trước khi thực thi (`approveTarget` Modal):** Bắt buộc xác nhận qua modal kèm ô ghi chú duyệt tùy chọn trước khi gọi `PATCH /api/v1/approvals/:id/approve`.
+- **Tìm kiếm, lọc & phân trang:** Hỗ trợ `?search=` (tìm theo `requestCode`, `targetCode`, `reason`, `requestedBy.fullName`), lọc theo `status`, `type`, phân trang qua `DataTablePagination`.
+- **Tự hủy yêu cầu (`PATCH /api/v1/approvals/:id/cancel`):** Chỉ người gửi ban đầu (`requestedBy.userId`) hoặc `SUPER_ADMIN` mới được hủy khi phiếu đang `PENDING`, chuyển sang `CANCELLED` và ghi `AuditLog` (`APPROVAL_REQUEST_CANCEL`).
+- **Dữ liệu Seed mẫu tại `BR-Q1` (`seedExpansion.js`):** Có đủ phiếu chờ duyệt thực thi thật (`APR-BM-Q1-001`, `APR-Q1-RET-PEND-01`, `APR-Q1-VOID-PEND-01`), đã duyệt kèm `executionResult` (`APR-STF-Q1-OK01`, `APR-Q1-RET-DONE-01`), từ chối (`APR-STF-Q1-REJ02`), tự hủy (`APR-Q1-VOID-CANC-01`) và phiếu gửi HQ (`APR-Q1-EXEC-OPEX-01`, `APR-Q1-EXEC-RET-01`).
