@@ -148,7 +148,7 @@ export class ProcurementService {
 
     const [orders, total] = await Promise.all([
       PurchaseOrder.find(filter)
-        .populate('vendorId', 'vendorCode name phone taxCode address')
+        .populate('vendorId', 'vendorCode name phone taxCode address paymentTermDays')
         .populate('warehouseBranchId', 'branchCode name address')
         .sort({ createdAt: -1 })
         .skip(skip)
@@ -256,7 +256,7 @@ export class ProcurementService {
     return po;
   }
 
-  static async updatePurchaseOrderStatus(poId, status) {
+  static async updatePurchaseOrderStatus(poId, status, currentUser = null) {
     const po = await PurchaseOrder.findById(poId);
     if (!po) {
       throw new AppError('Không tìm thấy phiếu nhập kho.', 404, 'PO_NOT_FOUND');
@@ -265,8 +265,30 @@ export class ProcurementService {
       throw new AppError('Phiếu nhập đã hoàn tất hoặc đã hủy, không thể đổi trạng thái.', 400, 'INVALID_PO_STATUS');
     }
 
+    const oldStatus = po.status;
     po.status = status;
     await po.save();
+
+    if (currentUser) {
+      AuditLogService.record({
+        actor: currentUser,
+        action: AUDIT_ACTIONS.PO_CREATE,
+        target: {
+          model: 'PurchaseOrder',
+          entityId: po._id,
+          code: po.poCode,
+          name: `PO ${po.poCode}`
+        },
+        changes: {
+          before: { status: oldStatus },
+          after: { status: po.status }
+        },
+        context: {
+          notes: `Chuyển trạng thái phiếu nhập ${po.poCode} từ ${oldStatus} sang ${po.status}`
+        }
+      });
+    }
+
     return po;
   }
 
@@ -290,6 +312,9 @@ export class ProcurementService {
     const warehouse = await Branch.findById(po.warehouseBranchId).lean();
     if (!warehouse) {
       throw new AppError('Kho nhận hàng không tồn tại.', 404, 'BRANCH_NOT_FOUND');
+    }
+    if (warehouse.isActive === false) {
+      throw new AppError('Kho nhận hàng đã tạm ngưng hoạt động, không thể nhập kho.', 400, 'BRANCH_INACTIVE');
     }
 
     const inputMap = new Map(
@@ -318,6 +343,12 @@ export class ProcurementService {
             'SERIAL_COUNT_MISMATCH'
           );
         }
+      } else if (cleanSerials.length > 0) {
+        throw new AppError(
+          `SKU ${poItem.sku} quản lý theo Số lượng, không được gán mã Serial/IMEI.`,
+          400,
+          'NOT_SERIAL_MANAGED'
+        );
       }
 
       if (cleanSerials.length > 0) {
