@@ -22,10 +22,13 @@ export class SerialService {
       throw new AppError('Nhân viên cố tình thao tác chéo chi nhánh.', 403, 'CROSS_BRANCH_ACCESS_DENIED');
     }
 
-    // Verify branch existence
+    // Verify branch existence & active status
     const branch = await Branch.findById(branchId).lean();
     if (!branch) {
       throw new AppError('Không tìm thấy chi nhánh yêu cầu.', 404, 'BRANCH_NOT_FOUND');
+    }
+    if (branch.isActive === false) {
+      throw new AppError('Chi nhánh đã tạm ngưng hoạt động, không thể nhập tồn kho.', 400, 'BRANCH_INACTIVE');
     }
 
     // Verify product & SKU existence

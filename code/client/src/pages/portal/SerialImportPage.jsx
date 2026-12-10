@@ -60,11 +60,28 @@ export const SerialImportPage = () => {
   // Load branches & products on mount
   useEffect(() => {
     let ignore = false;
+    const loadCatalog = async () => {
+      const firstPage = await productService.getProducts({ page: 1, limit: 100 });
+      const items = [...(firstPage?.products || [])];
+      const totalPages = Math.max(1, Number(firstPage?.meta?.totalPages || 1));
+      if (totalPages > 1) {
+        const rest = await Promise.all(
+          Array.from({ length: totalPages - 1 }, (_, i) =>
+            productService.getProducts({ page: i + 2, limit: 100 })
+          )
+        );
+        rest.forEach((r) => {
+          if (Array.isArray(r?.products)) items.push(...r.products);
+        });
+      }
+      return items;
+    };
+
     Promise.all([
       branchService.getBranches(),
-      productService.getProducts({ limit: 100 }),
+      loadCatalog(),
     ])
-      .then(([branchList, productRes]) => {
+      .then(([branchList, prodList]) => {
         if (ignore) return;
         if (branchList && branchList.length > 0) {
           const sortedBranches = [...branchList].sort((a, b) => {
@@ -82,7 +99,6 @@ export const SerialImportPage = () => {
           setSelectedBranchId(initialBranchId);
         }
 
-        const prodList = productRes?.products || [];
         if (prodList.length > 0) {
           setProducts(prodList);
           const firstProd = prodList.find((p) => p.skus?.length > 0) || prodList[0];
@@ -106,14 +122,11 @@ export const SerialImportPage = () => {
     if (!skuId) return;
 
     let ignore = false;
-    apiClient
-      .get(`/serials?productSkuId=${skuId}`)
-      .then((res) => {
+    inventoryService
+      .getAllSerialNumbers({ productSkuId: skuId })
+      .then((list) => {
         if (!ignore) {
-          const list = Array.isArray(res?.data) ? res.data : res?.data?.serials || [];
-          setExistingSerials(
-            list.map((s) => String(s.serialNumber || '').toUpperCase()).filter(Boolean)
-          );
+          setExistingSerials(list);
         }
       })
       .catch(() => {

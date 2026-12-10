@@ -25,6 +25,9 @@ export class InventoryService {
     if (!branch) {
       throw new AppError('Không tìm thấy chi nhánh yêu cầu.', 404, 'BRANCH_NOT_FOUND');
     }
+    if (branch.isActive === false) {
+      throw new AppError('Chi nhánh đã tạm ngưng hoạt động, không thể nhập tồn kho.', 400, 'BRANCH_INACTIVE');
+    }
 
     const [inventories, branchSerials] = await Promise.all([
       BranchInventory.find({ branchId })
@@ -102,6 +105,9 @@ export class InventoryService {
     const branch = await Branch.findById(branchId).lean();
     if (!branch) {
       throw new AppError('Không tìm thấy chi nhánh yêu cầu.', 404, 'BRANCH_NOT_FOUND');
+    }
+    if (branch.isActive === false) {
+      throw new AppError('Chi nhánh đã tạm ngưng hoạt động, không thể nhập tồn kho.', 400, 'BRANCH_INACTIVE');
     }
 
     const skuCodes = items.map((it) => String(it.sku || '').trim().toUpperCase()).filter(Boolean);
@@ -261,6 +267,9 @@ export class InventoryService {
     const branch = await Branch.findById(branchId).lean();
     if (!branch) {
       throw new AppError('Không tìm thấy chi nhánh yêu cầu.', 404, 'BRANCH_NOT_FOUND');
+    }
+    if (branch.isActive === false) {
+      throw new AppError('Chi nhánh đã tạm ngưng hoạt động, không thể nhập tồn kho.', 400, 'BRANCH_INACTIVE');
     }
 
     // Verify product & SKU existence
