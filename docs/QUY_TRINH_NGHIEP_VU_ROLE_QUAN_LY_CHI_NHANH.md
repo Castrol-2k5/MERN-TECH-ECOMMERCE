@@ -2,7 +2,7 @@
 
 **Hệ thống:** TechOne Omnichannel Retail Platform (MERN Stack)  
 **Phạm vi:** Toàn bộ các phân hệ vận hành & quản trị của Quản lý Chi nhánh (`BRANCH_MANAGER`)  
-**Cập nhật lần cuối:** 09/12/2026
+**Cập nhật lần cuối:** 10/12/2026
 
 ---
 
@@ -13,9 +13,10 @@
 4. **Chương 4 – Nhân Sự & KPI Đội Ngũ (`/portal/branch/staff`)** *(Đã kiểm toán & chuẩn hóa)*
 5. **Chương 5 – Chiến Lược Chi Nhánh (BI+) & Trung Tâm Báo Cáo (`/portal/branch/analytics`)** *(Đã kiểm toán & chuẩn hóa)*
 6. **Chương 6 – Khiếu Nại Khách Hàng & Chăm Sóc SLA (`/portal/branch/complaints`)** *(Đã kiểm toán & chuẩn hóa)*
-7. **Chương 7 – Lịch Ca & Chấm Công** *(Chờ kiểm toán)*
-8. **Chương 8 – Đơn Hàng Chi Nhánh & Điều Phối Giao Nhận** *(Chờ kiểm toán)*
-9. **Chương 9 – Đối Soát Bù Trừ Chuỗi** *(Chờ kiểm toán)*
+7. **Chương 7 – Lịch Ca & Chấm Công (`/portal/branch/roster`)** *(Đã kiểm toán & chuẩn hóa)*
+8. **Chương 8 – Đơn Hàng Chi Nhánh & Điều Phối Giao Nhận (`/portal/branch/orders`, `/portal/admin/orders-dispatch`)** *(Đã kiểm toán & chuẩn hóa)*
+9. **Chương 9 – Đối Soát Bù Trừ Chuỗi (`/portal/settlements`)** *(Đã kiểm toán & chuẩn hóa)*
+10. **Chương 10 – Tiếp Nhận Bảo Hành & Ngoại Lệ Quản Lý (`/portal/warranty-reception`)** *(Đã kiểm toán & chuẩn hóa)*
 
 ---
 
@@ -297,3 +298,124 @@ flowchart TD
 - **Bảo hành cần chú ý (`GET /api/v1/complaints/warranty-watchlist`):**
   - Loại trừ cả phiếu đã trả (`RETURNED`) và đã hủy (`CANCELLED`); gắn nút **`Mở phiếu BH`** chuyển thẳng sang `/portal/warranty-reception?search=<ticketCode>`.
 - **Dữ liệu Seed mẫu tại `BR-Q1` (`seedExpansion.js`):** Có đủ ca trễ SLA (`CMP-Q1-CRIT-SLA`), ca đang xác minh (`CMP-Q1-INV-003`), ca chờ xử lý (`CMP-Q1-OPEN-001`, `CMP-Q1-WAR-ONLINE-01`, `CMP-CUS-RET-002`) và ca đã giải quyết (`CMP-Q1-DONE-002`).
+
+---
+
+## CHƯƠNG 7: LỊCH CA & CHẤM CÔNG (`/portal/branch/roster`)
+
+Phân hệ **Lịch Phân Ca Tuần & Chấm Công** (`BranchRosterPage.jsx`) sử dụng giao diện lưới thời gian theo tuần (Google Calendar View, `07:00–23:00`) giúp Quản lý Chi nhánh phân công ca cố định hoặc **Ca Linh Động (`CUSTOM`)**, kiểm soát chấm công GPS, duyệt yêu cầu đổi ca và tổng hợp giờ công tuần (`UC-BM-09`).
+
+### 7.1. Sơ đồ luồng Phân ca, Chấm công hộ & Đổi ca
+
+```mermaid
+flowchart TD
+    MGR["Quản lý Chi nhánh xếp ca (POST /roster)"] --> CHK{"Nhân viên isActive?"}
+    CHK -->|Không| ERR1["400 STAFF_INACTIVE"]
+    CHK -->|Có| SCH["SCHEDULED (MORNING / AFTERNOON / SPLIT / CUSTOM)"]
+
+    SCH -->|Chính chủ Check-in + GPS| CI["CHECKED_IN hoặc LATE (> startMinutes + 10)"]
+    SCH -->|Quản lý Check-in hộ + Lý do >= 3 ký tự| CI2["CHECKED_IN/LATE + AuditLog ROSTER_PROXY_CHECKIN"]
+    SCH -->|Ca hôm nay/quá khứ không đi làm| ABS["PATCH /roster/:id/absent -> ABSENT + AuditLog ROSTER_MARK_ABSENT"]
+
+    CI --> CO["Check-out / Check-out hộ (+ Lý do) -> COMPLETED"]
+    SCH -->|Nhân viên xin đổi ca| SW["PENDING (SWAP_WITH_SHIFT / HANDOVER_TO_STAFF / CHANGE_SLOT)"]
+    SW -->|Quản lý Duyệt / Từ chối + reviewNote| SWD["Cập nhật lịch tự động + AuditLog ROSTER_SWAP_REVIEW"]
+```
+
+### 7.2. Các điểm chuẩn hóa & API tương ứng
+
+- **Hỗ trợ Ca Linh Động (`CUSTOM`) theo giờ tùy chỉnh:**
+  - `WorkSchedule` (`workSchedule.model.js`) và `roster.dto.js` bổ sung `SHIFT_TYPES.CUSTOM` kèm `customStartTime` / `customEndTime` (`HH:mm`, kiểm tra trong khoảng `06:00–23:59` và giờ kết thúc sau giờ bắt đầu), áp dụng cho cả Xếp ca mới lẫn Đổi ngày/giờ (`CHANGE_SLOT`).
+  - `RosterService.resolveShiftWindow` tính mốc đi muộn (`> startMinutes + 10`) linh hoạt theo đúng giờ bắt đầu của ca `CUSTOM`.
+- **Thuật toán chống đè cột Calendar & Giao diện tối:**
+  - Thay chia cột cứng bằng `layoutDayShifts` nhóm các ca có khoảng giờ `[startHour, endHour)` thực sự giao nhau; ca không giao nhau hiển thị full-width.
+  - Chuẩn hóa `[color-scheme:dark]` trên toàn bộ `<select>`, `<input type="date">`, `<input type="time">`.
+- **Phân quyền Chấm công hộ bắt buộc lý do & Đánh dấu Vắng mặt (`ABSENT`):**
+  - Trên thẻ ca ở lưới lịch chỉ hiện nút **Check-in / Check-out** nhanh cho chính chủ (`isMine`).
+  - Thao tác **Check-in hộ / Check-out hộ (Quản lý)** nằm trong modal chi tiết ca, mở modal chọn nhanh/nhập lý do bắt buộc (tối thiểu 3 ký tự, thiếu trả `400 PROXY_REASON_REQUIRED`), lưu `proxyCheckInReason` / `proxyCheckOutReason` và ghi `AuditLog` (`ROSTER_PROXY_CHECKIN`, `ROSTER_PROXY_CHECKOUT`).
+  - Bổ sung API `PATCH /api/v1/roster/:id/absent` (`BRANCH_MANAGER` / `SUPER_ADMIN`) cho ca `SCHEDULED` từ hôm nay trở về trước, ghi `AuditLog` (`ROSTER_MARK_ABSENT`).
+- **Tổng hợp chấm công tuần & Xuất CSV:**
+  - Bảng tổng hợp theo từng nhân sự (Tổng ca, Hoàn tất, Đang trực, Đi muộn, Vắng mặt, Giờ kế hoạch, Giờ thực tế) kèm nút **Xuất CSV Chấm Công** (UTF-8 BOM).
+  - Xóa ca (`DELETE /api/v1/roster/:id`) yêu cầu hộp thoại xác nhận và ghi `AuditLog` (`ROSTER_REMOVE`); từ chối đổi ca mở modal nhập `reviewNote`.
+
+---
+
+## CHƯƠNG 8: ĐƠN HÀNG CHI NHÁNH & ĐIỀU PHỐI GIAO NHẬN (`/portal/branch/orders`, `/portal/admin/orders-dispatch`)
+
+Phân hệ giúp Quản lý Chi nhánh giám sát toàn bộ hóa đơn POS tại quầy, đơn Click & Collect và đơn B2C giao tận nhà phân bổ về chi nhánh (`BranchOrdersPage.jsx`), đồng thời phối hợp đóng gói/gán Serial trên màn hình Điều phối B2C (`OrderDispatchPage.jsx`).
+
+### 8.1. Phân tách quyền Quản lý Chi nhánh vs Thu ngân & Luồng Điều phối
+
+```mermaid
+flowchart TD
+    B2C["Đơn B2C Online (PENDING)"] -->|Chỉ SUPER_ADMIN: PATCH /orders/:id/allocate + AuditLog| PROC["PROCESSING tại Chi nhánh được giao"]
+    PROC -->|STAFF / BRANCH_MANAGER: Quét Serial & Đóng gói| READY["READY_FOR_SHIPPING / READY_FOR_PICKUP"]
+    READY -->|Bàn giao / Giao xong| DONE["COMPLETED (Kích hoạt E-Warranty)"]
+
+    PROC -->|Chỉ BRANCH_MANAGER / SUPER_ADMIN: PATCH /orders/:id/cancel| CAN["CANCELLED (Modal lý do + Hoàn kho/Serial)"]
+    DONE -->|POS COMPLETED muốn hủy| VOID["Gửi Phê duyệt đặc quyền (Chương 2)"]
+    DONE -->|Trả 1 phần / toàn bộ| RET["PARTIALLY_RETURNED / RETURNED -> Tự đồng bộ Bù trừ (Chương 9)"]
+```
+
+### 8.2. Các điểm chuẩn hóa & API tương ứng
+
+- **Khóa chặt quyền Điều phối liên chi nhánh (`allocateOrder`):**
+  - Route `PATCH /api/v1/orders/:id/allocate` giới hạn chỉ `USER_ROLES.SUPER_ADMIN` (`403 ACCESS_DENIED` nếu `BRANCH_MANAGER` gọi chuyển đơn sang chi nhánh khác), chỉ cho phép khi đơn ở `PENDING` hoặc `PROCESSING`, và ghi `AuditLog` (`ORDER_ALLOCATE`).
+- **Quản trị & Đối soát đơn tại `BranchOrdersPage.jsx`:**
+  - Giữ nguyên quyền xem danh sách đơn của Thu ngân để hỗ trợ bàn giao đa ca; riêng `BRANCH_MANAGER` có quyền **Hủy đơn & Hoàn kho** (`cancelOrder`) qua **Modal dark-theme** kèm gợi ý lý do thay cho `window.prompt`.
+  - Bổ sung nút **Xuất CSV** (hiển thị với `isManager`) kết xuất danh sách đơn đang lọc kèm danh sách Serial xuất kho.
+  - Bộ lọc **Mọi người phụ trách (`staffFilter`)** lọc theo `order.staffId` (bao gồm `UNASSIGNED` — *Hệ thống Online chưa gán*).
+- **Loại bỏ số liệu hard-code trên Điều phối B2C (`OrderDispatchPage.jsx`, `B2COrderDispatchTable.jsx`):**
+  - Tính động `needSerialCount`, `clickCollectReadyCount`, và `slaRemaining` theo `createdAt` thực tế (mốc SLA 2 giờ; quá hạn báo `Quá hạn SLA`).
+  - Lọc bỏ đơn `CANCELLED` / `RETURNED` và bổ sung nút **Giao xong** trực tiếp trên bảng điều phối cho các đơn `READY_FOR_SHIPPING` / `READY_FOR_PICKUP` / `SHIPPING`.
+- **Dữ liệu Seed mẫu tại `BR-Q1` (`seedExpansion.js`):** Đầy đủ các trạng thái `PENDING` (quá SLA, chưa gán nhân viên), `PROCESSING` (thiếu Serial), `READY_FOR_SHIPPING` (gắn Serial `IP16PM-Q1-SHIP-RESV02`), `READY_FOR_PICKUP`, `COMPLETED`, `PARTIALLY_RETURNED`, `RETURNED`, `CANCELLED`.
+
+---
+
+## CHƯƠNG 9: ĐỐI SOÁT & BÙ TRỪ LIÊN CHI NHÁNH (`/portal/settlements`)
+
+Phân hệ **Đối Soát & Bù Trừ Dòng Tiền Liên Chi Nhánh** (`InterBranchSettlementPage.jsx`) giải quyết bài toán công nợ nội bộ giữa **Trụ sở chính (HQ)** — nơi thu hộ tiền thanh toán trực tuyến tập trung — và **Chi nhánh thực tế xuất kho bàn giao hàng**.
+
+### 9.1. Sơ đồ luồng Bù trừ công nợ & Xử lý sai lệch
+
+```mermaid
+flowchart TD
+    ORD["Hoàn tất đơn B2C / Click & Collect"] -->|paymentMethod in VNPAY, STRIPE, BANK_TRANSFER| STL["Tạo phiếu PENDING_CLEARING (COGS thực tế + 3% phí)"]
+    ORD -->|POS_STORE hoặc CASH / COD| SKIP["Không tạo phiếu HQ nợ chi nhánh"]
+    EXC["Đổi máy chéo chi nhánh (processPosExchange)"] --> STL2["Tạo phiếu CROSS_BRANCH_EXCHANGE"]
+
+    STL -->|Đơn hoàn trả toàn bộ / hủy| CAN["Tự động CANCELLED"]
+    STL -->|Đơn trả 1 phần PARTIALLY_RETURNED| RECALC["recalculateAfterPartialReturn (tính lại COGS & phí)"]
+    STL -->|SUPER_ADMIN: Duyệt lẻ / Duyệt hàng loạt| PAID["SETTLED + mã FT + AuditLog SETTLEMENT_PAYMENT"]
+    PAID -->|Chi nhánh báo chưa nhận tiền / lệch| FLAG["discrepancyReport.isFlagged = true (AuditLog)"]
+    FLAG -->|SUPER_ADMIN đối soát & xử lý| RES["resolveDiscrepancy -> Đóng cờ sai lệch"]
+```
+
+### 9.2. Các điểm chuẩn hóa & API tương ứng
+
+- **Chính xác hóa dòng tiền & giá vốn (`SettlementService.recordOrderSettlement`):**
+  - Chỉ tạo phiếu khi đơn thanh toán qua kênh tập trung (`VNPAY`, `STRIPE`, `BANK_TRANSFER`) và `sourceBranchId !== fulfillingBranchId`; loại trừ hoàn toàn đơn `POS_STORE` hoặc `CASH` / COD thu tiền tại chi nhánh.
+  - Tính `cogsAmount` theo giá vốn thực tế (`costPrice * quantity`) trong đơn (chỉ fallback `85%` nếu chưa có `costPrice`), tự phân loại `CLICK_AND_COLLECT_PAYOUT` / `CROSS_BRANCH_DISPATCH`, và bổ sung `recordCrossBranchExchange` cho trường hợp đổi máy chéo chi nhánh.
+  - Sửa lỗi `aggregate $match` chưa cast `ObjectId` trong `getSettlements` khiến KPI tổng hợp của `BRANCH_MANAGER` bị `0`, đồng thời loại trừ phiếu `CANCELLED` khỏi `totalFulfillmentFees`.
+- **Đồng bộ Hủy đơn / Hoàn trả & Duyệt hàng loạt:**
+  - Gắn tự động `cancelOrderSettlement` vào `cancelOrder` / `processReturn` (khi trả toàn bộ) và `recalculateAfterPartialReturn` khi trả một phần (`PARTIALLY_RETURNED`).
+  - Bổ sung API `POST /api/v1/settlements/batch-settle` (`SUPER_ADMIN`) cho phép chọn nhiều phiếu `PENDING_CLEARING` duyệt trả gộp bằng 1 mã giao dịch ngân hàng (`FT`), ghi `AuditLog` (`SETTLEMENT_PAYMENT`).
+- **Phản ánh sai lệch, Tra cứu chéo & Xuất CSV toàn bộ:**
+  - `POST /api/v1/settlements/:id/report-discrepancy` (Chi nhánh báo sai lệch sau khi `SETTLED`) và `PATCH /api/v1/settlements/:id/resolve-discrepancy` (`SUPER_ADMIN` đóng sai lệch), ghi đầy đủ `AuditLog`.
+  - Bổ sung bộ lọc theo **Loại bù trừ**, **Trạng thái** (`PENDING_CLEARING`, `SETTLED`, `CANCELLED`), **Khoảng ngày**, Modal chi tiết, link nhảy từ `orderCode` sang `/portal/branch/orders?search=<orderCode>`, và nút **Xuất CSV (Tất cả)** (`limit: 1000`).
+
+---
+
+## CHƯƠNG 10: TIẾP NHẬN BẢO HÀNH & NGOẠI LỆ QUẢN LÝ (`/portal/warranty-reception`)
+
+Phân hệ **Tiếp nhận Bảo hành & Sửa chữa** (`WarrantyReceptionPage.jsx`) phục vụ chung cho quầy, trong đó phân tách rõ đặc quyền kiểm soát rủi ro và kết xuất báo cáo cho **Quản lý Chi nhánh (`BRANCH_MANAGER`)**.
+
+### 10.1. Các đặc quyền & điểm chuẩn hóa cho Quản lý Chi nhánh
+
+- **Khóa bảo mật 2 lớp cho máy hết hạn bảo hành (`isSerialExpired`):**
+  - Ở cả Frontend (`WarrantyReceptionPage.jsx`) và Backend (`WarrantyService.diagnoseTicket`), nhân viên `STAFF` bị chặn không được tự duyệt miễn phí `0₫` (`403 WARRANTY_EXPIRED_OVERRIDE_FORBIDDEN`) đối với thiết bị đã hết hạn bảo hành chính hãng.
+  - Chỉ `BRANCH_MANAGER` hoặc `SUPER_ADMIN` mới có quyền duyệt ngoại lệ bảo hành miễn phí (`isUnderWarranty = true`) để chăm sóc khách hàng đặc biệt.
+- **Can thiệp trạng thái dự phòng (`PATCH /api/v1/warranty/:id/status`):**
+  - Chỉ `BRANCH_MANAGER` và `SUPER_ADMIN` được phép cập nhật trạng thái thủ công cho phiếu RMA trong các tình huống xử lý ngoại lệ.
+- **Xuất CSV Phiếu Bảo Hành & Bộ lọc chuẩn dark-theme:**
+  - Bổ sung nút **Xuất CSV** (chỉ hiển thị cho `isManagerOrAdmin`) kết xuất toàn bộ phiếu bảo hành đang lọc (Mã RMA, Ngày tiếp nhận, Serial, Thiết bị, Khách hàng, SĐT, Tình trạng BH, Miễn phí BH, Chi phí sửa chữa, Trạng thái, Mô tả lỗi) phục vụ đối soát cuối tháng.

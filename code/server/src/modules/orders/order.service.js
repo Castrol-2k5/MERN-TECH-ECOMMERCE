@@ -731,10 +731,16 @@ export class OrderService {
     };
   }
 
-  static async allocateOrder(orderId, branchId, _currentUser) {
+  static async allocateOrder(orderId, branchId, currentUser) {
+    if (currentUser && currentUser.role !== USER_ROLES.SUPER_ADMIN) {
+      throw new AppError('Chỉ Trụ sở chính (SUPER_ADMIN) mới có quyền điều phối đơn sang chi nhánh khác.', 403, 'ACCESS_DENIED');
+    }
     const order = await Order.findById(orderId);
     if (!order) {
       throw new AppError('Không tìm thấy đơn hàng cần điều phối.', 404, 'ORDER_NOT_FOUND');
+    }
+    if (![ORDER_STATUS.PENDING, ORDER_STATUS.PROCESSING].includes(order.orderStatus)) {
+      throw new AppError('Chỉ có thể điều phối đơn hàng đang ở trạng thái PENDING hoặc PROCESSING.', 400, 'INVALID_ORDER_STATUS');
     }
 
     const branch = await Branch.findById(branchId).lean();
@@ -796,6 +802,21 @@ export class OrderService {
     order.branchId = branchId;
     order.orderStatus = ORDER_STATUS.PROCESSING;
     await order.save();
+
+    AuditLogService.record({
+      actor: currentUser,
+      action: AUDIT_ACTIONS.ORDER_ALLOCATE,
+      target: {
+        model: 'Order',
+        entityId: order._id,
+        code: order.orderCode,
+        name: 'Điều phối đơn ' + order.orderCode + ' sang ' + branch.name
+      },
+      changes: {
+        before: { branchId: oldBranchId || null },
+        after: { branchId: newBranchId, orderStatus: order.orderStatus }
+      }
+    });
 
     return order;
   }
@@ -1269,6 +1290,12 @@ export class OrderService {
       }
     });
     await order.save();
+
+    try {
+      await SettlementService.cancelOrderSettlement(order._id, `Hủy đơn hàng (${order.orderCode})`);
+    } catch (settleErr) {
+      console.warn('Could not cancel order settlement:', settleErr.message);
+    }
 
     return order;
   }

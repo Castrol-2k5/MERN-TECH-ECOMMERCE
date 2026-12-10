@@ -9,6 +9,24 @@ import { orderService } from '../../features/orders/services/orderService.js';
 import branchService from '../../features/branches/services/branchService.js';
 import inventoryService from '../../features/inventory/services/inventoryService.js';
 
+function computeSlaRemaining(order) {
+  if (['COMPLETED', 'CANCELLED', 'RETURNED'].includes(order.orderStatus)) {
+    return 'Đã kết thúc';
+  }
+  if (['READY_FOR_SHIPPING', 'READY_FOR_PICKUP', 'SHIPPING'].includes(order.orderStatus)) {
+    return 'Đã đóng gói';
+  }
+  const createdMs = order.createdAt ? new Date(order.createdAt).getTime() : Date.now();
+  const deadlineMs = createdMs + 2 * 60 * 60 * 1000;
+  const diffMs = deadlineMs - Date.now();
+  if (diffMs <= 0) return 'Quá hạn SLA';
+  const totalSec = Math.floor(diffMs / 1000);
+  const hh = String(Math.floor(totalSec / 3600)).padStart(2, '0');
+  const mm = String(Math.floor((totalSec % 3600) / 60)).padStart(2, '0');
+  const ss = String(totalSec % 60).padStart(2, '0');
+  return `${hh}:${mm}:${ss}`;
+}
+
 export const OrderDispatchPage = () => {
   const authUser = useSelector((state) => state.auth?.user);
   const [orders, setOrders] = useState([]);
@@ -29,42 +47,45 @@ export const OrderDispatchPage = () => {
       const retailBranches = (branchList || []).filter((b) => !b.isHeadquarter && b.branchCode !== 'BR-HQ');
       setBranches(retailBranches.length > 0 ? retailBranches : branchList || []);
 
-      const mapped = (liveList || []).map((o) => {
-        const rawItems = Array.isArray(o.items) ? o.items : [];
-        const totalQty = rawItems.reduce((sum, it) => sum + Number(it.quantity || 1), 0) || 1;
-        const allSerials = rawItems.flatMap((it) => it.serialsAssigned || []);
-        const firstItem = rawItems[0] || {};
-        const summaryName =
-          rawItems.length > 1
-            ? `${firstItem.productName || 'Thiết bị'} (+${rawItems.length - 1} SP khác)`
-            : firstItem.productName || 'Thiết bị công nghệ';
+      const mapped = (liveList || [])
+        .filter((o) => !['CANCELLED', 'RETURNED'].includes(o.orderStatus))
+        .map((o) => {
+          const rawItems = Array.isArray(o.items) ? o.items : [];
+          const totalQty = rawItems.reduce((sum, it) => sum + Number(it.quantity || 1), 0) || 1;
+          const allSerials = rawItems.flatMap((it) => it.serialsAssigned || []);
+          const firstItem = rawItems[0] || {};
+          const summaryName =
+            rawItems.length > 1
+              ? `${firstItem.productName || 'Thiết bị'} (+${rawItems.length - 1} SP khác)`
+              : firstItem.productName || 'Thiết bị công nghệ';
 
-        return {
-          _id: o._id,
-          orderCode: o.orderCode || o._id,
-          customerName: o.shippingAddress?.fullName || o.customerInfo?.fullName || 'Khách Hàng',
-          phone: o.shippingAddress?.phone || o.customerInfo?.phone || '',
-          shippingAddress: o.shippingAddress?.address || o.customerInfo?.address || 'Tại chi nhánh',
-          slaRemaining: '01:30:00',
-          fulfillmentType:
-            o.orderType === 'POS_STORE'
-              ? 'Tại quầy'
-              : o.fulfillmentMethod === 'CLICK_COLLECT'
-                ? 'Click & Collect (Tại quầy)'
-                : 'Giao tận nhà (Shipper)',
-          totalAmount: o.totalAmount || 0,
-          status: o.orderStatus || 'PENDING',
-          branchId: o.branchId?._id || o.branchId || '',
-          assignedBranchName: o.branchId?.name || o.branchId?.branchName || 'Chưa phân bổ',
-          items: rawItems,
-          productId: firstItem.productId || '',
-          productSkuId: firstItem.productSkuId || '',
-          productName: summaryName,
-          sku: firstItem.sku || '',
-          quantity: totalQty,
-          serials: allSerials
-        };
-      });
+          return {
+            _id: o._id,
+            orderCode: o.orderCode || o._id,
+            customerName: o.shippingAddress?.fullName || o.customerInfo?.fullName || 'Khách Hàng',
+            phone: o.shippingAddress?.phone || o.customerInfo?.phone || '',
+            shippingAddress: o.shippingAddress?.address || o.customerInfo?.address || 'Tại chi nhánh',
+            slaRemaining: computeSlaRemaining(o),
+            fulfillmentMethod: o.fulfillmentMethod || 'DELIVERY',
+            fulfillmentType:
+              o.orderType === 'POS_STORE'
+                ? 'Tại quầy'
+                : o.fulfillmentMethod === 'CLICK_COLLECT'
+                  ? 'Click & Collect (Tại quầy)'
+                  : 'Giao tận nhà (Shipper)',
+            totalAmount: o.totalAmount || 0,
+            status: o.orderStatus || 'PENDING',
+            branchId: o.branchId?._id || o.branchId || '',
+            assignedBranchName: o.branchId?.name || o.branchId?.branchName || 'Chưa phân bổ',
+            items: rawItems,
+            productId: firstItem.productId || '',
+            productSkuId: firstItem.productSkuId || '',
+            productName: summaryName,
+            sku: firstItem.sku || '',
+            quantity: totalQty,
+            serials: allSerials
+          };
+        });
       setOrders(mapped);
     } catch (err) {
       setOrders([]);
@@ -101,7 +122,31 @@ export const OrderDispatchPage = () => {
     };
 
     loadStockForOrder();
-    return () => {
+    const handleCompleteDelivery = async (order) => {
+    if (!order?._id) return;
+    if (!window.confirm(`Xác nhận đã giao / bàn giao thành công đơn ${order.orderCode}?`)) return;
+    try {
+      await orderService.completeOrder(order._id);
+      setOrders((prev) =>
+        prev.map((o) =>
+          o._id === order._id ? { ...o, status: 'COMPLETED', slaRemaining: 'Đã kết thúc' } : o
+        )
+      );
+      setToastMsg({
+        type: 'success',
+        message: `Đã hoàn tất đơn hàng ${order.orderCode} thành công!`
+      });
+    } catch (err) {
+      setToastMsg({
+        type: 'error',
+        message: 'Lỗi xác nhận giao hàng: ' + (err.response?.data?.error?.message || err.response?.data?.message || err.message)
+      });
+    } finally {
+      setTimeout(() => setToastMsg(null), 3500);
+    }
+  };
+
+  return () => {
       ignore = true;
     };
   }, [allocationOrder, branches]);
@@ -114,7 +159,31 @@ export const OrderDispatchPage = () => {
       }
     };
     init();
-    return () => {
+    const handleCompleteDelivery = async (order) => {
+    if (!order?._id) return;
+    if (!window.confirm(`Xác nhận đã giao / bàn giao thành công đơn ${order.orderCode}?`)) return;
+    try {
+      await orderService.completeOrder(order._id);
+      setOrders((prev) =>
+        prev.map((o) =>
+          o._id === order._id ? { ...o, status: 'COMPLETED', slaRemaining: 'Đã kết thúc' } : o
+        )
+      );
+      setToastMsg({
+        type: 'success',
+        message: `Đã hoàn tất đơn hàng ${order.orderCode} thành công!`
+      });
+    } catch (err) {
+      setToastMsg({
+        type: 'error',
+        message: 'Lỗi xác nhận giao hàng: ' + (err.response?.data?.error?.message || err.response?.data?.message || err.message)
+      });
+    } finally {
+      setTimeout(() => setToastMsg(null), 3500);
+    }
+  };
+
+  return () => {
       isMounted = false;
     };
   }, [fetchLiveOrders]);
@@ -169,6 +238,30 @@ export const OrderDispatchPage = () => {
       setToastMsg({
         type: 'error',
         message: 'Lỗi đóng gói: ' + (err.response?.data?.message || err.message)
+      });
+    } finally {
+      setTimeout(() => setToastMsg(null), 3500);
+    }
+  };
+
+  const handleCompleteDelivery = async (order) => {
+    if (!order?._id) return;
+    if (!window.confirm(`Xác nhận đã giao / bàn giao thành công đơn ${order.orderCode}?`)) return;
+    try {
+      await orderService.completeOrder(order._id);
+      setOrders((prev) =>
+        prev.map((o) =>
+          o._id === order._id ? { ...o, status: 'COMPLETED', slaRemaining: 'Đã kết thúc' } : o
+        )
+      );
+      setToastMsg({
+        type: 'success',
+        message: `Đã hoàn tất đơn hàng ${order.orderCode} thành công!`
+      });
+    } catch (err) {
+      setToastMsg({
+        type: 'error',
+        message: 'Lỗi xác nhận giao hàng: ' + (err.response?.data?.error?.message || err.response?.data?.message || err.message)
       });
     } finally {
       setTimeout(() => setToastMsg(null), 3500);
@@ -233,6 +326,7 @@ export const OrderDispatchPage = () => {
         onOpenAllocationModal={(order) => setAllocationOrder(order)}
         onOpenSerialDrawer={(order) => setSerialAssignOrder(order)}
         onOpenPickPackModal={(order) => setPickPackOrder(order)}
+        onCompleteOrder={handleCompleteDelivery}
       />
 
       <BranchAllocationModal

@@ -1103,6 +1103,26 @@ export async function seedExpansionData({
       assignedById: managerQ1User._id
     },
     {
+      branchId: branchQ1._id,
+      staffId: staff2Q1User._id,
+      dateStr: dayPlus3Str,
+      shiftType: SHIFT_TYPES.CUSTOM,
+      customStartTime: '17:00',
+      customEndTime: '21:00',
+      attendanceStatus: ATTENDANCE_STATUS.SCHEDULED,
+      assignedById: managerQ1User._id
+    },
+    {
+      branchId: branchQ1._id,
+      staffId: staff2Q1User._id,
+      dateStr: yesterdayStr,
+      shiftType: SHIFT_TYPES.CUSTOM,
+      customStartTime: '09:00',
+      customEndTime: '13:00',
+      attendanceStatus: ATTENDANCE_STATUS.ABSENT,
+      assignedById: managerQ1User._id
+    },
+    {
       branchId: branchTDuc._id,
       staffId: staffTDucUser._id,
       dateStr: todayStr,
@@ -1721,6 +1741,168 @@ export async function seedExpansionData({
   // Gắn orderId cho Serial SOLD & RESERVED vừa tạo
   await Serial.updateOne({ serialNumber: 'IP16PM-Q1-SOLD-QR01' }, { $set: { orderId: shiftQrOrder._id } });
   await Serial.updateOne({ serialNumber: 'IP16PM-Q1-CC-RESV01' }, { $set: { orderId: ccPaidSerialOrder._id } });
+
+  // Bổ sung đầy đủ các trạng thái đơn hàng Q1 để Quản lý chi nhánh test lọc, hủy đơn, giao hàng, hoàn trả & SLA
+  const threeHoursAgo = new Date(now.getTime() - 3 * 60 * 60 * 1000);
+  const readyShipSerial = await Serial.create({
+    serialNumber: 'IP16PM-Q1-SHIP-RESV02',
+    productId: pMap['iphone-16-pro-max']._id,
+    productSkuId: p6Sku1Id,
+    branchId: branchQ1._id,
+    status: SERIAL_STATUS.RESERVED,
+    warrantyMonths: 12
+  });
+
+  const [b2cPendingSlaOrder, b2cProcessingNoSerialOrder, b2cReadyShipOrder, ccCancelledOrder, posReturnedOrder] =
+    await Order.create([
+      {
+        orderCode: 'ORD-B2C-Q1-PENDING-SLA',
+        orderType: ORDER_TYPES.B2C_ONLINE,
+        fulfillmentMethod: FULFILLMENT_METHODS.DELIVERY,
+        branchId: branchQ1._id,
+        customerId: customerUser._id,
+        customerInfo: { fullName: 'Võ Minh Tuấn (Chờ xử lý - Quá SLA)', phone: '0908111222', address: 'Quận 1, TP.HCM' },
+        shippingAddress: { fullName: 'Võ Minh Tuấn (Chờ xử lý - Quá SLA)', phone: '0908111222', address: '120 Pasteur, Quận 1, TP.HCM' },
+        items: [
+          {
+            productId: pMap['iphone-16-pro-max']._id,
+            productSkuId: p6Sku1Id,
+            productName: pMap['iphone-16-pro-max'].name,
+            sku: ip16Sku.sku,
+            quantity: 1,
+            unitPrice: ip16Sku.salePrice,
+            costPrice: ip16Sku.costPrice,
+            subtotal: ip16Sku.salePrice,
+            serialsAssigned: []
+          }
+        ],
+        totalAmount: ip16Sku.salePrice,
+        paymentMethod: PAYMENT_METHODS.VNPAY,
+        paymentStatus: PAYMENT_STATUS.PAID,
+        orderStatus: ORDER_STATUS.PENDING,
+        createdAt: threeHoursAgo
+      },
+      {
+        orderCode: 'ORD-B2C-Q1-PROC-NOSR',
+        orderType: ORDER_TYPES.B2C_ONLINE,
+        fulfillmentMethod: FULFILLMENT_METHODS.DELIVERY,
+        branchId: branchQ1._id,
+        staffId: staff2Q1User._id,
+        customerId: customerUser._id,
+        customerInfo: { fullName: 'Ngô Thanh Hà (Đang đóng gói - Thiếu Serial)', phone: '0908333444', address: 'Quận 3, TP.HCM' },
+        shippingAddress: { fullName: 'Ngô Thanh Hà (Đang đóng gói - Thiếu Serial)', phone: '0908333444', address: '45 Võ Văn Tần, Quận 3, TP.HCM' },
+        items: [
+          {
+            productId: pMap['iphone-16-pro-max']._id,
+            productSkuId: p6Sku1Id,
+            productName: pMap['iphone-16-pro-max'].name,
+            sku: ip16Sku.sku,
+            quantity: 1,
+            unitPrice: ip16Sku.salePrice,
+            costPrice: ip16Sku.costPrice,
+            subtotal: ip16Sku.salePrice,
+            serialsAssigned: []
+          }
+        ],
+        totalAmount: ip16Sku.salePrice,
+        paymentMethod: PAYMENT_METHODS.BANK_TRANSFER,
+        paymentStatus: PAYMENT_STATUS.PAID,
+        orderStatus: ORDER_STATUS.PROCESSING,
+        createdAt: fortyFiveMinsAgo
+      },
+      {
+        orderCode: 'ORD-B2C-Q1-READY-SHIP',
+        orderType: ORDER_TYPES.B2C_ONLINE,
+        fulfillmentMethod: FULFILLMENT_METHODS.DELIVERY,
+        branchId: branchQ1._id,
+        staffId: staff2Q1User._id,
+        customerId: customerUser._id,
+        customerInfo: { fullName: 'Bùi Anh Khoa (Sẵn sàng giao Shipper)', phone: '0908555666', address: 'Quận 1, TP.HCM' },
+        shippingAddress: { fullName: 'Bùi Anh Khoa (Sẵn sàng giao Shipper)', phone: '0908555666', address: '88 Đồng Khởi, Quận 1, TP.HCM' },
+        items: [
+          {
+            productId: pMap['iphone-16-pro-max']._id,
+            productSkuId: p6Sku1Id,
+            productName: pMap['iphone-16-pro-max'].name,
+            sku: ip16Sku.sku,
+            quantity: 1,
+            unitPrice: ip16Sku.salePrice,
+            costPrice: ip16Sku.costPrice,
+            subtotal: ip16Sku.salePrice,
+            serialsAssigned: [readyShipSerial.serialNumber]
+          }
+        ],
+        totalAmount: ip16Sku.salePrice,
+        paymentMethod: PAYMENT_METHODS.VNPAY,
+        paymentStatus: PAYMENT_STATUS.PAID,
+        orderStatus: ORDER_STATUS.READY_FOR_SHIPPING,
+        createdAt: oneHourAgo
+      },
+      {
+        orderCode: 'ORD-CC-Q1-CANCELLED',
+        orderType: ORDER_TYPES.B2C_ONLINE,
+        fulfillmentMethod: FULFILLMENT_METHODS.CLICK_COLLECT,
+        branchId: branchQ1._id,
+        staffId: managerQ1User._id,
+        customerId: customerUser._id,
+        customerInfo: { fullName: 'Đặng Hữu Phước (Đã hủy giữ hàng)', phone: '0908777888', address: 'Nhận tại cửa hàng Q1' },
+        items: [
+          {
+            productId: pMap['chuot-logitech-g502-hero']._id,
+            productSkuId: p21Sku1Id,
+            productName: pMap['chuot-logitech-g502-hero'].name,
+            sku: g502Sku.sku,
+            quantity: 1,
+            unitPrice: g502Sku.salePrice,
+            costPrice: g502Sku.costPrice,
+            subtotal: g502Sku.salePrice,
+            serialsAssigned: []
+          }
+        ],
+        totalAmount: g502Sku.salePrice,
+        paymentMethod: PAYMENT_METHODS.CASH,
+        paymentStatus: PAYMENT_STATUS.PENDING,
+        orderStatus: ORDER_STATUS.CANCELLED,
+        cancellationReason: 'Khách quá hạn giữ hàng không đến nhận (No-show)',
+        cancelledBy: managerQ1User._id,
+        cancelledAt: daysAgo(1),
+        createdAt: daysAgo(2)
+      },
+      {
+        orderCode: 'ORD-POS-Q1-RETURNED',
+        orderType: ORDER_TYPES.POS_STORE,
+        branchId: branchQ1._id,
+        staffId: staff2Q1User._id,
+        customerInfo: { fullName: 'Lý Thu Thảo (Đã trả hàng toàn bộ)', phone: '0908999000', address: 'Quầy Q1' },
+        items: [
+          {
+            productId: pMap['chuot-logitech-g502-hero']._id,
+            productSkuId: p21Sku1Id,
+            productName: pMap['chuot-logitech-g502-hero'].name,
+            sku: g502Sku.sku,
+            quantity: 1,
+            unitPrice: g502Sku.salePrice,
+            costPrice: g502Sku.costPrice,
+            subtotal: g502Sku.salePrice,
+            returnedQuantity: 1,
+            serialsAssigned: []
+          }
+        ],
+        totalAmount: g502Sku.salePrice,
+        refundedAmount: g502Sku.salePrice,
+        paymentMethod: PAYMENT_METHODS.CASH,
+        paymentStatus: PAYMENT_STATUS.REFUNDED,
+        orderStatus: ORDER_STATUS.RETURNED,
+        completedAt: daysAgo(3),
+        createdAt: daysAgo(3)
+      }
+    ]);
+
+  await Serial.updateOne({ _id: readyShipSerial._id }, { $set: { orderId: b2cReadyShipOrder._id } });
+  void b2cPendingSlaOrder;
+  void b2cProcessingNoSerialOrder;
+  void ccCancelledOrder;
+  void posReturnedOrder;
 
   // Tạo 2 đơn POS + 2 Serial SOLD tại Q1 để các phiếu phê duyệt PENDING (HIGH_VALUE_RETURN & VOID_POS_ORDER) có thể bấm Duyệt & Thực thi thật
   const [approvalReturnOrder, approvalVoidOrder] = await Order.create([

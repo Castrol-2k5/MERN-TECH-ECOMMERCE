@@ -7,7 +7,8 @@ import {
   Search, 
   QrCode,
   Truck,
-  Printer
+  Printer,
+  CheckCircle2
 } from 'lucide-react';
 
 export const B2COrderDispatchTable = ({
@@ -16,7 +17,8 @@ export const B2COrderDispatchTable = ({
   onSelectOrder,
   onOpenAllocationModal,
   onOpenSerialDrawer,
-  onOpenPickPackModal
+  onOpenPickPackModal,
+  onCompleteOrder
 }) => {
   const [activeTab, setActiveTab] = useState('ALL'); // 'ALL' | 'PENDING' | 'PACKING' | 'READY'
   const [searchTerm, setSearchTerm] = useState('');
@@ -26,7 +28,13 @@ export const B2COrderDispatchTable = ({
 
   const pendingCount = orders.filter((o) => o.status === 'PENDING').length;
   const packingCount = orders.filter((o) => o.status === 'PROCESSING' || o.status === 'PACKING').length;
-  const readyCount = orders.filter((o) => o.status === 'READY_FOR_SHIPPING').length;
+  const readyCount = orders.filter((o) => o.status === 'READY_FOR_SHIPPING' || o.status === 'READY_FOR_PICKUP').length;
+  const needSerialCount = orders.filter(
+    (o) => ['PENDING', 'PROCESSING', 'PACKING'].includes(o.status) && (!o.serials || o.serials.length === 0)
+  ).length;
+  const clickCollectReadyCount = orders.filter(
+    (o) => o.fulfillmentMethod === 'CLICK_COLLECT' && !['COMPLETED', 'CANCELLED', 'RETURNED'].includes(o.status)
+  ).length;
 
   const filteredOrders = orders.filter((o) => {
     const matchTab =
@@ -62,7 +70,7 @@ export const B2COrderDispatchTable = ({
           <div>
             <p className="text-[11px] font-semibold text-slate-400">Đang Đóng Gói Tại Chi Nhánh</p>
             <p className="text-2xl font-black font-mono text-blue-400 mt-1">{packingCount}</p>
-            <p className="text-[10px] text-blue-400">2 đơn cần quét gán mã Serial</p>
+            <p className="text-[10px] text-blue-400">{needSerialCount} đơn cần quét gán mã Serial</p>
           </div>
           <div className="w-10 h-10 rounded-xl bg-blue-500/10 text-blue-400 flex items-center justify-center">
             <Package className="w-5 h-5" />
@@ -73,7 +81,7 @@ export const B2COrderDispatchTable = ({
           <div>
             <p className="text-[11px] font-semibold text-slate-400">Sẵn Sàng Giao Hàng</p>
             <p className="text-2xl font-black font-mono text-emerald-400 mt-1">{readyCount}</p>
-            <p className="text-[10px] text-emerald-400">3 đơn Click &amp; Collect nhận tại shop</p>
+            <p className="text-[10px] text-emerald-400">{clickCollectReadyCount} đơn Click &amp; Collect nhận tại shop</p>
           </div>
           <div className="w-10 h-10 rounded-xl bg-emerald-500/10 text-emerald-400 flex items-center justify-center">
             <Truck className="w-5 h-5" />
@@ -278,9 +286,21 @@ export const B2COrderDispatchTable = ({
                             </button>
                           )}
 
-                          {order.status === 'READY_FOR_SHIPPING' && (
-                            <span className="text-[11px] text-emerald-400 font-semibold">Đã đóng gói</span>
-                          )}
+                          {['READY_FOR_SHIPPING', 'READY_FOR_PICKUP', 'SHIPPING'].includes(order.status) && onCompleteOrder ? (
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                onCompleteOrder(order);
+                              }}
+                              className="px-2.5 py-1 bg-emerald-600 hover:bg-emerald-500 text-white rounded-lg text-[11px] font-bold inline-flex items-center gap-1 transition-colors cursor-pointer"
+                            >
+                              <CheckCircle2 className="w-3 h-3" />
+                              <span>Giao xong</span>
+                            </button>
+                          ) : order.status === 'COMPLETED' ? (
+                            <span className="text-[11px] text-emerald-400 font-semibold">Hoàn tất</span>
+                          ) : null}
                         </div>
                       </td>
                     </tr>

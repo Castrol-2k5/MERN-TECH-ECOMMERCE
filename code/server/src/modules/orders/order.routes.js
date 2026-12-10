@@ -75,11 +75,11 @@ router.get(
   OrderController.getBranchAlerts
 );
 
-// 5. Điều phối đơn hàng sang chi nhánh (SUPER_ADMIN, BRANCH_MANAGER)
+// 5. Điều phối đơn hàng sang chi nhánh (Chỉ SUPER_ADMIN / HQ)
 router.patch(
   '/:id/allocate',
   protect,
-  authorize(USER_ROLES.SUPER_ADMIN, USER_ROLES.BRANCH_MANAGER),
+  authorize(USER_ROLES.SUPER_ADMIN),
   validateDto(allocateOrderSchema),
   OrderController.allocateOrder
 );
