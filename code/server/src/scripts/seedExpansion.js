@@ -2478,6 +2478,229 @@ export async function seedExpansionData({
     }
   });
 
+  // ----------------------------------------------------
+  // 7. Dữ liệu bổ sung bao phủ toàn bộ luồng Khách hàng (Customer & Storefront)
+  // ----------------------------------------------------
+  const cusUnrevItemId = new mongoose.Types.ObjectId();
+  const cusShipItemId = new mongoose.Types.ObjectId();
+  const cusPartRetItem1Id = new mongoose.Types.ObjectId();
+  const cusPartRetItem2Id = new mongoose.Types.ObjectId();
+  const cusRetItemId = new mongoose.Types.ObjectId();
+
+  const [cusUnrevOrder, cusShipOrder, cusPartRetOrder, cusRetOrder] = await Order.create([
+    {
+      orderCode: 'ORD-B2C-CUS-UNREV-01',
+      orderType: ORDER_TYPES.B2C_ONLINE,
+      fulfillmentMethod: FULFILLMENT_METHODS.DELIVERY,
+      branchId: branchQ1._id,
+      staffId: staff2Q1User._id,
+      customerId: customerUser._id,
+      customerInfo: {
+        fullName: customerUser.fullName,
+        phone: customerUser.phone,
+        address: '45 Võ Văn Ngân, Phường Linh Chiểu, TP. Thủ Đức, TP.HCM'
+      },
+      shippingAddress: {
+        fullName: customerUser.fullName,
+        phone: customerUser.phone,
+        address: '45 Võ Văn Ngân, Phường Linh Chiểu, TP. Thủ Đức, TP.HCM'
+      },
+      items: [
+        {
+          _id: cusUnrevItemId,
+          productId: pMap['iphone-16-pro-max']._id,
+          productSkuId: p6Sku1Id,
+          productName: pMap['iphone-16-pro-max'].name,
+          sku: ip16Sku.sku,
+          quantity: 1,
+          unitPrice: ip16Sku.salePrice,
+          costPrice: ip16Sku.costPrice,
+          subtotal: ip16Sku.salePrice,
+          serialsAssigned: ['IP16PM-CUS-UNREVIEWED-01']
+        }
+      ],
+      totalAmount: ip16Sku.salePrice,
+      paymentMethod: PAYMENT_METHODS.VNPAY,
+      paymentStatus: PAYMENT_STATUS.PAID,
+      orderStatus: ORDER_STATUS.COMPLETED,
+      completedAt: daysAgo(2),
+      createdAt: daysAgo(2)
+    },
+    {
+      orderCode: 'ORD-B2C-CUS-SHIP-01',
+      orderType: ORDER_TYPES.B2C_ONLINE,
+      fulfillmentMethod: FULFILLMENT_METHODS.DELIVERY,
+      branchId: branchQ1._id,
+      staffId: staff2Q1User._id,
+      customerId: customerUser._id,
+      customerInfo: {
+        fullName: customerUser.fullName,
+        phone: customerUser.phone,
+        address: '123 Nguyễn Thị Minh Khai, Phường Bến Thành, Quận 1, TP.HCM'
+      },
+      shippingAddress: {
+        fullName: customerUser.fullName,
+        phone: customerUser.phone,
+        address: '123 Nguyễn Thị Minh Khai, Phường Bến Thành, Quận 1, TP.HCM'
+      },
+      items: [
+        {
+          _id: cusShipItemId,
+          productId: pMap['iphone-16-pro-max']._id,
+          productSkuId: p6Sku1Id,
+          productName: pMap['iphone-16-pro-max'].name,
+          sku: ip16Sku.sku,
+          quantity: 1,
+          unitPrice: ip16Sku.salePrice,
+          costPrice: ip16Sku.costPrice,
+          subtotal: ip16Sku.salePrice,
+          serialsAssigned: ['IP16PM-CUS-SHIPPING-01']
+        }
+      ],
+      totalAmount: ip16Sku.salePrice,
+      paymentMethod: PAYMENT_METHODS.VNPAY,
+      paymentStatus: PAYMENT_STATUS.PAID,
+      orderStatus: ORDER_STATUS.SHIPPING,
+      createdAt: daysAgo(1)
+    },
+    {
+      orderCode: 'ORD-B2C-CUS-PARTRET-01',
+      orderType: ORDER_TYPES.B2C_ONLINE,
+      fulfillmentMethod: FULFILLMENT_METHODS.DELIVERY,
+      branchId: branchQ1._id,
+      staffId: staffQ1User._id,
+      customerId: customerUser._id,
+      customerInfo: {
+        fullName: customerUser.fullName,
+        phone: customerUser.phone,
+        address: '45 Võ Văn Ngân, Phường Linh Chiểu, TP. Thủ Đức, TP.HCM'
+      },
+      items: [
+        {
+          _id: cusPartRetItem1Id,
+          productId: pMap['iphone-16-pro-max']._id,
+          productSkuId: p6Sku1Id,
+          productName: pMap['iphone-16-pro-max'].name,
+          sku: ip16Sku.sku,
+          quantity: 1,
+          unitPrice: ip16Sku.salePrice,
+          costPrice: ip16Sku.costPrice,
+          subtotal: ip16Sku.salePrice,
+          serialsAssigned: ['IP16PM-CUS-PARTRET-01']
+        },
+        {
+          _id: cusPartRetItem2Id,
+          productId: pMap['chuot-logitech-g502-hero']._id,
+          productSkuId: p21Sku1Id,
+          productName: pMap['chuot-logitech-g502-hero'].name,
+          sku: g502Sku.sku,
+          quantity: 1,
+          unitPrice: g502Sku.salePrice,
+          costPrice: g502Sku.costPrice,
+          subtotal: g502Sku.salePrice,
+          returnedQuantity: 1,
+          serialsAssigned: []
+        }
+      ],
+      totalAmount: ip16Sku.salePrice + g502Sku.salePrice,
+      refundedAmount: g502Sku.salePrice,
+      paymentMethod: PAYMENT_METHODS.VNPAY,
+      paymentStatus: PAYMENT_STATUS.PAID,
+      orderStatus: ORDER_STATUS.PARTIALLY_RETURNED,
+      completedAt: daysAgo(4),
+      createdAt: daysAgo(4)
+    },
+    {
+      orderCode: 'ORD-B2C-CUS-RET-01',
+      orderType: ORDER_TYPES.B2C_ONLINE,
+      fulfillmentMethod: FULFILLMENT_METHODS.CLICK_COLLECT,
+      branchId: branchQ1._id,
+      staffId: staffQ1User._id,
+      customerId: customerUser._id,
+      customerInfo: {
+        fullName: customerUser.fullName,
+        phone: customerUser.phone,
+        address: 'Nhận tại cửa hàng Quận 1'
+      },
+      items: [
+        {
+          _id: cusRetItemId,
+          productId: pMap['iphone-16-pro-max']._id,
+          productSkuId: p6Sku1Id,
+          productName: pMap['iphone-16-pro-max'].name,
+          sku: ip16Sku.sku,
+          quantity: 1,
+          unitPrice: ip16Sku.salePrice,
+          costPrice: ip16Sku.costPrice,
+          subtotal: ip16Sku.salePrice,
+          returnedQuantity: 1,
+          serialsAssigned: ['IP16PM-CUS-RET-01']
+        }
+      ],
+      totalAmount: ip16Sku.salePrice,
+      refundedAmount: ip16Sku.salePrice,
+      paymentMethod: PAYMENT_METHODS.CASH,
+      paymentStatus: PAYMENT_STATUS.REFUNDED,
+      orderStatus: ORDER_STATUS.RETURNED,
+      completedAt: daysAgo(5),
+      createdAt: daysAgo(5)
+    }
+  ]);
+
+  await Serial.create([
+    {
+      serialNumber: 'IP16PM-CUS-UNREVIEWED-01',
+      productId: pMap['iphone-16-pro-max']._id,
+      productSkuId: p6Sku1Id,
+      branchId: branchQ1._id,
+      orderId: cusUnrevOrder._id,
+      orderItemId: cusUnrevItemId,
+      status: SERIAL_STATUS.SOLD,
+      soldAt: daysAgo(2)
+    },
+    {
+      serialNumber: 'IP16PM-CUS-SHIPPING-01',
+      productId: pMap['iphone-16-pro-max']._id,
+      productSkuId: p6Sku1Id,
+      branchId: branchQ1._id,
+      orderId: cusShipOrder._id,
+      orderItemId: cusShipItemId,
+      status: SERIAL_STATUS.SOLD,
+      soldAt: daysAgo(1)
+    },
+    {
+      serialNumber: 'IP16PM-CUS-PARTRET-01',
+      productId: pMap['iphone-16-pro-max']._id,
+      productSkuId: p6Sku1Id,
+      branchId: branchQ1._id,
+      orderId: cusPartRetOrder._id,
+      orderItemId: cusPartRetItem1Id,
+      status: SERIAL_STATUS.SOLD,
+      soldAt: daysAgo(4)
+    },
+    {
+      serialNumber: 'IP16PM-CUS-RET-01',
+      productId: pMap['iphone-16-pro-max']._id,
+      productSkuId: p6Sku1Id,
+      branchId: branchQ1._id,
+      orderId: cusRetOrder._id,
+      orderItemId: cusRetItemId,
+      status: SERIAL_STATUS.DEFECTIVE,
+      soldAt: daysAgo(5)
+    }
+  ]);
+
+  await OrderReview.create({
+    orderId: posOmniOrder._id,
+    orderCode: posOmniOrder.orderCode,
+    branchId: branchQ1._id,
+    staffId: staffQ1User._id,
+    customerId: customerUser._id,
+    rating: 4,
+    tags: ['Máy nguyên seal', 'Chi nhánh sạch đẹp'],
+    comment: 'iPhone 16 Pro Max nguyên seal, nhận máy nhanh tại Showroom Q1.'
+  });
+
   void shiftCashOrder;
   void partialReturnOrder;
 }

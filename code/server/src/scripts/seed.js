@@ -242,6 +242,23 @@ export async function seedDatabase({ connect = true, disconnect = true } = {}) {
       passwordHash: '123456',
       role: USER_ROLES.CUSTOMER,
       branchId: null,
+      address: '45 Võ Văn Ngân, Phường Linh Chiểu, TP. Thủ Đức, TP.HCM',
+      addresses: [
+        {
+          label: 'Nhà riêng',
+          recipientName: 'Hoàng Khách Hàng',
+          phone: '0909000005',
+          address: '45 Võ Văn Ngân, Phường Linh Chiểu, TP. Thủ Đức, TP.HCM',
+          isDefault: true
+        },
+        {
+          label: 'Văn phòng',
+          recipientName: 'Hoàng Khách Hàng',
+          phone: '0909000005',
+          address: '123 Nguyễn Thị Minh Khai, Phường Bến Thành, Quận 1, TP.HCM',
+          isDefault: false
+        }
+      ],
       isActive: true
     }
   ]);

@@ -39,6 +39,7 @@ export const CheckoutSuccessPage = () => {
   };
 
   const isClickAndCollect =
+    orderState?.fulfillmentMethod === 'CLICK_COLLECT' ||
     orderState?.orderType === 'CLICK_COLLECT' ||
     (typeof orderState?.shippingAddress === 'string' &&
       (orderState.shippingAddress.includes('Click & Collect') ||
