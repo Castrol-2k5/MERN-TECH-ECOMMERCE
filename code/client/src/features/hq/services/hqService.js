@@ -26,6 +26,11 @@ export const hqService = {
     return response?.data || response;
   },
 
+  async executeBatchReplenishment(payload) {
+    const response = await axiosClient.post('/hq/supply-chain/replenish-batch', payload);
+    return response?.data || response;
+  },
+
   async getDeadStockSuggestions(agedDays = 30) {
     const response = await axiosClient.get('/hq/supply-chain/dead-stock-suggestions', {
       params: { agedDays }

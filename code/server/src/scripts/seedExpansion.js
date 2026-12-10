@@ -1,6 +1,11 @@
 import mongoose from 'mongoose';
 import {
+  Branch,
+  BRANCH_REGIONS,
+  Category,
+  Product,
   User,
+  USER_ROLES,
   BranchInventory,
   Serial,
   SERIAL_STATUS,
@@ -2615,7 +2620,7 @@ export async function seedExpansionData({
       orderType: ORDER_TYPES.B2C_ONLINE,
       fulfillmentMethod: FULFILLMENT_METHODS.CLICK_COLLECT,
       branchId: branchQ1._id,
-      staffId: staffQ1User._id,
+      staffId: staff2Q1User._id,
       customerId: customerUser._id,
       customerInfo: {
         fullName: customerUser.fullName,
@@ -2642,8 +2647,8 @@ export async function seedExpansionData({
       paymentMethod: PAYMENT_METHODS.CASH,
       paymentStatus: PAYMENT_STATUS.REFUNDED,
       orderStatus: ORDER_STATUS.RETURNED,
-      completedAt: daysAgo(5),
-      createdAt: daysAgo(5)
+      completedAt: daysAgo(6),
+      createdAt: daysAgo(6)
     }
   ]);
 
@@ -2701,6 +2706,151 @@ export async function seedExpansionData({
     comment: 'iPhone 16 Pro Max nguyên seal, nhận máy nhanh tại Showroom Q1.'
   });
 
+  // ----------------------------------------------------
+  // 8. Dữ liệu bổ sung bao phủ luồng SUPER_ADMIN (Nhóm 1.1, 1.2 & 2.1)
+  // ----------------------------------------------------
+  const inactiveVendor = await Vendor.create({
+    vendorCode: 'NCC-INACTIVE',
+    name: 'Công ty Phân Phối Cũ (Ngừng hợp tác)',
+    taxCode: '0309998888',
+    contactName: 'Nguyễn Văn Cũ',
+    phone: '02838889999',
+    email: 'old@vendor.vn',
+    address: 'Quận 10, TP.HCM',
+    paymentTermDays: 15,
+    totalPurchased: g502Sku.costPrice * 5,
+    totalPaid: 0,
+    outstandingDebt: g502Sku.costPrice * 5,
+    notes: 'Nhà cung cấp mẫu ở trạng thái Ngừng hợp tác (isActive: false)',
+    isActive: false
+  });
+
+  await PurchaseOrder.create([
+    {
+      poCode: 'PO-HQ-OVERDUE-01',
+      vendorId: inactiveVendor._id,
+      warehouseBranchId: branchHQ._id,
+      items: [
+        {
+          productId: pMap['chuot-logitech-g502-hero']._id,
+          productSkuId: p21Sku1Id,
+          sku: g502Sku.sku,
+          productName: pMap['chuot-logitech-g502-hero'].name,
+          isSerialManaged: false,
+          orderedQty: 5,
+          receivedQty: 5,
+          unitCost: g502Sku.costPrice,
+          subtotal: g502Sku.costPrice * 5,
+          serials: []
+        }
+      ],
+      totalAmount: g502Sku.costPrice * 5,
+      paidAmount: 0,
+      status: PO_STATUS.RECEIVED,
+      paymentStatus: PO_PAYMENT_STATUS.UNPAID,
+      createdBy: { userId: adminUser._id, fullName: adminUser.fullName },
+      receivedBy: { userId: adminUser._id, fullName: adminUser.fullName },
+      receivedAt: daysAgo(35),
+      createdAt: daysAgo(36),
+      notes: 'Phiếu nhập mẫu quá hạn thanh toán (>30 ngày) để test badge Quá hạn & trả nợ'
+    },
+    {
+      poCode: 'PO-HQ-DRAFT-01',
+      vendorId: vendorFpt._id,
+      warehouseBranchId: branchHQ._id,
+      items: [
+        {
+          productId: pMap['iphone-16-pro-max']._id,
+          productSkuId: p6Sku1Id,
+          sku: ip16Sku.sku,
+          productName: pMap['iphone-16-pro-max'].name,
+          isSerialManaged: true,
+          orderedQty: 2,
+          receivedQty: 0,
+          unitCost: ip16Sku.costPrice,
+          subtotal: ip16Sku.costPrice * 2,
+          serials: []
+        }
+      ],
+      totalAmount: ip16Sku.costPrice * 2,
+      paidAmount: 0,
+      status: PO_STATUS.DRAFT,
+      paymentStatus: PO_PAYMENT_STATUS.UNPAID,
+      createdBy: { userId: adminUser._id, fullName: adminUser.fullName },
+      notes: 'Phiếu nháp mẫu để test Nhận hàng / Sinh mã Serial mẫu / Hủy PO'
+    }
+  ]);
+
+  void inactiveVendor;
+  await Branch.create({
+    branchCode: 'BR-Q7',
+    name: 'Chi nhánh Quận 7 - Phú Mỹ Hưng (Tạm ngưng)',
+    address: '101 Tôn Dật Tiên, Phường Tân Phú, Quận 7, TP.HCM',
+    phone: '02837750003',
+    location: {
+      type: 'Point',
+      coordinates: [106.7219, 10.7295]
+    },
+    isHeadquarter: false,
+    isWarehouse: false,
+    region: BRANCH_REGIONS.HCM,
+    monthlyRevenueTarget: 200000000,
+    bankInfo: {
+      bankBin: '970422',
+      bankName: 'MB Bank (MB)',
+      accountNumber: '0909007007',
+      accountName: 'CONG TY TECHONE CHI NHANH Q7'
+    },
+    isActive: false
+  });
+
+  await User.create({
+    fullName: 'Phạm Tạm Khóa (Test RBAC)',
+    email: 'locked.staff@techstore.com',
+    phone: '0909000099',
+    passwordHash: '123456',
+    role: USER_ROLES.STAFF,
+    branchId: branchTDuc._id,
+    monthlyKpiTarget: 80000000,
+    commissionRate: 0.5,
+    isActive: false
+  });
+
+  const emptyCat = await Category.create({
+    name: 'Cáp sạc & Adapter (Test xóa)',
+    slug: 'cap-sac-adapter-test',
+    parentId: null,
+    attributeKeys: ['cong_suat'],
+    isActive: true
+  });
+
+  await Product.create({
+    name: 'Cáp USB-C Thunderbolt 4 (Ngừng KD)',
+    slug: 'cap-usbc-thunderbolt-4-hidden',
+    brand: 'Belkin',
+    unit: 'Sợi',
+    categoryId: pMap['chuot-logitech-g502-hero'].categoryId,
+    description: 'Sản phẩm mẫu ở trạng thái Đã ẩn (isActive: false) để test AdminProductsPage.',
+    isSerialManaged: false,
+    isActive: false,
+    images: [],
+    attributes: [],
+    options: [],
+    skus: [
+      {
+        sku: 'CAB-TB4-HIDDEN',
+        price: 890000,
+        salePrice: 890000,
+        costPrice: 450000,
+        images: [],
+        optionValues: [],
+        isDefault: true,
+        isActive: true
+      }
+    ]
+  });
+
+  void emptyCat;
   void shiftCashOrder;
   void partialReturnOrder;
 }

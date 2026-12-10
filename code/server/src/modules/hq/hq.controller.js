@@ -51,6 +51,15 @@ export class HqController {
     });
   });
 
+  static executeBatchReplenishment = catchAsync(async (req, res) => {
+    const transfer = await SupplyChainService.executeBatchReplenishment(req.body, req.user);
+    return sendSuccess(res, {
+      statusCode: 201,
+      message: 'Đã tạo phiếu điều chuyển gộp Multi-SKU từ Kho Tổng HQ',
+      data: { transfer }
+    });
+  });
+
   static getDeadStockSuggestions = catchAsync(async (req, res) => {
     const data = await SupplyChainService.getDeadStockBalancingSuggestions(req.query.agedDays);
     return sendSuccess(res, {

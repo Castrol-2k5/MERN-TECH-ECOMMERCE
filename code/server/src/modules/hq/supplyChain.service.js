@@ -1,6 +1,7 @@
 import mongoose from 'mongoose';
 import { Branch } from '../branches/branch.model.js';
 import { BranchInventory } from '../inventory/inventory.model.js';
+import { StockTransfer, TRANSFER_STATUS } from '../inventory/stockTransfer.model.js';
 import { InventoryService } from '../inventory/inventory.service.js';
 import { Product } from '../products/product.model.js';
 import { Serial, SERIAL_STATUS } from '../serials/serial.model.js';
@@ -132,7 +133,7 @@ export class SupplyChainService {
       return { hqBranch: null, suggestions: [], total: 0 };
     }
 
-    const [lowBranchInvs, hqInvs] = await Promise.all([
+    const [lowBranchInvs, hqInvs, inTransitAgg] = await Promise.all([
       BranchInventory.find({
         branchId: { $ne: hqBranch._id },
         minStock: { $gt: 0 },
@@ -144,10 +145,38 @@ export class SupplyChainService {
       BranchInventory.find({
         branchId: hqBranch._id,
         quantity: { $gt: 0 }
-      }).lean()
+      }).lean(),
+      StockTransfer.aggregate([
+        { $match: { status: TRANSFER_STATUS.IN_TRANSIT } },
+        {
+          $project: {
+            destinationBranchId: 1,
+            lines: {
+              $cond: [
+                { $gt: [{ $size: { $ifNull: ['$items', []] } }, 0] },
+                '$items',
+                [{ productSkuId: '$productSkuId', quantity: '$quantity' }]
+              ]
+            }
+          }
+        },
+        { $unwind: '$lines' },
+        {
+          $group: {
+            _id: {
+              branchId: '$destinationBranchId',
+              productSkuId: '$lines.productSkuId'
+            },
+            inTransitQty: { $sum: '$lines.quantity' }
+          }
+        }
+      ])
     ]);
 
     const hqStockMap = new Map(hqInvs.map((inv) => [String(inv.productSkuId), Number(inv.quantity || 0)]));
+    const inTransitMap = new Map(
+      inTransitAgg.map((row) => [`${row._id.branchId}:${row._id.productSkuId}`, Number(row.inTransitQty || 0)])
+    );
 
     const suggestions = [];
     for (const inv of lowBranchInvs) {
@@ -158,11 +187,15 @@ export class SupplyChainService {
       const skuObj = (prod.skus || []).find((s) => String(s._id) === String(inv.productSkuId));
       if (!skuObj) continue;
 
+      const inTransitQty = inTransitMap.get(`${br._id}:${skuObj._id}`) || 0;
+      const effectiveStock = Number(inv.quantity || 0) + inTransitQty;
+      if (effectiveStock >= Number(inv.minStock || 0)) continue;
+
       const hqAvailable = hqStockMap.get(String(inv.productSkuId)) || 0;
       const neededQty =
-        Number(inv.maxStock || 0) > Number(inv.quantity || 0)
-          ? Number(inv.maxStock) - Number(inv.quantity)
-          : Number(inv.minStock) - Number(inv.quantity);
+        Number(inv.maxStock || 0) > effectiveStock
+          ? Number(inv.maxStock) - effectiveStock
+          : Number(inv.minStock) - effectiveStock;
 
       const recommendedQty = hqAvailable > 0 ? Math.min(neededQty, hqAvailable) : 0;
 
@@ -176,8 +209,10 @@ export class SupplyChainService {
         productName: prod.name,
         productSkuId: skuObj._id,
         sku: skuObj.sku,
+        costPrice: Number(skuObj.costPrice || 0),
         isSerialManaged: prod.isSerialManaged !== false,
         currentStock: Number(inv.quantity || 0),
+        inTransitQty,
         minStock: Number(inv.minStock || 0),
         maxStock: Number(inv.maxStock || 0),
         neededQty,
@@ -285,6 +320,74 @@ export class SupplyChainService {
       },
       currentUser,
       'INSUFFICIENT_HQ_SERIALS'
+    );
+  }
+
+  /**
+   * Xuất gộp nhiều SKU vào 1 phiếu StockTransfer duy nhất từ Kho HQ về 1 Chi nhánh
+   */
+  static async executeBatchReplenishment(dto, currentUser) {
+    let sourceBranchId = dto.sourceBranchId;
+    if (!sourceBranchId) {
+      const hq = await this.resolveDefaultHqBranch();
+      if (!hq) {
+        throw new AppError('Không tìm thấy Kho Tổng HQ đang hoạt động.', 404, 'WAREHOUSE_NOT_FOUND');
+      }
+      sourceBranchId = hq._id.toString();
+    }
+
+    if (sourceBranchId.toString() === dto.destinationBranchId.toString()) {
+      throw new AppError('Chi nhánh nguồn và chi nhánh nhận phải khác nhau.', 400, 'SAME_BRANCH_TRANSFER');
+    }
+
+    const preparedItems = [];
+    for (const rawItem of dto.items || []) {
+      const product = await Product.findById(rawItem.productId).lean();
+      if (!product) {
+        throw new AppError('Không tìm thấy sản phẩm trong danh sách điều chuyển.', 404, 'PRODUCT_NOT_FOUND');
+      }
+
+      let pickedSerials = Array.isArray(rawItem.serialNumbers)
+        ? rawItem.serialNumbers.map((s) => s.trim().toUpperCase()).filter(Boolean)
+        : [];
+
+      if (product.isSerialManaged !== false && pickedSerials.length === 0) {
+        const fifoSerials = await Serial.find({
+          branchId: sourceBranchId,
+          productSkuId: rawItem.productSkuId,
+          status: SERIAL_STATUS.IN_STOCK
+        })
+          .sort({ createdAt: 1 })
+          .limit(rawItem.quantity)
+          .select('serialNumber')
+          .lean();
+
+        if (fifoSerials.length < rawItem.quantity) {
+          throw new AppError(
+            `Kho HQ chỉ còn ${fifoSerials.length} máy Serial khả dụng cho sản phẩm '${product.name}' (cần ${rawItem.quantity}).`,
+            400,
+            'INSUFFICIENT_HQ_SERIALS'
+          );
+        }
+        pickedSerials = fifoSerials.map((s) => s.serialNumber);
+      }
+
+      preparedItems.push({
+        productId: rawItem.productId,
+        productSkuId: rawItem.productSkuId,
+        quantity: rawItem.quantity,
+        serialNumbers: pickedSerials
+      });
+    }
+
+    return InventoryService.createTransfer(
+      {
+        sourceBranchId,
+        destinationBranchId: dto.destinationBranchId,
+        items: preparedItems,
+        notes: dto.notes || `HQ Auto-Replenishment gộp ${preparedItems.length} SKU theo định mức Min/Max`
+      },
+      currentUser
     );
   }
 

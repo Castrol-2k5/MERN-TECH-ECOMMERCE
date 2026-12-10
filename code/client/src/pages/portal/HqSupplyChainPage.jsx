@@ -1,16 +1,22 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useMemo } from 'react';
+import { useNavigate } from 'react-router-dom';
 import {
   ArrowLeftRight,
   SlidersHorizontal,
   Zap,
   RefreshCw,
   Save,
-  Boxes
+  Boxes,
+  Search,
+  ShoppingCart,
+  PackageCheck
 } from 'lucide-react';
 import { hqService } from '../../features/hq/services/hqService.js';
 import { branchService } from '../../features/branches/services/branchService.js';
+import DataTablePagination from '../../components/common/DataTablePagination.jsx';
 
 export const HqSupplyChainPage = () => {
+  const navigate = useNavigate();
   const [activeTab, setActiveTab] = useState('REPLENISH'); // 'REPLENISH' | 'DEAD_STOCK' | 'THRESHOLDS'
   const [hqBranch, setHqBranch] = useState(null);
   const [replenishments, setReplenishments] = useState([]);
@@ -19,6 +25,9 @@ export const HqSupplyChainPage = () => {
   const [branches, setBranches] = useState([]);
   const [branchFilter, setBranchFilter] = useState('ALL');
   const [searchTerm, setSearchTerm] = useState('');
+  const [selectedRepKeys, setSelectedRepKeys] = useState([]);
+  const [currentPage, setCurrentPage] = useState(1);
+  const [pageSize, setPageSize] = useState(10);
   const [editedMap, setEditedMap] = useState({});
   const [loading, setLoading] = useState(true);
   const [busyKey, setBusyKey] = useState('');
@@ -44,6 +53,7 @@ export const HqSupplyChainPage = () => {
       setThresholds(thrRes?.items || []);
       setBranches(brList || []);
       setEditedMap({});
+      setSelectedRepKeys([]);
     } catch (err) {
       showToast('error', err.response?.data?.message || err.message || 'Lỗi tải dữ liệu điều phối chuỗi cung ứng.');
     } finally {
@@ -118,6 +128,53 @@ export const HqSupplyChainPage = () => {
     }
   };
 
+  const handleBatchReplenish = async (targetItems) => {
+    if (!targetItems || targetItems.length === 0) return;
+    setBusyKey('batch-replenish');
+    try {
+      // Nhóm theo từng chi nhánh đích để mỗi chi nhánh chỉ tạo đúng 1 phiếu chuyển kho Multi-SKU
+      const byDest = new Map();
+      for (const item of targetItems) {
+        const destId = String(item.destinationBranchId);
+        if (!byDest.has(destId)) {
+          byDest.set(destId, {
+            sourceBranchId: item.sourceBranchId,
+            destinationBranchId: destId,
+            destinationBranchCode: item.destinationBranchCode,
+            items: []
+          });
+        }
+        byDest.get(destId).items.push({
+          productId: item.productId,
+          productSkuId: item.productSkuId,
+          quantity: item.recommendedQty
+        });
+      }
+
+      const createdCodes = [];
+      for (const group of byDest.values()) {
+        const res = await hqService.executeBatchReplenishment({
+          sourceBranchId: group.sourceBranchId,
+          destinationBranchId: group.destinationBranchId,
+          items: group.items
+        });
+        if (res?.transfer?.transferCode) {
+          createdCodes.push(`${group.destinationBranchCode}: ${res.transfer.transferCode}`);
+        }
+      }
+
+      showToast(
+        'success',
+        `Đã xuất gộp ${targetItems.length} SKU thành ${byDest.size} phiếu chuyển kho (${createdCodes.join(', ')}).`
+      );
+      await fetchAll();
+    } catch (err) {
+      showToast('error', err.response?.data?.message || err.message || 'Không thể xuất gộp chuyển kho.');
+    } finally {
+      setBusyKey('');
+    }
+  };
+
   const handleThresholdEdit = (row, field, value) => {
     const k = `${row.branchId}-${row.productSkuId}`;
     const num = Math.max(0, parseInt(value, 10) || 0);
@@ -134,9 +191,17 @@ export const HqSupplyChainPage = () => {
     });
   };
 
+  const hasInvalidThreshold = Object.values(editedMap).some(
+    (it) => Number(it.maxStock) > 0 && Number(it.maxStock) < Number(it.minStock)
+  );
+
   const handleSaveThresholds = async () => {
     const items = Object.values(editedMap);
     if (items.length === 0) return;
+    if (hasInvalidThreshold) {
+      showToast('error', 'Có dòng cấu hình Max Stock nhỏ hơn Min Stock. Vui lòng kiểm tra lại.');
+      return;
+    }
     setBusyKey('save-thresholds');
     try {
       await hqService.updateThresholds(items);
@@ -150,6 +215,85 @@ export const HqSupplyChainPage = () => {
   };
 
   const editedCount = Object.keys(editedMap).length;
+
+  const filteredReplenishments = useMemo(() => {
+    const q = searchTerm.trim().toLowerCase();
+    return replenishments.filter((sug) => {
+      if (branchFilter !== 'ALL' && String(sug.destinationBranchId) !== String(branchFilter)) return false;
+      if (!q) return true;
+      return (
+        sug.productName?.toLowerCase().includes(q) ||
+        sug.sku?.toLowerCase().includes(q) ||
+        sug.destinationBranchCode?.toLowerCase().includes(q) ||
+        sug.destinationBranchName?.toLowerCase().includes(q)
+      );
+    });
+  }, [replenishments, branchFilter, searchTerm]);
+
+  const filteredDeadStocks = useMemo(() => {
+    const q = searchTerm.trim().toLowerCase();
+    return deadStocks.filter((pair) => {
+      if (
+        branchFilter !== 'ALL' &&
+        String(pair.sourceBranchId) !== String(branchFilter) &&
+        String(pair.destinationBranchId) !== String(branchFilter)
+      ) {
+        return false;
+      }
+      if (!q) return true;
+      return (
+        pair.productName?.toLowerCase().includes(q) ||
+        pair.sku?.toLowerCase().includes(q) ||
+        pair.sourceBranchCode?.toLowerCase().includes(q) ||
+        pair.destinationBranchCode?.toLowerCase().includes(q)
+      );
+    });
+  }, [deadStocks, branchFilter, searchTerm]);
+
+  const filteredThresholds = useMemo(() => {
+    const q = searchTerm.trim().toLowerCase();
+    return thresholds.filter((row) => {
+      if (branchFilter !== 'ALL' && String(row.branchId) !== String(branchFilter)) return false;
+      if (!q) return true;
+      return (
+        row.productName?.toLowerCase().includes(q) ||
+        row.sku?.toLowerCase().includes(q) ||
+        row.branchCode?.toLowerCase().includes(q)
+      );
+    });
+  }, [thresholds, branchFilter, searchTerm]);
+
+  const activeTotalItems =
+    activeTab === 'REPLENISH'
+      ? filteredReplenishments.length
+      : activeTab === 'DEAD_STOCK'
+      ? filteredDeadStocks.length
+      : filteredThresholds.length;
+
+  const paginatedReplenishments = filteredReplenishments.slice(
+    (currentPage - 1) * pageSize,
+    currentPage * pageSize
+  );
+  const paginatedDeadStocks = filteredDeadStocks.slice(
+    (currentPage - 1) * pageSize,
+    currentPage * pageSize
+  );
+  const paginatedThresholds = filteredThresholds.slice(
+    (currentPage - 1) * pageSize,
+    currentPage * pageSize
+  );
+
+  const selectedRepItems = useMemo(() => {
+    const keySet = new Set(selectedRepKeys);
+    return filteredReplenishments.filter(
+      (sug) => sug.canFulfillFromHq && keySet.has(`rep-${sug.destinationBranchId}-${sug.productSkuId}`)
+    );
+  }, [filteredReplenishments, selectedRepKeys]);
+
+  const fulfillableInFilter = useMemo(
+    () => filteredReplenishments.filter((sug) => sug.canFulfillFromHq),
+    [filteredReplenishments]
+  );
 
   return (
     <div className="space-y-5 font-sans text-slate-100">
@@ -196,7 +340,10 @@ export const HqSupplyChainPage = () => {
       <div className="flex flex-wrap items-center gap-2 bg-slate-900 p-1 rounded-xl border border-slate-800 w-fit">
         <button
           type="button"
-          onClick={() => setActiveTab('REPLENISH')}
+          onClick={() => {
+            setActiveTab('REPLENISH');
+            setCurrentPage(1);
+          }}
           className={`px-3.5 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1.5 cursor-pointer ${
             activeTab === 'REPLENISH' ? 'bg-blue-600 text-white' : 'text-slate-400 hover:text-white'
           }`}
@@ -206,7 +353,10 @@ export const HqSupplyChainPage = () => {
         </button>
         <button
           type="button"
-          onClick={() => setActiveTab('DEAD_STOCK')}
+          onClick={() => {
+            setActiveTab('DEAD_STOCK');
+            setCurrentPage(1);
+          }}
           className={`px-3.5 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1.5 cursor-pointer ${
             activeTab === 'DEAD_STOCK' ? 'bg-blue-600 text-white' : 'text-slate-400 hover:text-white'
           }`}
@@ -216,7 +366,10 @@ export const HqSupplyChainPage = () => {
         </button>
         <button
           type="button"
-          onClick={() => setActiveTab('THRESHOLDS')}
+          onClick={() => {
+            setActiveTab('THRESHOLDS');
+            setCurrentPage(1);
+          }}
           className={`px-3.5 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1.5 cursor-pointer ${
             activeTab === 'THRESHOLDS' ? 'bg-blue-600 text-white' : 'text-slate-400 hover:text-white'
           }`}
@@ -226,12 +379,115 @@ export const HqSupplyChainPage = () => {
         </button>
       </div>
 
+      {/* Shared Filter Bar across all 3 tabs */}
+      <div className="flex flex-wrap items-center justify-between gap-3 bg-slate-900 border border-slate-800 rounded-2xl p-3.5">
+        <div className="flex flex-wrap items-center gap-2">
+          <select
+            value={branchFilter}
+            onChange={(e) => {
+              setBranchFilter(e.target.value);
+              setCurrentPage(1);
+            }}
+            className="px-3 py-1.5 bg-slate-950 border border-slate-700 rounded-lg text-xs text-slate-200 cursor-pointer"
+          >
+            <option value="ALL">Tất cả chi nhánh</option>
+            {branches
+              .filter((b) => activeTab === 'THRESHOLDS' || (!b.isHeadquarter && b.branchCode !== 'BR-HQ'))
+              .map((b) => (
+                <option key={b._id} value={b._id}>
+                  {b.branchCode} - {b.name}
+                </option>
+              ))}
+          </select>
+
+          <div className="relative">
+            <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-2 pointer-events-none" />
+            <input
+              type="text"
+              value={searchTerm}
+              onChange={(e) => {
+                setSearchTerm(e.target.value);
+                setCurrentPage(1);
+              }}
+              placeholder="Tìm theo SKU, tên SP, chi nhánh..."
+              className="pl-8 pr-3 py-1.5 bg-slate-950 border border-slate-700 rounded-lg text-xs text-slate-200 w-64 focus:outline-none focus:border-blue-500"
+            />
+          </div>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          {activeTab === 'REPLENISH' && selectedRepItems.length > 0 && (
+            <button
+              type="button"
+              disabled={busyKey === 'batch-replenish'}
+              onClick={() => handleBatchReplenish(selectedRepItems)}
+              className="px-3.5 py-1.5 bg-emerald-600 hover:bg-emerald-500 disabled:bg-slate-800 text-white rounded-xl text-xs font-bold flex items-center gap-1.5 cursor-pointer"
+            >
+              <PackageCheck className="w-3.5 h-3.5" />
+              <span>
+                {busyKey === 'batch-replenish'
+                  ? 'Đang xuất gộp...'
+                  : `Xuất gộp ${selectedRepItems.length} SKU đã chọn -> 1 phiếu`}
+              </span>
+            </button>
+          )}
+
+          {activeTab === 'REPLENISH' && branchFilter !== 'ALL' && fulfillableInFilter.length > 1 && (
+            <button
+              type="button"
+              disabled={busyKey === 'batch-replenish'}
+              onClick={() => handleBatchReplenish(fulfillableInFilter)}
+              className="px-3.5 py-1.5 bg-blue-600 hover:bg-blue-500 disabled:bg-slate-800 text-white rounded-xl text-xs font-bold flex items-center gap-1.5 cursor-pointer"
+            >
+              <Zap className="w-3.5 h-3.5" />
+              <span>Xuất gộp tất cả ({fulfillableInFilter.length} SKU)</span>
+            </button>
+          )}
+
+          {activeTab === 'THRESHOLDS' && editedCount > 0 && (
+            <button
+              type="button"
+              disabled={busyKey === 'save-thresholds' || hasInvalidThreshold}
+              onClick={handleSaveThresholds}
+              className="px-4 py-1.5 bg-emerald-600 hover:bg-emerald-500 disabled:bg-slate-800 disabled:text-slate-500 text-white rounded-xl text-xs font-bold flex items-center gap-1.5 cursor-pointer"
+            >
+              <Save className="w-3.5 h-3.5" />
+              <span>
+                {hasInvalidThreshold ? 'Có dòng Max < Min' : `Lưu ${editedCount} thay đổi Min/Max`}
+              </span>
+            </button>
+          )}
+        </div>
+      </div>
+
       {/* Tab 1: Auto-Replenishment */}
       {activeTab === 'REPLENISH' && (
         <div className="bg-slate-900 border border-slate-800 rounded-2xl overflow-x-auto">
           <table className="w-full text-left text-xs text-slate-300">
             <thead>
               <tr className="bg-slate-950 border-b border-slate-800 text-[11px] font-bold text-slate-400 uppercase">
+                <th className="py-3 px-4 w-10">
+                  <input
+                    type="checkbox"
+                    checked={
+                      fulfillableInFilter.length > 0 &&
+                      fulfillableInFilter.every((s) =>
+                        selectedRepKeys.includes(`rep-${s.destinationBranchId}-${s.productSkuId}`)
+                      )
+                    }
+                    onChange={(e) => {
+                      if (e.target.checked) {
+                        setSelectedRepKeys(
+                          fulfillableInFilter.map((s) => `rep-${s.destinationBranchId}-${s.productSkuId}`)
+                        );
+                      } else {
+                        setSelectedRepKeys([]);
+                      }
+                    }}
+                    className="rounded accent-blue-500 cursor-pointer"
+                    title="Chọn tất cả SKU đủ hàng tại HQ"
+                  />
+                </th>
                 <th className="py-3 px-4">Chi nhánh cần bổ sung</th>
                 <th className="py-3 px-4">Sản phẩm / SKU</th>
                 <th className="py-3 px-4 text-right">Tồn CN / Min / Max</th>
@@ -241,17 +497,33 @@ export const HqSupplyChainPage = () => {
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-800/60">
-              {replenishments.length === 0 ? (
+              {paginatedReplenishments.length === 0 ? (
                 <tr>
-                  <td colSpan="6" className="py-8 text-center text-slate-500">
-                    Không có chi nhánh nào tụt dưới ngưỡng Min Stock đã cấu hình.
+                  <td colSpan="7" className="py-8 text-center text-slate-500">
+                    Không có chi nhánh nào tụt dưới ngưỡng Min Stock phù hợp bộ lọc.
                   </td>
                 </tr>
               ) : (
-                replenishments.map((sug) => {
+                paginatedReplenishments.map((sug) => {
                   const k = `rep-${sug.destinationBranchId}-${sug.productSkuId}`;
+                  const isChecked = selectedRepKeys.includes(k);
                   return (
                     <tr key={k} className="hover:bg-slate-800/30">
+                      <td className="py-3 px-4">
+                        <input
+                          type="checkbox"
+                          disabled={!sug.canFulfillFromHq}
+                          checked={isChecked}
+                          onChange={(e) => {
+                            if (e.target.checked) {
+                              setSelectedRepKeys((prev) => [...prev, k]);
+                            } else {
+                              setSelectedRepKeys((prev) => prev.filter((item) => item !== k));
+                            }
+                          }}
+                          className="rounded accent-blue-500 cursor-pointer disabled:opacity-30 disabled:cursor-not-allowed"
+                        />
+                      </td>
                       <td className="py-3 px-4">
                         <div className="font-bold text-white">{sug.destinationBranchName}</div>
                         <div className="text-[10px] font-mono text-cyan-400">{sug.destinationBranchCode}</div>
@@ -261,7 +533,11 @@ export const HqSupplyChainPage = () => {
                         <div className="text-[10px] font-mono text-amber-300">{sug.sku}</div>
                       </td>
                       <td className="py-3 px-4 text-right font-mono">
-                        <span className="text-rose-400 font-bold">{sug.currentStock}</span> / {sug.minStock} / {sug.maxStock || '--'}
+                        <span className="text-rose-400 font-bold">{sug.currentStock}</span>
+                        {sug.inTransitQty > 0 && (
+                          <span className="text-cyan-400 text-[10px] ml-1">(+{sug.inTransitQty} đi)</span>
+                        )}{' '}
+                        / {sug.minStock} / {sug.maxStock || '--'}
                       </td>
                       <td className="py-3 px-4 text-right font-mono text-emerald-400 font-bold">
                         {sug.hqAvailable}
@@ -280,7 +556,27 @@ export const HqSupplyChainPage = () => {
                             {busyKey === k ? 'Đang xuất...' : '1-Click Chuyển Từ HQ'}
                           </button>
                         ) : (
-                          <span className="text-[11px] text-rose-400 font-semibold">Kho HQ hết hàng</span>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              navigate('/portal/hq/procurement', {
+                                state: {
+                                  prefillItems: [
+                                    {
+                                      productId: sug.productId,
+                                      productSkuId: sug.productSkuId,
+                                      recommendedOrderQty: Math.max(5, sug.neededQty || 5),
+                                      costPrice: sug.costPrice || 0
+                                    }
+                                  ]
+                                }
+                              })
+                            }
+                            className="px-3 py-1.5 bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/40 text-amber-300 rounded-lg text-[11px] font-bold inline-flex items-center gap-1 cursor-pointer"
+                          >
+                            <ShoppingCart className="w-3 h-3" />
+                            <span>Đặt mua NCC</span>
+                          </button>
                         )}
                       </td>
                     </tr>
@@ -307,14 +603,14 @@ export const HqSupplyChainPage = () => {
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-800/60">
-              {deadStocks.length === 0 ? (
+              {paginatedDeadStocks.length === 0 ? (
                 <tr>
                   <td colSpan="6" className="py-8 text-center text-slate-500">
-                    Chưa phát hiện cặp chi nhánh cần luân chuyển hàng tồn chậm &gt; 30 ngày.
+                    Chưa phát hiện cặp chi nhánh cần luân chuyển hàng tồn chậm &gt; 30 ngày phù hợp bộ lọc.
                   </td>
                 </tr>
               ) : (
-                deadStocks.map((pair) => {
+                paginatedDeadStocks.map((pair) => {
                   const k = `reb-${pair.sourceBranchId}-${pair.destinationBranchId}-${pair.productSkuId}`;
                   return (
                     <tr key={k} className="hover:bg-slate-800/30">
@@ -359,68 +655,31 @@ export const HqSupplyChainPage = () => {
 
       {/* Tab 3: Configure Min/Max Thresholds */}
       {activeTab === 'THRESHOLDS' && (
-        <div className="space-y-3">
-          <div className="flex flex-wrap items-center justify-between gap-3 bg-slate-900 border border-slate-800 rounded-2xl p-3.5">
-            <div className="flex flex-wrap items-center gap-2">
-              <select
-                value={branchFilter}
-                onChange={(e) => {
-                  const val = e.target.value;
-                  setBranchFilter(val);
-                  fetchAll(val, searchTerm);
-                }}
-                className="px-3 py-1.5 bg-slate-950 border border-slate-700 rounded-lg text-xs"
-              >
-                <option value="ALL">Tất cả chi nhánh</option>
-                {branches.map((b) => (
-                  <option key={b._id} value={b._id}>
-                    {b.branchCode} - {b.name}
-                  </option>
-                ))}
-              </select>
-
-              <input
-                type="text"
-                value={searchTerm}
-                onChange={(e) => setSearchTerm(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter') fetchAll(branchFilter, searchTerm);
-                }}
-                placeholder="Lọc theo SKU hoặc tên sản phẩm..."
-                className="px-3 py-1.5 bg-slate-950 border border-slate-700 rounded-lg text-xs w-64"
-              />
-            </div>
-
-            {editedCount > 0 && (
-              <button
-                type="button"
-                disabled={busyKey === 'save-thresholds'}
-                onClick={handleSaveThresholds}
-                className="px-4 py-1.5 bg-emerald-600 hover:bg-emerald-500 text-white rounded-xl text-xs font-bold flex items-center gap-1.5 cursor-pointer"
-              >
-                <Save className="w-3.5 h-3.5" />
-                <span>Lưu {editedCount} thay đổi Min/Max</span>
-              </button>
-            )}
-          </div>
-
-          <div className="bg-slate-900 border border-slate-800 rounded-2xl overflow-x-auto">
-            <table className="w-full text-left text-xs text-slate-300">
-              <thead>
-                <tr className="bg-slate-950 border-b border-slate-800 text-[11px] font-bold text-slate-400 uppercase">
-                  <th className="py-2.5 px-4">Chi nhánh</th>
-                  <th className="py-2.5 px-4">Sản phẩm / SKU</th>
-                  <th className="py-2.5 px-4 text-right">Tồn hiện tại</th>
-                  <th className="py-2.5 px-4 text-right w-32">Min Stock</th>
-                  <th className="py-2.5 px-4 text-right w-32">Max Stock</th>
+        <div className="bg-slate-900 border border-slate-800 rounded-2xl overflow-x-auto">
+          <table className="w-full text-left text-xs text-slate-300">
+            <thead>
+              <tr className="bg-slate-950 border-b border-slate-800 text-[11px] font-bold text-slate-400 uppercase">
+                <th className="py-2.5 px-4">Chi nhánh</th>
+                <th className="py-2.5 px-4">Sản phẩm / SKU</th>
+                <th className="py-2.5 px-4 text-right">Tồn hiện tại</th>
+                <th className="py-2.5 px-4 text-right w-32">Min Stock</th>
+                <th className="py-2.5 px-4 text-right w-32">Max Stock</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-800/60">
+              {paginatedThresholds.length === 0 ? (
+                <tr>
+                  <td colSpan="5" className="py-8 text-center text-slate-500">
+                    Không có dòng định mức tồn kho nào phù hợp bộ lọc.
+                  </td>
                 </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-800/60">
-                {thresholds.map((row) => {
+              ) : (
+                paginatedThresholds.map((row) => {
                   const k = `${row.branchId}-${row.productSkuId}`;
                   const edited = editedMap[k];
                   const minVal = edited ? edited.minStock : row.minStock;
                   const maxVal = edited ? edited.maxStock : row.maxStock;
+                  const isInvalid = Number(maxVal) > 0 && Number(maxVal) < Number(minVal);
                   return (
                     <tr key={k} className="hover:bg-slate-800/30">
                       <td className="py-2.5 px-4 font-mono text-cyan-400">{row.branchCode}</td>
@@ -439,7 +698,9 @@ export const HqSupplyChainPage = () => {
                           min="0"
                           value={minVal}
                           onChange={(e) => handleThresholdEdit(row, 'minStock', e.target.value)}
-                          className="w-24 px-2 py-1 bg-slate-950 border border-slate-700 rounded-lg font-mono text-right"
+                          className={`w-24 px-2 py-1 bg-slate-950 border rounded-lg font-mono text-right ${
+                            isInvalid ? 'border-rose-500 text-rose-300' : 'border-slate-700'
+                          }`}
                         />
                       </td>
                       <td className="py-2.5 px-4 text-right">
@@ -448,17 +709,38 @@ export const HqSupplyChainPage = () => {
                           min="0"
                           value={maxVal}
                           onChange={(e) => handleThresholdEdit(row, 'maxStock', e.target.value)}
-                          className="w-24 px-2 py-1 bg-slate-950 border border-slate-700 rounded-lg font-mono text-right"
+                          className={`w-24 px-2 py-1 bg-slate-950 border rounded-lg font-mono text-right ${
+                            isInvalid ? 'border-rose-500 text-rose-300' : 'border-slate-700'
+                          }`}
                         />
                       </td>
                     </tr>
                   );
-                })}
-              </tbody>
-            </table>
-          </div>
+                })
+              )}
+            </tbody>
+          </table>
         </div>
       )}
+
+      <DataTablePagination
+        currentPage={currentPage}
+        pageSize={pageSize}
+        totalItems={activeTotalItems}
+        onPageChange={setCurrentPage}
+        onPageSizeChange={(newSize) => {
+          setPageSize(newSize);
+          setCurrentPage(1);
+        }}
+        variant="dark"
+        itemLabel={
+          activeTab === 'REPLENISH'
+            ? 'đề xuất cấp hàng'
+            : activeTab === 'DEAD_STOCK'
+            ? 'cặp luân chuyển'
+            : 'định mức'
+        }
+      />
     </div>
   );
 };

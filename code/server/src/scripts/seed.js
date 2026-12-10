@@ -1368,15 +1368,20 @@ export async function seedDatabase({ connect = true, disconnect = true } = {}) {
   console.log('📊 Seeding branch inventories...');
   const inventoryList = [];
 
-  // Hàm tiện ích tạo bản ghi inventory
+  // Hàm tiện ích tạo bản ghi inventory (kèm định mức Min/Max đồng bộ theo cấp kho)
   const addInv = (branchId, productSlug, skuId, quantity) => {
     const prod = pMap[productSlug];
     if (prod) {
+      const isHq = String(branchId) === String(branchHQ._id);
+      const minStock = isHq ? 5 : 3;
+      const maxStock = Math.max(isHq ? 20 : 10, Number(quantity || 0) + (isHq ? 10 : 5));
       inventoryList.push({
         branchId,
         productId: prod._id,
         productSkuId: skuId,
-        quantity
+        quantity,
+        minStock,
+        maxStock
       });
     }
   };
