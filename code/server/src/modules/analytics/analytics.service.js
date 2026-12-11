@@ -79,7 +79,9 @@ export class AnalyticsService {
     if (startDate || endDate) {
       matchFilter.createdAt = {};
       if (startDate) {
-        matchFilter.createdAt.$gte = new Date(startDate);
+        const start = new Date(startDate);
+        start.setHours(0, 0, 0, 0);
+        matchFilter.createdAt.$gte = start;
       }
       if (endDate) {
         const end = new Date(endDate);
@@ -92,11 +94,18 @@ export class AnalyticsService {
       startDate,
       endDate
     );
+    const targetPeriodMonths = startDate || endDate
+      ? Math.max(1, (currEnd.getFullYear() - currStart.getFullYear()) * 12 + currEnd.getMonth() - currStart.getMonth() + 1)
+      : 0;
 
     const revenueFilter = {
       ...matchFilter,
       orderStatus: { $in: ACTIVE_REVENUE_STATUSES }
     };
+    const filterSpanDays = startDate && endDate
+      ? (new Date(endDate).getTime() - new Date(startDate).getTime()) / (24 * 60 * 60 * 1000)
+      : Number.POSITIVE_INFINITY;
+    const chartDateFormat = filterSpanDays > 45 ? '%Y-%m' : '%d/%m';
 
     const currentWindowRevenueFilter = {
       ...(branchId && branchId !== 'ALL' ? { branchId: new mongoose.Types.ObjectId(branchId) } : {}),
@@ -169,7 +178,7 @@ export class AnalyticsService {
         {
           $group: {
             _id: {
-              day: { $dateToString: { format: '%d/%m', date: '$createdAt' } },
+              day: { $dateToString: { format: chartDateFormat, date: '$createdAt' } },
               orderType: '$orderType'
             },
             revenue: {
@@ -344,11 +353,11 @@ export class AnalyticsService {
       const bKey = b._id?.toString();
       const br = branchMap.get(bKey);
       const health = healthMap.get(bKey);
-      const currRevForGrowth = currWindowBranchMap.get(bKey) ?? b.revenue;
+      const currRevForGrowth = currWindowBranchMap.get(bKey) ?? 0;
       const prevRevForGrowth = prevBranchMap.get(bKey) || 0;
       const cogs = branchCogsMap.get(bKey) || 0;
-      const grossProfit = Math.max(0, b.revenue - cogs);
-      const target = Number(br?.monthlyRevenueTarget || 0);
+      const grossProfit = b.revenue - cogs;
+      const target = Number(br?.monthlyRevenueTarget || 0) * targetPeriodMonths;
 
       return {
         rank: String(idx + 1).padStart(2, '0'),
@@ -357,7 +366,9 @@ export class AnalyticsService {
         branch: br?.name || 'Chi nhánh ' + (idx + 1),
         revenueRaw: b.revenue,
         revenue: AnalyticsService.formatCompactVnd(b.revenue),
+        ordersRaw: b.orders,
         orders: b.orders.toLocaleString('vi-VN'),
+        aovRaw: Math.round(b.revenue / (b.orders || 1)),
         aov: AnalyticsService.formatCompactVnd(Math.round(b.revenue / (b.orders || 1))),
         returnRate: this.formatRatePct(health?.returnedOrCancelled || 0, health?.totalAllOrders || 0),
         growth: this.formatGrowthPct(currRevForGrowth, prevRevForGrowth),

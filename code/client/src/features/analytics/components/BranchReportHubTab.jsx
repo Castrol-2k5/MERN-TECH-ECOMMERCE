@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback } from 'react';
+import { useSelector } from 'react-redux';
 import {
   FileSpreadsheet,
   Printer,
@@ -12,6 +13,7 @@ import {
   Wallet
 } from 'lucide-react';
 import analyticsService from '../services/analyticsService.js';
+import { hqService } from '../../hq/services/hqService.js';
 import DataTablePagination from '../../../components/common/DataTablePagination.jsx';
 
 const REPORT_TEMPLATES = [
@@ -47,6 +49,8 @@ const formatCell = (val, format) => {
 };
 
 export const BranchReportHubTab = ({ branchId = '', branchLabel = 'Chi nhánh' }) => {
+  const authUser = useSelector((state) => state.auth?.user);
+  const canCreateOpex = authUser?.role === 'BRANCH_MANAGER';
   const [reportType, setReportType] = useState('END_OF_DAY');
   const [range, setRange] = useState('today');
   const [customStart, setCustomStart] = useState('');
@@ -54,9 +58,30 @@ export const BranchReportHubTab = ({ branchId = '', branchLabel = 'Chi nhánh' }
   const [report, setReport] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const [opexForm, setOpexForm] = useState(() => ({
+    monthKey: new Date().toISOString().slice(0, 7),
+    items: [{ category: 'RENT', amount: '', description: '' }]
+  }));
+  const [opexSaving, setOpexSaving] = useState(false);
+  const [opexMessage, setOpexMessage] = useState('');
 
   const [currentPage, setCurrentPage] = useState(1);
   const [pageSize, setPageSize] = useState(15);
+
+  const updateOpexItem = (index, field, value) => {
+    setOpexForm((current) => ({
+      ...current,
+      items: current.items.map((item, itemIndex) => itemIndex === index ? { ...item, [field]: value } : item)
+    }));
+  };
+
+  const addOpexItem = () => {
+    setOpexForm((current) => ({ ...current, items: [...current.items, { category: 'OTHER', amount: '', description: '' }] }));
+  };
+
+  const removeOpexItem = (index) => {
+    setOpexForm((current) => ({ ...current, items: current.items.filter((_, itemIndex) => itemIndex !== index) }));
+  };
 
   const loadReport = useCallback(async () => {
     setLoading(true);
@@ -194,6 +219,34 @@ export const BranchReportHubTab = ({ branchId = '', branchLabel = 'Chi nhánh' }
     setTimeout(() => win.print(), 250);
   };
 
+  const handleCreateOpex = async (event) => {
+    event.preventDefault();
+    setOpexSaving(true);
+    setOpexMessage('');
+    setError('');
+    try {
+      const result = await hqService.createExpense({
+        branchId,
+        monthKey: opexForm.monthKey,
+        items: opexForm.items.map((item) => ({
+          category: item.category,
+          amount: Number(item.amount),
+          description: item.description.trim()
+        }))
+      });
+      const expense = result?.expense || result?.data?.expense;
+      setOpexMessage(expense?.status === 'PENDING_EXECUTIVE'
+        ? 'Phiếu đã gửi lên HQ để duyệt (từ 5.000.000 ₫).'
+        : 'Đã ghi nhận phiếu OPEX.');
+      setOpexForm((current) => ({ ...current, items: [{ category: 'RENT', amount: '', description: '' }] }));
+      await loadReport();
+    } catch (err) {
+      setError(err?.response?.data?.message || err?.message || 'Không thể tạo phiếu OPEX.');
+    } finally {
+      setOpexSaving(false);
+    }
+  };
+
   return (
     <div className="space-y-5">
       {/* 5 Template Selectors */}
@@ -301,6 +354,40 @@ export const BranchReportHubTab = ({ branchId = '', branchLabel = 'Chi nhánh' }
 
       {error && (
         <div className="p-3 rounded-2xl bg-rose-950/60 border border-rose-500/40 text-xs text-rose-300">{error}</div>
+      )}
+
+      {reportType === 'FINANCE_CASH' && canCreateOpex && (
+        <form onSubmit={handleCreateOpex} className="space-y-3 rounded-2xl border border-slate-800 bg-slate-900 p-4">
+          <div>
+            <h3 className="text-sm font-bold text-white">Ghi nhận chi phí vận hành (OPEX)</h3>
+            <p className="mt-1 text-[11px] text-slate-400">Chỉ nhập các khoản chưa được ghi nhận bằng phiếu chi POS. Ngưỡng duyệt HQ xét trên tổng phiếu.</p>
+          </div>
+          <div className="flex flex-wrap items-center gap-3">
+            <label className="text-xs text-slate-400">Tháng hạch toán</label>
+            <input type="month" required value={opexForm.monthKey} onChange={(e) => setOpexForm((current) => ({ ...current, monthKey: e.target.value }))} className="rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-2 text-xs text-white [color-scheme:dark]" />
+          </div>
+          <div className="space-y-2">
+            {opexForm.items.map((item, index) => (
+              <div key={index} className="grid grid-cols-1 gap-2 rounded-xl border border-slate-800 bg-slate-950/60 p-3 sm:grid-cols-2 xl:grid-cols-[1.2fr_1fr_2fr_auto]">
+                <select required value={item.category} onChange={(e) => updateOpexItem(index, 'category', e.target.value)} className="rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-2 text-xs text-white">
+                  <option value="RENT">Thuê mặt bằng</option><option value="UTILITIES">Điện / Nước / Internet</option><option value="PAYROLL">Quỹ lương cố định</option><option value="MARKETING">Marketing chi nhánh</option><option value="MAINTENANCE">Sửa chữa &amp; Bảo trì</option><option value="OTHER">Chi phí khác</option>
+                </select>
+                <input type="number" min="1000" required value={item.amount} onChange={(e) => updateOpexItem(index, 'amount', e.target.value)} placeholder="Số tiền (₫)" className="rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-2 text-xs text-white" />
+                <input required minLength="2" maxLength="400" value={item.description} onChange={(e) => updateOpexItem(index, 'description', e.target.value)} placeholder="Diễn giải / chứng từ khoản chi" className="rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-2 text-xs text-white" />
+                <button type="button" disabled={opexForm.items.length === 1} onClick={() => removeOpexItem(index)} className="rounded-lg border border-slate-700 px-3 py-2 text-xs text-slate-300 disabled:opacity-40">Xóa dòng</button>
+              </div>
+            ))}
+          </div>
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <button type="button" onClick={addOpexItem} disabled={opexForm.items.length >= 30} className="rounded-lg border border-blue-500/40 px-3 py-2 text-xs font-semibold text-blue-300 disabled:opacity-40">+ Thêm khoản chi</button>
+            <div className="flex items-center gap-3">
+              <span className="text-xs text-slate-400">Tổng phiếu</span>
+              <strong className="font-mono text-sm text-white">{opexForm.items.reduce((sum, item) => sum + (Number(item.amount) || 0), 0).toLocaleString('vi-VN')} ₫</strong>
+              <button type="submit" disabled={opexSaving || !branchId} className="rounded-lg bg-blue-600 px-3 py-2 text-xs font-bold text-white disabled:opacity-50">{opexSaving ? 'Đang lưu...' : 'Gửi phiếu OPEX'}</button>
+            </div>
+          </div>
+          {opexMessage && <p className="text-xs text-emerald-300">{opexMessage}</p>}
+        </form>
       )}
 
       {/* Summary Cards */}

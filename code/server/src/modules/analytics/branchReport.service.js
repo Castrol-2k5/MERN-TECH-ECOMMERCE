@@ -500,7 +500,7 @@ export class BranchReportService {
     );
     const totalDiscrepancy = shifts.reduce((s, sh) => s + (Number(sh.discrepancy) || 0), 0);
     const totalOpex = expenses
-      .filter((e) => e.status !== EXPENSE_STATUS.REJECTED)
+      .filter((e) => e.status === EXPENSE_STATUS.APPROVED)
       .reduce((s, e) => s + (Number(e.amount) || 0), 0);
     const pendingSettlement = settlements
       .filter((st) => st.status === SETTLEMENT_STATUS.PENDING_CLEARING)
@@ -516,15 +516,20 @@ export class BranchReportService {
         amount: (Number(sh.cashSales) || 0) + (Number(sh.cashInTotal) || 0),
         note: sh.discrepancyNote || 'Thu tiền mặt trong ca'
       })),
-      ...expenses.map((ex) => ({
-        time: ex.createdAt,
-        code: ex.expenseCode,
-        category: `OPEX • ${ex.category}`,
-        actor: ex.createdBy?.fullName || 'Quản lý',
-        status: ex.status,
-        amount: -(Number(ex.amount) || 0),
-        note: ex.description
-      }))
+      ...expenses.flatMap((ex) => {
+        const items = ex.items?.length
+          ? ex.items
+          : [{ category: ex.category, amount: ex.amount, description: ex.description }];
+        return items.map((item, index) => ({
+          time: ex.createdAt,
+          code: items.length > 1 ? `${ex.expenseCode}-${String(index + 1).padStart(2, '0')}` : ex.expenseCode,
+          category: `OPEX • ${item.category}`,
+          actor: ex.createdBy?.fullName || 'Quản lý',
+          status: ex.status,
+          amount: -(Number(item.amount) || 0),
+          note: item.description
+        }));
+      })
     ].sort((a, b) => new Date(b.time) - new Date(a.time));
 
     return {

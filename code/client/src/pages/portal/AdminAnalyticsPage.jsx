@@ -4,15 +4,14 @@ import { useNavigate } from 'react-router-dom';
 import {
   BarChart3,
   Calendar,
-  Download,
   Store,
   TrendingUp,
   PackagePlus,
   AlertTriangle
 } from 'lucide-react';
-import KpiMetricsGrid from '../../features/analytics/components/KpiMetricsGrid';
 import RevenueChart from '../../features/analytics/components/RevenueChart';
-import BranchSalesBreakdown from '../../features/analytics/components/BranchSalesBreakdown';
+import BranchPerformanceTable from '../../features/analytics/components/BranchPerformanceTable.jsx';
+import PnlBranchDetailDrawer from '../../features/analytics/components/PnlBranchDetailDrawer.jsx';
 import ChannelBreakdownPie from '../../features/analytics/components/ChannelBreakdownPie';
 import TopProductsTable from '../../features/analytics/components/TopProductsTable';
 import { branchService } from '../../features/branches/services/branchService.js';
@@ -28,6 +27,37 @@ const URGENCY_BADGES = {
   HEALTHY: 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/40'
 };
 
+const currentMonthKey = () => {
+  const now = new Date();
+  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+};
+
+const monthRange = (startMonth, endMonth = startMonth) => {
+  if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(startMonth || '') || !/^\d{4}-(0[1-9]|1[0-2])$/.test(endMonth || '') || startMonth > endMonth) return null;
+  const [startYear, startMonthNumber] = startMonth.split('-').map(Number);
+  const [endYear, endMonthNumber] = endMonth.split('-').map(Number);
+  const lastDay = new Date(endYear, endMonthNumber, 0).getDate();
+  return {
+    startDate: `${startYear}-${String(startMonthNumber).padStart(2, '0')}-01`,
+    endDate: `${endYear}-${String(endMonthNumber).padStart(2, '0')}-${String(lastDay).padStart(2, '0')}`,
+    label: startMonth === endMonth ? startMonth : `${startMonth} → ${endMonth}`
+  };
+};
+
+const resolvePeriod = ({ type, month, quarter, year, startMonth, endMonth }) => {
+  if (type === 'ALL') return { label: 'Toàn bộ lịch sử' };
+  if (type === 'MONTH') return monthRange(month);
+  if (type === 'QUARTER' && /^[1-4]$/.test(String(quarter)) && /^\d{4}$/.test(String(year))) {
+    const firstMonth = String((Number(quarter) - 1) * 3 + 1).padStart(2, '0');
+    const lastMonth = String(Number(firstMonth) + 2).padStart(2, '0');
+    const prefix = String(year);
+    return { ...monthRange(`${prefix}-${firstMonth}`, `${prefix}-${lastMonth}`), label: `Quý ${quarter}/${year}` };
+  }
+  if (type === 'YEAR' && /^\d{4}$/.test(String(year))) return { ...monthRange(`${year}-01`, `${year}-12`), label: `Năm ${year}` };
+  if (type === 'QUARTER' || type === 'YEAR') return null;
+  return monthRange(startMonth, endMonth);
+};
+
 export const AdminAnalyticsPage = () => {
   const navigate = useNavigate();
   const authUser = useSelector((state) => state.auth?.user);
@@ -35,8 +65,14 @@ export const AdminAnalyticsPage = () => {
 
   const [activeTab, setActiveTab] = useState('OVERVIEW'); // 'OVERVIEW' | 'FORECAST'
   const [selectedBranch, setSelectedBranch] = useState('ALL');
-  const [startDate, setStartDate] = useState('');
-  const [endDate, setEndDate] = useState('');
+  const [periodType, setPeriodType] = useState('ALL');
+  const [periodMonth, setPeriodMonth] = useState(currentMonthKey);
+  const [periodQuarter, setPeriodQuarter] = useState(String(Math.floor(new Date().getMonth() / 3) + 1));
+  const [periodYear, setPeriodYear] = useState(String(new Date().getFullYear()));
+  const [customStartMonth, setCustomStartMonth] = useState(currentMonthKey);
+  const [customEndMonth, setCustomEndMonth] = useState(currentMonthKey);
+  const [appliedPeriodLabel, setAppliedPeriodLabel] = useState('Toàn bộ lịch sử');
+  const [appliedPeriod, setAppliedPeriod] = useState({ label: 'Toàn bộ lịch sử' });
   const [branches, setBranches] = useState([]);
   const [analyticsData, setAnalyticsData] = useState(emptyAnalyticsOverview);
   const [isLoading, setIsLoading] = useState(false);
@@ -47,24 +83,37 @@ export const AdminAnalyticsPage = () => {
   const [targetCoverDays, setTargetCoverDays] = useState(21);
   const [forecastData, setForecastData] = useState(null);
   const [forecastLoading, setForecastLoading] = useState(false);
+  const [pnlData, setPnlData] = useState(null);
+  const [selectedPnlBranch, setSelectedPnlBranch] = useState(null);
+  const [hqOpexForm, setHqOpexForm] = useState({ monthKey: currentMonthKey(), items: [{ category: 'RENT', amount: '', description: '' }] });
+  const [hqOpexSaving, setHqOpexSaving] = useState(false);
+  const [hqOpexFeedback, setHqOpexFeedback] = useState(null);
 
-  const fetchOverview = useCallback(async (branchId, start = startDate, end = endDate) => {
+  const loadReports = useCallback(async ({ branchId = selectedBranch, period = { label: 'Toàn bộ lịch sử' } } = {}) => {
     setIsLoading(true);
     setErrorMsg('');
     try {
-      const data = await analyticsService.getOverview({
+      const params = {
         branchId,
-        startDate: start || undefined,
-        endDate: end || undefined
-      });
-      setAnalyticsData(data);
+        startDate: period.startDate,
+        endDate: period.endDate
+      };
+      const [overview, pnl] = await Promise.all([
+        analyticsService.getOverview(params),
+        hqService.getConsolidatedPnl(params)
+      ]);
+      setAnalyticsData(overview);
+      setPnlData(pnl);
+      setAppliedPeriodLabel(period.label || 'Toàn bộ lịch sử');
+      setAppliedPeriod(period);
     } catch (err) {
       setErrorMsg(err.response?.data?.message || err.message || 'Không thể tải dữ liệu phân tích.');
       setAnalyticsData(emptyAnalyticsOverview);
+      setPnlData(null);
     } finally {
       setIsLoading(false);
     }
-  }, [startDate, endDate]);
+  }, [selectedBranch]);
 
   const fetchForecast = useCallback(
     async (win = daysWindow, cover = targetCoverDays) => {
@@ -85,40 +134,6 @@ export const AdminAnalyticsPage = () => {
     [daysWindow, targetCoverDays, isSuperAdmin]
   );
 
-  const handleExportReport = () => {
-    const perfRows = analyticsData.branchPerformance || [];
-    const headers = [
-      'Xếp hạng',
-      'Chi nhánh',
-      'Doanh thu thuần',
-      'Đơn hàng',
-      'AOV',
-      'Biên LN gộp',
-      'Đạt Target',
-      'Tỷ lệ hoàn',
-      'Tăng trưởng'
-    ];
-    const rows = perfRows.map((r) => [
-      `"${r.rank}"`,
-      `"${String(r.branch || '').replace(/"/g, '""')}"`,
-      `"${r.revenue}"`,
-      `"${r.orders}"`,
-      `"${r.aov}"`,
-      `"${r.grossMarginPct || '--'}"`,
-      `"${r.targetAchievementPct || '--'}"`,
-      `"${r.returnRate}"`,
-      `"${r.growth}"`
-    ]);
-    const csv = '\uFEFF' + [headers.join(','), ...rows.map((r) => r.join(','))].join('\n');
-    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = `bao-cao-doanh-thu-chuoi-${new Date().toISOString().slice(0, 10)}.csv`;
-    link.click();
-    URL.revokeObjectURL(url);
-  };
-
   useEffect(() => {
     let ignore = false;
     branchService.getBranches().then((list) => {
@@ -133,21 +148,19 @@ export const AdminAnalyticsPage = () => {
 
   useEffect(() => {
     let ignore = false;
-    analyticsService
-      .getOverview({ branchId: selectedBranch })
-      .then((data) => {
-        if (!ignore) setAnalyticsData(data);
-      })
-      .catch(() => {
-        if (!ignore) {
-          setAnalyticsData(emptyAnalyticsOverview);
-        }
-      });
-
-    return () => {
-      ignore = true;
-    };
-  }, [selectedBranch]);
+    Promise.all([
+      analyticsService.getOverview({ branchId: 'ALL' }),
+      hqService.getConsolidatedPnl({ branchId: 'ALL' })
+    ]).then(([overview, pnl]) => {
+      if (!ignore) {
+        setAnalyticsData(overview);
+        setPnlData(pnl);
+      }
+    }).catch((err) => {
+      if (!ignore) setErrorMsg(err.response?.data?.message || err.message || 'Không thể tải dữ liệu phân tích.');
+    });
+    return () => { ignore = true; };
+  }, []);
 
   useEffect(() => {
     if (!isSuperAdmin || activeTab !== 'FORECAST') return;
@@ -170,6 +183,87 @@ export const AdminAnalyticsPage = () => {
     });
   };
 
+  const handleApplyFilters = () => {
+    const period = resolvePeriod({ type: periodType, month: periodMonth, quarter: periodQuarter, year: periodYear, startMonth: customStartMonth, endMonth: customEndMonth });
+    if (!period) {
+      setErrorMsg('Tháng bắt đầu phải nhỏ hơn hoặc bằng tháng kết thúc.');
+      return;
+    }
+    loadReports({ branchId: selectedBranch, period });
+  };
+
+  const hqBranch = branches.find((branch) => branch.isHeadquarter || branch.branchCode === 'BR-HQ');
+
+  const updateHqOpexItem = (index, field, value) => {
+    setHqOpexForm((current) => ({
+      ...current,
+      items: current.items.map((item, itemIndex) => itemIndex === index ? { ...item, [field]: value } : item)
+    }));
+  };
+
+  const addHqOpexItem = () => {
+    setHqOpexForm((current) => ({ ...current, items: [...current.items, { category: 'OTHER', amount: '', description: '' }] }));
+  };
+
+  const removeHqOpexItem = (index) => {
+    setHqOpexForm((current) => ({ ...current, items: current.items.filter((_, itemIndex) => itemIndex !== index) }));
+  };
+
+  const handleCreateHqOpex = async (event) => {
+    event.preventDefault();
+    if (!hqBranch?._id) return;
+    setHqOpexSaving(true);
+    setHqOpexFeedback(null);
+    try {
+      const result = await hqService.createExpense({
+        branchId: hqBranch._id,
+        monthKey: hqOpexForm.monthKey,
+        items: hqOpexForm.items.map((item) => ({
+          category: item.category,
+          amount: Number(item.amount),
+          description: item.description.trim()
+        }))
+      });
+      const expense = result?.expense || result?.data?.expense;
+      setHqOpexFeedback({
+        type: 'success',
+        message: expense?.status === 'APPROVED'
+          ? `Đã tạo và tự duyệt phiếu OPEX ${expense.expenseCode || ''} cho trụ sở chính.`
+          : 'Đã tạo phiếu OPEX cho trụ sở chính.'
+      });
+      setHqOpexForm((current) => ({ ...current, items: [{ category: 'RENT', amount: '', description: '' }] }));
+      await loadReports({ branchId: selectedBranch, period: appliedPeriod });
+    } catch (err) {
+      setHqOpexFeedback({
+        type: 'error',
+        message: err.response?.data?.message || err.message || 'Không thể tạo phiếu OPEX trụ sở chính.'
+      });
+    } finally {
+      setHqOpexSaving(false);
+    }
+  };
+
+  const operationalRowsByBranch = new Map((analyticsData.branchPerformance || []).map((row) => [String(row.branchId), row]));
+  const branchPerformanceRows = (pnlData?.branchPnl || []).map((row) => {
+    const operational = operationalRowsByBranch.get(String(row.branchId)) || {};
+    return {
+      ...row,
+      growth: appliedPeriodLabel === 'Toàn bộ lịch sử' ? '—' : operational.growth,
+      returnRate: operational.returnRate,
+      targetAchievementPct: operational.targetAchievementPct,
+      aovRaw: operational.aovRaw,
+      ordersCount: operational.ordersRaw ?? row.ordersCount
+    };
+  });
+
+  const pnlTotals = pnlData?.totals || {};
+  const summaryMetrics = [
+    { label: 'Doanh thu thuần', value: pnlTotals.netRevenue },
+    { label: 'Lợi nhuận gộp', value: pnlTotals.grossProfit },
+    { label: 'OPEX + Hoa hồng', value: Number(pnlTotals.totalOpex || 0) + Number(pnlTotals.estimatedCommission || 0) },
+    { label: 'Lợi nhuận ròng (ước tính)', value: pnlTotals.netProfit }
+  ];
+
   const forecastItems = forecastData?.items || [];
   const forecastSummary = forecastData?.summary || {};
   const restockableItems = forecastItems.filter((i) => i.recommendedOrderQty > 0);
@@ -185,14 +279,14 @@ export const AdminAnalyticsPage = () => {
           </div>
           <div className="flex flex-wrap items-center gap-2.5 mt-0.5">
             <h1 className="text-xl font-black text-slate-100 tracking-tight">
-              Báo Cáo Doanh Thu Đa Kênh &amp; Dự Báo Nhập Hàng Chuỗi
+              Phân Tích Hiệu Quả Chi Nhánh &amp; Dự Báo Nhập Hàng
             </h1>
-            <span className="px-2.5 py-0.5 bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 rounded-full text-[11px] font-bold">
-              Dữ liệu trực tiếp / Live Database
+            <span className="px-2.5 py-0.5 bg-amber-500/15 text-amber-300 border border-amber-500/30 rounded-full text-[11px] font-bold">
+              Dữ liệu thực tế • P&amp;L ước tính
             </span>
           </div>
           <p className="text-xs text-slate-400 mt-0.5">
-            Tăng trưởng kỳ trước, tỷ lệ hoàn &amp; biên lợi nhuận tính từ đơn hàng thực tế • Dự báo nhập hàng Run-rate &amp; Days of Cover
+            So sánh doanh thu, lợi nhuận và chỉ số vận hành theo chi nhánh • Dự báo nhập hàng Run-rate &amp; Days of Cover
           </p>
         </div>
 
@@ -206,7 +300,7 @@ export const AdminAnalyticsPage = () => {
                   activeTab === 'OVERVIEW' ? 'bg-blue-600 text-white' : 'text-slate-400 hover:text-white'
                 }`}
               >
-                Tổng Quan &amp; Ranking
+                Hiệu Quả Chi Nhánh
               </button>
               <button
                 type="button"
@@ -221,17 +315,6 @@ export const AdminAnalyticsPage = () => {
             </div>
           )}
 
-          {activeTab === 'OVERVIEW' && (
-            <button
-              type="button"
-              onClick={handleExportReport}
-              className="px-3.5 py-2 bg-blue-600 hover:bg-blue-500 text-white rounded-xl text-xs font-bold flex items-center gap-1.5 transition-all shadow-lg shadow-blue-600/20 cursor-pointer w-fit"
-              title="Xuất báo cáo hiệu quả chuỗi dạng CSV"
-            >
-              <Download className="w-3.5 h-3.5" />
-              <span>Xuất Báo Cáo CSV</span>
-            </button>
-          )}
         </div>
       </div>
 
@@ -247,29 +330,37 @@ export const AdminAnalyticsPage = () => {
           <div className="p-3 bg-slate-900 border border-slate-800 rounded-2xl flex flex-wrap items-center gap-2.5 text-xs">
             <div className="flex items-center gap-2 bg-slate-950 px-3 py-1.5 rounded-xl border border-slate-700">
               <Calendar className="w-3.5 h-3.5 text-slate-400" />
-              <span className="text-slate-400">Từ:</span>
-              <input
-                type="date"
-                value={startDate}
-                onChange={(e) => setStartDate(e.target.value)}
-                className="bg-transparent text-slate-200 text-xs focus:outline-none font-medium"
-              />
-              <span className="text-slate-500">—</span>
-              <span className="text-slate-400">Đến:</span>
-              <input
-                type="date"
-                value={endDate}
-                onChange={(e) => setEndDate(e.target.value)}
-                className="bg-transparent text-slate-200 text-xs focus:outline-none font-medium"
-              />
+              <select value={periodType} onChange={(e) => setPeriodType(e.target.value)} className="rounded-md bg-slate-950 px-2 py-1 text-slate-200 focus:outline-none [color-scheme:dark]">
+                <option className="bg-slate-900 text-slate-200" value="ALL">Toàn bộ lịch sử</option>
+                <option className="bg-slate-900 text-slate-200" value="MONTH">Tháng</option>
+                <option className="bg-slate-900 text-slate-200" value="QUARTER">Quý</option>
+                <option className="bg-slate-900 text-slate-200" value="YEAR">Năm</option>
+                <option className="bg-slate-900 text-slate-200" value="CUSTOM">Khoảng tháng</option>
+              </select>
+              {periodType === 'MONTH' && <input type="month" value={periodMonth} onChange={(e) => setPeriodMonth(e.target.value)} className="rounded-md bg-slate-950 px-2 py-1 text-slate-200 [color-scheme:dark]" />}
+              {periodType === 'QUARTER' && (
+                <>
+                  <select value={periodQuarter} onChange={(e) => setPeriodQuarter(e.target.value)} className="rounded-md bg-slate-950 px-2 py-1 text-slate-200 [color-scheme:dark]">
+                    <option className="bg-slate-900 text-slate-200" value="1">Quý 1</option><option className="bg-slate-900 text-slate-200" value="2">Quý 2</option><option className="bg-slate-900 text-slate-200" value="3">Quý 3</option><option className="bg-slate-900 text-slate-200" value="4">Quý 4</option>
+                  </select>
+                  <input type="number" min="2000" max="2100" value={periodYear} onChange={(e) => setPeriodYear(e.target.value)} className="w-20 rounded-md bg-slate-950 px-2 py-1 text-slate-200 [color-scheme:dark]" />
+                </>
+              )}
+              {periodType === 'YEAR' && <input type="number" min="2000" max="2100" value={periodYear} onChange={(e) => setPeriodYear(e.target.value)} className="w-20 rounded-md bg-slate-950 px-2 py-1 text-slate-200 [color-scheme:dark]" />}
+              {periodType === 'CUSTOM' && (
+                <>
+                  <input type="month" aria-label="Tháng bắt đầu" value={customStartMonth} onChange={(e) => setCustomStartMonth(e.target.value)} className="rounded-md bg-slate-950 px-2 py-1 text-slate-200 [color-scheme:dark]" />
+                  <span className="text-slate-500">đến</span>
+                  <input type="month" aria-label="Tháng kết thúc" value={customEndMonth} onChange={(e) => setCustomEndMonth(e.target.value)} className="rounded-md bg-slate-950 px-2 py-1 text-slate-200 [color-scheme:dark]" />
+                </>
+              )}
             </div>
-
             <div className="flex items-center gap-1.5 bg-slate-950 px-3 py-1.5 rounded-xl border border-slate-700">
               <Store className="w-3.5 h-3.5 text-slate-400" />
               <select
                 value={selectedBranch}
                 onChange={(e) => setSelectedBranch(e.target.value)}
-                className="bg-transparent text-slate-200 text-xs focus:outline-none cursor-pointer"
+                className="rounded-md bg-slate-950 px-2 py-1 text-xs text-slate-200 focus:outline-none cursor-pointer [color-scheme:dark]"
               >
                 <option value="ALL" className="bg-slate-900">
                   Chi nhánh: Toàn chuỗi ({branches.length > 0 ? `${branches.length} điểm` : 'Tất cả'})
@@ -284,21 +375,70 @@ export const AdminAnalyticsPage = () => {
 
             <button
               type="button"
-              onClick={() => fetchOverview(selectedBranch, startDate, endDate)}
+              onClick={handleApplyFilters}
+              disabled={isLoading}
               className="px-4 py-1.5 bg-blue-600 hover:bg-blue-500 text-white rounded-xl text-xs font-semibold transition-colors cursor-pointer"
             >
               {isLoading ? 'Đang tải...' : 'Áp dụng'}
             </button>
           </div>
 
-          <KpiMetricsGrid data={analyticsData.kpis} />
+          {isSuperAdmin && (
+            <form onSubmit={handleCreateHqOpex} className="space-y-3 rounded-2xl border border-slate-800 bg-slate-900 p-4">
+              <div>
+                <h2 className="text-sm font-bold text-white">Phiếu OPEX trụ sở chính</h2>
+                <p className="mt-1 text-[11px] text-slate-400">
+                  {hqBranch
+                    ? `Chi nhánh hạch toán: ${hqBranch.branchCode} · ${hqBranch.branchName || hqBranch.name}. Admin tạo phiếu sẽ tự duyệt; ngưỡng Executive của phiếu chi nhánh tính trên tổng các khoản.`
+                    : 'Chưa tìm thấy chi nhánh trụ sở chính BR-HQ; hiện chưa thể tạo phiếu.'}
+                </p>
+              </div>
+              <div className="flex flex-wrap items-center gap-3">
+                <label className="text-xs text-slate-400">Tháng hạch toán</label>
+                <input type="month" required value={hqOpexForm.monthKey} onChange={(event) => setHqOpexForm((current) => ({ ...current, monthKey: event.target.value }))} className="rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-2 text-xs text-white [color-scheme:dark]" />
+              </div>
+              <div className="space-y-2">
+                {hqOpexForm.items.map((item, index) => (
+                  <div key={index} className="grid grid-cols-1 gap-2 rounded-xl border border-slate-800 bg-slate-950/60 p-3 sm:grid-cols-2 xl:grid-cols-[1.2fr_1fr_2fr_auto]">
+                    <select required value={item.category} onChange={(event) => updateHqOpexItem(index, 'category', event.target.value)} className="rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-2 text-xs text-white [color-scheme:dark]">
+                      <option value="RENT">Thuê mặt bằng</option><option value="UTILITIES">Điện / Nước / Internet</option><option value="PAYROLL">Quỹ lương cố định</option><option value="MARKETING">Marketing</option><option value="MAINTENANCE">Sửa chữa &amp; Bảo trì</option><option value="OTHER">Chi phí khác</option>
+                    </select>
+                    <input type="number" min="1000" required value={item.amount} onChange={(event) => updateHqOpexItem(index, 'amount', event.target.value)} placeholder="Số tiền (₫)" className="rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-2 text-xs text-white" />
+                    <input required minLength="2" maxLength="400" value={item.description} onChange={(event) => updateHqOpexItem(index, 'description', event.target.value)} placeholder="Diễn giải / chứng từ khoản chi" className="rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-2 text-xs text-white" />
+                    <button type="button" disabled={hqOpexForm.items.length === 1} onClick={() => removeHqOpexItem(index)} className="rounded-lg border border-slate-700 px-3 py-2 text-xs text-slate-300 disabled:opacity-40">Xóa dòng</button>
+                  </div>
+                ))}
+              </div>
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <button type="button" onClick={addHqOpexItem} disabled={hqOpexForm.items.length >= 30} className="rounded-lg border border-indigo-500/40 px-3 py-2 text-xs font-semibold text-indigo-300 disabled:opacity-40">+ Thêm khoản chi</button>
+                <div className="flex items-center gap-3">
+                  <span className="text-xs text-slate-400">Tổng phiếu</span>
+                  <strong className="font-mono text-sm text-white">{hqOpexForm.items.reduce((sum, item) => sum + (Number(item.amount) || 0), 0).toLocaleString('vi-VN')} ₫</strong>
+                  <button type="submit" disabled={hqOpexSaving || !hqBranch} className="rounded-lg bg-indigo-600 px-3 py-2 text-xs font-bold text-white disabled:opacity-50">
+                    {hqOpexSaving ? 'Đang lưu...' : 'Tạo & tự duyệt OPEX'}
+                  </button>
+                </div>
+              </div>
+              {hqOpexFeedback && (
+                <p className={`text-xs ${hqOpexFeedback.type === 'success' ? 'text-emerald-300' : 'text-rose-300'}`}>
+                  {hqOpexFeedback.message}
+                </p>
+              )}
+            </form>
+          )}
+
+          <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
+            {summaryMetrics.map((metric) => (
+              <div key={metric.label} className="rounded-2xl border border-slate-800 bg-slate-900 p-4">
+                <div className="text-[11px] uppercase text-slate-400">{metric.label}</div>
+                <div className="mt-1 text-xl font-black text-white">{isLoading || !pnlData ? '—' : `${Number(metric.value || 0).toLocaleString('vi-VN')} ₫`}</div>
+              </div>
+            ))}
+          </div>
 
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
-            <div className="lg:col-span-8">
+            <div className="lg:col-span-12">
               <RevenueChart data={analyticsData.revenueOverTime} />
-            </div>
-            <div className="lg:col-span-4">
-              <BranchSalesBreakdown data={analyticsData.branchSales} />
             </div>
           </div>
 
@@ -311,66 +451,13 @@ export const AdminAnalyticsPage = () => {
             </div>
           </div>
 
-          {/* Branch Performance Store Ranking Table */}
-          <div className="bg-slate-900 border border-slate-800 rounded-2xl overflow-hidden shadow-xl">
-            <div className="p-4 border-b border-slate-800 bg-slate-950/60">
-              <h3 className="font-bold text-sm text-slate-100">Bảng xếp hạng hiệu quả chi nhánh (Store Ranking)</h3>
-              <p className="text-xs text-slate-400 mt-0.5">
-                So sánh doanh thu thuần, đạt chỉ tiêu, biên lợi nhuận gộp, tỷ lệ hoàn thực tế &amp; tăng trưởng so với kỳ trước
-              </p>
-            </div>
-
-            <div className="overflow-x-auto">
-              <table className="w-full text-left text-xs text-slate-300">
-                <thead>
-                  <tr className="bg-slate-950 border-b border-slate-800 text-[11px] font-bold text-slate-400 uppercase tracking-wider">
-                    <th className="py-3 px-4 w-16 text-center">Hạng</th>
-                    <th className="py-3 px-4">Chi nhánh</th>
-                    <th className="py-3 px-4 text-right">Doanh thu thuần</th>
-                    <th className="py-3 px-4 text-center">Đơn hàng</th>
-                    <th className="py-3 px-4 text-right">AOV</th>
-                    <th className="py-3 px-4 text-right">Biên LN Gộp</th>
-                    <th className="py-3 px-4 text-right">Đạt Target</th>
-                    <th className="py-3 px-4 text-center">Tỷ lệ hoàn</th>
-                    <th className="py-3 px-4 text-right">Tăng trưởng</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-800/60 font-medium">
-                  {(analyticsData.branchPerformance || []).length === 0 ? (
-                    <tr>
-                      <td colSpan="9" className="py-10 text-center text-slate-500">
-                        Chưa có dữ liệu đơn hàng phát sinh trong khoảng thời gian đã chọn.
-                      </td>
-                    </tr>
-                  ) : (
-                    (analyticsData.branchPerformance || []).map((row) => (
-                      <tr key={row.rank} className="hover:bg-slate-850/60 transition-colors">
-                        <td className="py-3 px-4 text-center font-mono font-bold text-cyan-400">{row.rank}</td>
-                        <td className="py-3 px-4 font-semibold text-slate-200">{row.branch}</td>
-                        <td className="py-3 px-4 text-right font-mono font-bold text-slate-100">{row.revenue}</td>
-                        <td className="py-3 px-4 text-center font-mono text-slate-300">{row.orders}</td>
-                        <td className="py-3 px-4 text-right font-mono text-cyan-400">{row.aov}</td>
-                        <td className="py-3 px-4 text-right font-mono text-emerald-300">
-                          {row.grossMarginPct || '--'}
-                        </td>
-                        <td className="py-3 px-4 text-right font-mono text-amber-300">
-                          {row.targetAchievementPct || '--'}
-                        </td>
-                        <td className="py-3 px-4 text-center font-mono text-slate-400">{row.returnRate}</td>
-                        <td
-                          className={`py-3 px-4 text-right font-mono font-bold ${
-                            String(row.growth).startsWith('-') ? 'text-rose-400' : 'text-emerald-400'
-                          }`}
-                        >
-                          {row.growth}
-                        </td>
-                      </tr>
-                    ))
-                  )}
-                </tbody>
-              </table>
-            </div>
-          </div>
+          <BranchPerformanceTable
+            rows={branchPerformanceRows}
+            periodLabel={appliedPeriodLabel}
+            loading={isLoading || !pnlData}
+            onSelectRow={setSelectedPnlBranch}
+          />
+          <p className="text-[11px] text-slate-500">P&L dùng OPEX đã duyệt và phiếu OUT POS được phân loại là chi phí; không ghi lại cùng khoản chi ở cả hai nguồn.</p>
         </>
       )}
 
@@ -504,6 +591,14 @@ export const AdminAnalyticsPage = () => {
             </table>
           </div>
         </div>
+      )}
+      {selectedPnlBranch && (
+        <PnlBranchDetailDrawer
+          branch={selectedPnlBranch}
+          period={appliedPeriod}
+          scopeBranchId={selectedBranch}
+          onClose={() => setSelectedPnlBranch(null)}
+        />
       )}
     </div>
   );

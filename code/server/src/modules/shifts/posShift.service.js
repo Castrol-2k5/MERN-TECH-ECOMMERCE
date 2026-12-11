@@ -1,6 +1,6 @@
 import crypto from 'crypto';
 import mongoose from 'mongoose';
-import { PosShift, SHIFT_STATUS, VOUCHER_TYPES } from './posShift.model.js';
+import { PosShift, SHIFT_STATUS, VOUCHER_TYPES, NON_OPEX_CASH_OUT_CATEGORIES } from './posShift.model.js';
 import { Order, ORDER_STATUS, PAYMENT_METHODS } from '../orders/order.model.js';
 import { Branch } from '../branches/branch.model.js';
 import { AppError } from '../../utils/appError.js';
@@ -326,6 +326,7 @@ export class PosShiftService {
       voucherCode,
       type: payload.type,
       category: payload.category || 'Chi phí vận hành quầy',
+      isOpex: payload.type === VOUCHER_TYPES.OUT && !NON_OPEX_CASH_OUT_CATEGORIES.includes(payload.category),
       amount,
       reason: payload.reason,
       performedAt: now,

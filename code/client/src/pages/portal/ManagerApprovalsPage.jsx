@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { useSelector } from 'react-redux';
 import {
   ShieldCheck,
@@ -56,13 +57,14 @@ const STATUS_META = {
 };
 
 export const ManagerApprovalsPage = () => {
+  const [searchParams] = useSearchParams();
   const authUser = useSelector((state) => state.auth?.user);
   const canReview = ['BRANCH_MANAGER', 'SUPER_ADMIN'].includes(authUser?.role);
   const isSuperAdmin = authUser?.role === 'SUPER_ADMIN';
   const isBranchManager = authUser?.role === 'BRANCH_MANAGER';
   const myUserId = String(authUser?.id || authUser?._id || '');
 
-  const [levelView, setLevelView] = useState('BRANCH_MANAGER'); // 'BRANCH_MANAGER' | 'EXECUTIVE'
+  const [levelView, setLevelView] = useState(isSuperAdmin || searchParams.get('level') === 'EXECUTIVE' ? 'EXECUTIVE' : 'BRANCH_MANAGER'); // 'BRANCH_MANAGER' | 'EXECUTIVE' | 'ALL'
   const [statusFilter, setStatusFilter] = useState('PENDING');
   const [typeFilter, setTypeFilter] = useState('ALL');
   const [searchInput, setSearchInput] = useState('');
@@ -107,7 +109,9 @@ export const ManagerApprovalsPage = () => {
       page: currentPage,
       limit: pageSize
     };
-    if (isBranchManager) {
+    const focusedRequestId = searchParams.get('requestId');
+    if (focusedRequestId) params.requestId = focusedRequestId;
+    if (isBranchManager || (isSuperAdmin && levelView !== 'ALL')) {
       params.approvalLevel = levelView;
     }
 
@@ -133,7 +137,12 @@ export const ManagerApprovalsPage = () => {
     return () => {
       cancelled = true;
     };
-  }, [levelView, statusFilter, typeFilter, debouncedSearch, currentPage, pageSize, isBranchManager, requestKey]);
+  }, [levelView, statusFilter, typeFilter, debouncedSearch, currentPage, pageSize, isBranchManager, isSuperAdmin, requestKey, searchParams]);
+
+  const requestId = searchParams.get('requestId');
+  const visibleRequests = requestId
+    ? requests.filter((item) => String(item._id) === requestId)
+    : requests;
 
   const handleConfirmApprove = async (e) => {
     e.preventDefault();
@@ -253,10 +262,16 @@ export const ManagerApprovalsPage = () => {
       );
     }
 
-    if (reqItem.type === 'EXECUTIVE_EXPENSE' && p.category) {
+    if (reqItem.type === 'EXECUTIVE_EXPENSE' && (p.items?.length || p.category)) {
       return (
-        <div className="text-[11px] text-slate-300 bg-slate-950/60 border border-slate-800/70 rounded-xl px-3 py-2">
-          Danh mục OPEX: <strong className="text-indigo-300">{p.category}</strong>
+        <div className="text-[11px] text-slate-300 bg-slate-950/60 border border-slate-800/70 rounded-xl px-3 py-2 space-y-1.5">
+          <p className="font-semibold text-slate-200">Các khoản trong phiếu OPEX</p>
+          {p.items?.length ? p.items.map((item, index) => (
+            <div key={`${item.category}-${index}`} className="flex flex-wrap justify-between gap-x-3 gap-y-1 border-t border-slate-800/70 pt-1.5">
+              <span><strong className="text-indigo-300">{item.category}</strong>{item.description ? ` · ${item.description}` : ''}</span>
+              <strong className="font-mono text-white">{formatVND(item.amount)}</strong>
+            </div>
+          )) : <p>Danh mục OPEX: <strong className="text-indigo-300">{p.category}</strong></p>}
         </div>
       );
     }
@@ -299,11 +314,21 @@ export const ManagerApprovalsPage = () => {
             <span>Kiểm Soát Đặc Quyền • UC-BM-04</span>
           </div>
           <h1 className="text-xl font-black text-white">
-            {canReview ? 'Phê Duyệt Đặc Quyền Chi Nhánh' : 'Yêu Cầu Phê Duyệt Đã Gửi'}
+            {canReview
+              ? isSuperAdmin && levelView === 'EXECUTIVE'
+                ? 'Phê Duyệt Tối Cao'
+                : isSuperAdmin
+                  ? 'Tất Cả Yêu Cầu Phê Duyệt'
+                  : 'Phê Duyệt Đặc Quyền Chi Nhánh'
+              : 'Yêu Cầu Phê Duyệt Đã Gửi'}
           </h1>
           <p className="text-xs text-slate-400 mt-0.5">
             {canReview
-              ? 'Xác nhận Duyệt & Tự động thực thi hoàn tiền lớn, phiếu chi két lớn & hủy hóa đơn POS'
+              ? isSuperAdmin && levelView === 'EXECUTIVE'
+                ? 'Danh sách mặc định chỉ gồm yêu cầu đã chuyển lên HQ cần admin duyệt tối cao.'
+                : isSuperAdmin
+                  ? 'Đang xem mọi cấp phê duyệt trong hệ thống.'
+                  : 'Xác nhận Duyệt & Tự động thực thi hoàn tiền lớn, phiếu chi két lớn & hủy hóa đơn POS'
               : 'Theo dõi trạng thái các yêu cầu vượt ngưỡng bạn đã gửi lên Quản lý chi nhánh'}
           </p>
         </div>
@@ -362,6 +387,25 @@ export const ManagerApprovalsPage = () => {
             }`}
           >
             Đã gửi lên HQ (Executive)
+          </button>
+        </div>
+      )}
+
+      {isSuperAdmin && (
+        <div className="inline-flex flex-wrap bg-slate-900 border border-slate-800 rounded-2xl p-1 gap-1 text-xs font-bold">
+          <button
+            type="button"
+            onClick={() => { setLevelView('EXECUTIVE'); setCurrentPage(1); }}
+            className={`px-3.5 py-1.5 rounded-xl cursor-pointer transition-all ${levelView === 'EXECUTIVE' ? 'bg-indigo-600 text-white shadow' : 'text-slate-400 hover:text-white'}`}
+          >
+            Duyệt tối cao (HQ)
+          </button>
+          <button
+            type="button"
+            onClick={() => { setLevelView('ALL'); setCurrentPage(1); }}
+            className={`px-3.5 py-1.5 rounded-xl cursor-pointer transition-all ${levelView === 'ALL' ? 'bg-blue-600 text-white shadow' : 'text-slate-400 hover:text-white'}`}
+          >
+            Tất cả cấp duyệt
           </button>
         </div>
       )}
@@ -428,12 +472,12 @@ export const ManagerApprovalsPage = () => {
 
       {/* Mobile-First Cards List */}
       <div className="space-y-3">
-        {requests.length === 0 ? (
+        {visibleRequests.length === 0 ? (
           <div className="bg-slate-900 border border-slate-800 rounded-2xl p-10 text-center text-xs text-slate-500">
             {loading ? 'Đang tải danh sách yêu cầu...' : 'Không có yêu cầu phê duyệt nào trong mục này.'}
           </div>
         ) : (
-          requests.map((reqItem) => {
+          visibleRequests.map((reqItem) => {
             const typeMeta = TYPE_META[reqItem.type] || TYPE_META.VOID_POS_ORDER;
             const statusMeta = STATUS_META[reqItem.status] || STATUS_META.PENDING;
             const TypeIcon = typeMeta.icon;

@@ -31,7 +31,6 @@ import {
   Vendor,
   PurchaseOrder,
   BranchExpense,
-  CommissionRule,
   Cart,
   OrderReview,
   PosShift,
@@ -81,7 +80,6 @@ export async function seedDatabase({ connect = true, disconnect = true } = {}) {
     Vendor.deleteMany({}),
     PurchaseOrder.deleteMany({}),
     BranchExpense.deleteMany({}),
-    CommissionRule.deleteMany({}),
     Cart.deleteMany({}),
     OrderReview.deleteMany({}),
     AuditLog.collection.drop().catch(() => {})
@@ -110,7 +108,6 @@ export async function seedDatabase({ connect = true, disconnect = true } = {}) {
     Vendor.syncIndexes(),
     PurchaseOrder.syncIndexes(),
     BranchExpense.syncIndexes(),
-    CommissionRule.syncIndexes(),
     Cart.syncIndexes(),
     OrderReview.syncIndexes(),
     AuditLog.syncIndexes()

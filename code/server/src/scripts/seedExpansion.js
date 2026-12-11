@@ -48,8 +48,6 @@ import {
   BranchExpense,
   EXPENSE_CATEGORIES,
   EXPENSE_STATUS,
-  CommissionRule,
-  COMMISSION_RULE_TYPES,
   AuditLog,
   AUDIT_ACTIONS,
   AUDIT_SEVERITY
@@ -69,12 +67,11 @@ function getVnDateStr(offsetDays = 0) {
  * Đổ đầy đủ dữ liệu mở rộng cho 3 tầng nghiệp vụ:
  * 1) POS Thu ngân & Bán hàng (Ca đang mở, Phiếu thu chi, Đơn POS/B2C đa dạng, Bảo hành đang sửa)
  * 2) Quản lý Chi nhánh (Kiểm kho, Xin cấp hàng, RMA, Khiếu nại, Phê duyệt đặc quyền, Lịch ca & Đổi ca)
- * 3) Quản lý Tổng HQ (NCC & PO, Định mức Min/Max, Dead Stock > 30d, P&L OPEX & Hoa hồng, Báo động đỏ)
+ * 3) Quản lý Tổng HQ (NCC & PO, Định mức Min/Max, Dead Stock > 30d, P&L OPEX, Báo động đỏ)
  */
 export async function seedExpansionData({
   branches: { branchHQ, branchQ1, branchTDuc },
   users: { adminUser, managerQ1User, staffQ1User, staff2Q1User, staffTDucUser, customerUser },
-  categories: { catGamingGear },
   pMap,
   skuIds: { p1Sku1Id, p4Sku1Id, p6Sku1Id, p21Sku1Id },
   posOrder
@@ -1311,25 +1308,6 @@ export async function seedExpansionData({
     }
   ]);
 
-  await CommissionRule.create([
-    {
-      name: 'Hoa hồng mặc định bán máy toàn chuỗi',
-      categoryId: null,
-      ruleType: COMMISSION_RULE_TYPES.FIXED_PER_UNIT,
-      value: 150000,
-      isActive: true,
-      updatedBy: { userId: adminUser._id, fullName: adminUser.fullName }
-    },
-    {
-      name: 'Hoa hồng Phụ kiện & Gaming Gear 10%',
-      categoryId: catGamingGear._id,
-      ruleType: COMMISSION_RULE_TYPES.PERCENT_OF_REVENUE,
-      value: 10,
-      isActive: true,
-      updatedBy: { userId: adminUser._id, fullName: adminUser.fullName }
-    }
-  ]);
-
   await AuditLog.create([
     {
       actor: {
@@ -1353,26 +1331,6 @@ export async function seedExpansionData({
       context: { ipAddress: '127.0.0.1', notes: 'Nhập lô 10 iPhone 16 Pro Max từ Synnex FPT vào Kho HQ' },
       timestamp: daysAgo(5)
     },
-    {
-      actor: {
-        userId: adminUser._id,
-        fullName: adminUser.fullName,
-        email: adminUser.email,
-        role: adminUser.role,
-        branchId: null,
-        branchCode: 'BR-HQ'
-      },
-      action: AUDIT_ACTIONS.COMMISSION_RULE_CHANGE,
-      severity: AUDIT_SEVERITY.WARNING,
-      target: {
-        model: 'CommissionRule',
-        code: 'COMM-GLOBAL',
-        name: 'Hoa hồng mặc định 150k/máy & Phụ kiện 10%'
-      },
-      changes: { after: { fixedPerUnit: 150000, accessoriesPct: 10 } },
-      context: { ipAddress: '127.0.0.1', notes: 'Thiết lập chính sách hoa hồng toàn chuỗi' },
-      timestamp: daysAgo(2)
-    }
   ]);
 
   // ----------------------------------------------------

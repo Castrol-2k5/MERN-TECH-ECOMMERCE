@@ -207,13 +207,6 @@ export const PortalLayout = () => {
       roles: ['SUPER_ADMIN']
     },
     {
-      to: '/portal/hq/finance',
-      label: 'Tài Chính & P&L Chuỗi',
-      badge: 'P&L / HH',
-      icon: Coins,
-      roles: ['SUPER_ADMIN']
-    },
-    {
       to: '/portal/branch/staff',
       label: 'Nhân Sự & KPI Đội Ngũ',
       badge: 'Team',
@@ -287,7 +280,6 @@ export const PortalLayout = () => {
 
   const superAdminExecutiveLinks = [
     { to: '/portal/hq/command-center', label: 'Trung Tâm Điều Hành HQ', badge: 'Red Alert', icon: BellRing },
-    { to: '/portal/hq/finance', label: 'Tài Chính & P&L Chuỗi', badge: 'P&L / HH', icon: Coins },
     { to: '/portal/admin/analytics', label: 'Báo Cáo Doanh Thu', badge: 'BI & Forecast', icon: BarChart3 },
     { to: '/portal/settlements', label: 'Đối Soát & Bù Trừ Chuỗi', badge: 'Clearing', icon: CreditCard },
     { to: '/portal/admin/audit-logs', label: 'Nhật Ký & Kiểm Toán', badge: '5W1H', icon: ShieldAlert }
@@ -391,7 +383,7 @@ export const PortalLayout = () => {
                 <div>
                   <div className="px-3 py-1 text-[10px] font-bold uppercase tracking-wider text-cyan-400/90 flex items-center gap-1">
                     <ShieldCheck className="w-3 h-3" />
-                    <span>Điều hành &amp; Tài chính</span>
+                    <span>Điều hành &amp; Báo cáo</span>
                   </div>
                   <nav className="space-y-1 mt-1">
                     {superAdminExecutiveLinks.map((item) => renderNavLink(item, 'text-cyan-300'))}
