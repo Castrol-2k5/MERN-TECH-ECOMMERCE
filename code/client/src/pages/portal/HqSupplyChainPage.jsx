@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback, useMemo } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 import {
   ArrowLeftRight,
   SlidersHorizontal,
@@ -9,7 +9,9 @@ import {
   Boxes,
   Search,
   ShoppingCart,
-  PackageCheck
+  PackageCheck,
+  TrendingUp,
+  PackagePlus
 } from 'lucide-react';
 import { hqService } from '../../features/hq/services/hqService.js';
 import { branchService } from '../../features/branches/services/branchService.js';
@@ -17,8 +19,8 @@ import DataTablePagination from '../../components/common/DataTablePagination.jsx
 
 export const HqSupplyChainPage = () => {
   const navigate = useNavigate();
-  const [activeTab, setActiveTab] = useState('REPLENISH'); // 'REPLENISH' | 'DEAD_STOCK' | 'THRESHOLDS'
-  const [hqBranch, setHqBranch] = useState(null);
+  const location = useLocation();
+  const [activeTab, setActiveTab] = useState(() => location.state?.activeTab || 'REPLENISH');
   const [replenishments, setReplenishments] = useState([]);
   const [deadStocks, setDeadStocks] = useState([]);
   const [thresholds, setThresholds] = useState([]);
@@ -33,11 +35,40 @@ export const HqSupplyChainPage = () => {
   const [loading, setLoading] = useState(true);
   const [busyKey, setBusyKey] = useState('');
   const [toastMsg, setToastMsg] = useState(null);
+  const [forecastData, setForecastData] = useState(null);
+  const [forecastLoading, setForecastLoading] = useState(false);
+  const [forecastError, setForecastError] = useState('');
+  const [forecastSelection, setForecastSelection] = useState([]);
+  const [daysWindow, setDaysWindow] = useState(30);
+  const [targetCoverDays, setTargetCoverDays] = useState(21);
+  const [leadTimeDays, setLeadTimeDays] = useState(14);
+  const [safetyDays, setSafetyDays] = useState(7);
 
   const showToast = (type, message) => {
     setToastMsg({ type, message });
     setTimeout(() => setToastMsg(null), 4000);
   };
+
+  const fetchForecast = useCallback(async () => {
+    setForecastLoading(true);
+    setCurrentPage(1);
+    setForecastError('');
+    try {
+      const result = await hqService.getDemandForecast({ daysWindow, targetCoverDays, leadTimeDays, safetyDays });
+      setForecastData(result);
+      setForecastSelection([]);
+    } catch (err) {
+      setForecastError(err.response?.data?.message || err.message || 'Không tải được kế hoạch nhập hàng.');
+    } finally {
+      setForecastLoading(false);
+    }
+  }, [daysWindow, targetCoverDays, leadTimeDays, safetyDays]);
+
+  useEffect(() => {
+    if (activeTab !== 'DEMAND' || forecastData) return undefined;
+    const timer = setTimeout(() => fetchForecast(), 0);
+    return () => clearTimeout(timer);
+  }, [activeTab, forecastData, fetchForecast]);
 
   const fetchAll = useCallback(async (bId = branchFilter, search = searchTerm) => {
     setLoading(true);
@@ -48,7 +79,6 @@ export const HqSupplyChainPage = () => {
         hqService.getThresholds({ branchId: bId, search }),
         branchService.getBranches()
       ]);
-      setHqBranch(repRes?.hqBranch || null);
       setReplenishments(repRes?.suggestions || []);
       setDeadStocks(deadRes?.suggestions || []);
       setThresholds(thrRes?.items || []);
@@ -72,7 +102,6 @@ export const HqSupplyChainPage = () => {
     ])
       .then(([repRes, deadRes, thrRes, brList]) => {
         if (ignore) return;
-        setHqBranch(repRes?.hqBranch || null);
         setReplenishments(repRes?.suggestions || []);
         setDeadStocks(deadRes?.suggestions || []);
         setThresholds(thrRes?.items || []);
@@ -176,6 +205,13 @@ export const HqSupplyChainPage = () => {
       destLabel: `${pair.destinationBranchCode} - ${pair.destinationBranchName}`,
       items: [{ productName: pair.productName, sku: pair.sku, quantity: pair.recommendedQty }],
       data: pair
+    });
+  };
+
+  const handleCreateForecastPo = (items) => {
+    if (!items?.length) return;
+    navigate('/portal/hq/procurement', {
+      state: { prefillItems: items, source: 'DEMAND_FORECAST' }
     });
   };
 
@@ -284,12 +320,27 @@ export const HqSupplyChainPage = () => {
     });
   }, [thresholds, branchFilter, searchTerm]);
 
+  const filteredForecastItems = useMemo(() => {
+    const q = searchTerm.trim().toLowerCase();
+    return (forecastData?.items || []).filter((item) => !q || item.productName?.toLowerCase().includes(q) || item.sku?.toLowerCase().includes(q));
+  }, [forecastData, searchTerm]);
+  const restockableForecastItems = useMemo(
+    () => filteredForecastItems.filter((item) => item.recommendedOrderQty > 0),
+    [filteredForecastItems]
+  );
+  const selectedForecastItems = useMemo(() => {
+    const selected = new Set(forecastSelection);
+    return restockableForecastItems.filter((item) => selected.has(String(item.productSkuId)));
+  }, [restockableForecastItems, forecastSelection]);
+
   const activeTotalItems =
     activeTab === 'REPLENISH'
       ? filteredReplenishments.length
       : activeTab === 'DEAD_STOCK'
       ? filteredDeadStocks.length
-      : filteredThresholds.length;
+      : activeTab === 'THRESHOLDS'
+      ? filteredThresholds.length
+      : filteredForecastItems.length;
 
   const paginatedReplenishments = filteredReplenishments.slice(
     (currentPage - 1) * pageSize,
@@ -300,6 +351,10 @@ export const HqSupplyChainPage = () => {
     currentPage * pageSize
   );
   const paginatedThresholds = filteredThresholds.slice(
+    (currentPage - 1) * pageSize,
+    currentPage * pageSize
+  );
+  const paginatedForecastItems = filteredForecastItems.slice(
     (currentPage - 1) * pageSize,
     currentPage * pageSize
   );
@@ -325,20 +380,20 @@ export const HqSupplyChainPage = () => {
             <Boxes className="w-4 h-4" />
             <span>Auto-Replenishment &amp; Capital Balancing</span>
           </div>
-          <h1 className="text-2xl font-extrabold text-white">Điều Phối Chuỗi Cung Ứng Min/Max &amp; Hàng Tồn Chậm</h1>
+          <h1 className="text-2xl font-extrabold text-white">Điều Phối Chuỗi Cung Ứng &amp; Kế Hoạch Nhập Hàng</h1>
           <p className="text-xs text-slate-400 mt-1">
-            Kho Tổng {hqBranch ? `${hqBranch.branchCode} (${hqBranch.name})` : 'HQ'} tự động đề xuất châm hàng khi chi nhánh tụt dưới Min và giải phóng hàng đóng băng &gt; 30 ngày.
+            Điều chuyển hàng sẵn có trước; chỉ đề xuất mua từ NCC cho phần thiếu ròng toàn chuỗi.
           </p>
         </div>
 
         <button
           type="button"
-          onClick={() => fetchAll()}
-          disabled={loading}
+          onClick={() => activeTab === 'DEMAND' ? fetchForecast() : fetchAll()}
+          disabled={loading || forecastLoading}
           className="px-4 py-2 bg-slate-800 hover:bg-slate-700 border border-slate-700 rounded-xl text-xs font-bold flex items-center gap-2 cursor-pointer w-fit"
         >
-          <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
-          <span>Quét lại chuỗi cung ứng</span>
+          <RefreshCw className={`w-3.5 h-3.5 ${loading || forecastLoading ? 'animate-spin' : ''}`} />
+          <span>{activeTab === 'DEMAND' ? 'Tính lại kế hoạch' : 'Quét lại chuỗi cung ứng'}</span>
         </button>
       </div>
 
@@ -398,12 +453,25 @@ export const HqSupplyChainPage = () => {
           <SlidersHorizontal className="w-3.5 h-3.5" />
           <span>Cấu hình Min/Max ({thresholds.length})</span>
         </button>
+        <button
+          type="button"
+          onClick={() => {
+            setActiveTab('DEMAND');
+            setCurrentPage(1);
+          }}
+          className={`px-3.5 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1.5 cursor-pointer ${
+            activeTab === 'DEMAND' ? 'bg-blue-600 text-white' : 'text-slate-400 hover:text-white'
+          }`}
+        >
+          <TrendingUp className="w-3.5 h-3.5" />
+          <span>Kế hoạch nhập NCC ({forecastData?.summary?.skusNeedingRestock ?? '…'})</span>
+        </button>
       </div>
 
-      {/* Shared Filter Bar across all 3 tabs */}
+      {/* Shared Filter Bar */}
       <div className="flex flex-wrap items-center justify-between gap-3 bg-slate-900 border border-slate-800 rounded-2xl p-3.5">
         <div className="flex flex-wrap items-center gap-2">
-          <select
+          {activeTab !== 'DEMAND' && <select
             value={branchFilter}
             onChange={(e) => {
               setBranchFilter(e.target.value);
@@ -419,7 +487,7 @@ export const HqSupplyChainPage = () => {
                   {b.branchCode} - {b.name}
                 </option>
               ))}
-          </select>
+          </select>}
 
           <div className="relative">
             <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-2 pointer-events-none" />
@@ -430,7 +498,7 @@ export const HqSupplyChainPage = () => {
                 setSearchTerm(e.target.value);
                 setCurrentPage(1);
               }}
-              placeholder="Tìm theo SKU, tên SP, chi nhánh..."
+              placeholder={activeTab === 'DEMAND' ? 'Tìm theo SKU hoặc tên sản phẩm...' : 'Tìm theo SKU, tên SP, chi nhánh...'}
               className="pl-8 pr-3 py-1.5 bg-slate-950 border border-slate-700 rounded-lg text-xs text-slate-200 w-64 focus:outline-none focus:border-blue-500"
             />
           </div>
@@ -476,6 +544,16 @@ export const HqSupplyChainPage = () => {
               <span>
                 {hasInvalidThreshold ? 'Có dòng Max < Min' : `Lưu ${editedCount} thay đổi Min/Max`}
               </span>
+            </button>
+          )}
+          {activeTab === 'DEMAND' && selectedForecastItems.length > 0 && (
+            <button
+              type="button"
+              onClick={() => handleCreateForecastPo(selectedForecastItems)}
+              className="px-3.5 py-1.5 bg-blue-600 hover:bg-blue-500 text-white rounded-xl text-xs font-bold flex items-center gap-1.5 cursor-pointer"
+            >
+              <PackagePlus className="w-3.5 h-3.5" />
+              <span>Chuyển {selectedForecastItems.length} SKU sang tạo PO</span>
             </button>
           )}
         </div>
@@ -744,6 +822,119 @@ export const HqSupplyChainPage = () => {
         </div>
       )}
 
+      {activeTab === 'DEMAND' && (
+        <div className="space-y-4">
+          <section className="rounded-2xl border border-slate-800 bg-slate-900 p-4">
+            <div className="mb-3">
+              <h2 className="text-sm font-bold text-white">Nhu cầu mua từ nhà cung cấp</h2>
+              <p className="mt-1 text-[11px] text-slate-400">
+                Tồn chi nhánh được giữ tới mức mục tiêu; hàng dư nội bộ, điều chuyển đang đi và PO đã đặt được tính trước. PO nháp không được xem là hàng đang về.
+              </p>
+            </div>
+            <div className="flex flex-wrap items-end gap-3">
+              <label className="grid gap-1 text-[11px] text-slate-400">
+                Lịch sử bán
+                <select value={daysWindow} onChange={(event) => setDaysWindow(Number(event.target.value))} className="rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-xs text-white [color-scheme:dark]">
+                  <option value={14}>14 ngày</option><option value={30}>30 ngày</option><option value={60}>60 ngày</option>
+                </select>
+              </label>
+              <label className="grid gap-1 text-[11px] text-slate-400">
+                Mục tiêu tồn chi nhánh
+                <select value={targetCoverDays} onChange={(event) => setTargetCoverDays(Number(event.target.value))} className="rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-xs text-white [color-scheme:dark]">
+                  <option value={14}>14 ngày</option><option value={21}>21 ngày</option><option value={30}>30 ngày</option>
+                </select>
+              </label>
+              <label className="grid gap-1 text-[11px] text-slate-400">
+                Thời gian giao dự kiến
+                <select value={leadTimeDays} onChange={(event) => setLeadTimeDays(Number(event.target.value))} className="rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-xs text-white [color-scheme:dark]">
+                  <option value={7}>7 ngày</option><option value={14}>14 ngày</option><option value={21}>21 ngày</option><option value={30}>30 ngày</option>
+                </select>
+              </label>
+              <label className="grid gap-1 text-[11px] text-slate-400">
+                Dự trữ an toàn tại HQ
+                <select value={safetyDays} onChange={(event) => setSafetyDays(Number(event.target.value))} className="rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-xs text-white [color-scheme:dark]">
+                  <option value={0}>0 ngày</option><option value={7}>7 ngày</option><option value={14}>14 ngày</option>
+                </select>
+              </label>
+              <button type="button" onClick={fetchForecast} disabled={forecastLoading} className="rounded-lg bg-slate-800 px-3.5 py-2 text-xs font-bold text-white hover:bg-slate-700 disabled:opacity-50">
+                {forecastLoading ? 'Đang tính...' : 'Tính lại kế hoạch'}
+              </button>
+            </div>
+          </section>
+
+          {forecastError && <div className="rounded-xl border border-rose-500/40 bg-rose-950/50 p-3 text-xs text-rose-300">{forecastError}</div>}
+
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
+            {[
+              ['Nguy cơ thiếu trước khi hàng về', forecastData?.summary?.criticalCount ?? 0, 'text-rose-300 border-rose-500/30'],
+              ['Cần theo dõi', forecastData?.summary?.warningCount ?? 0, 'text-amber-300 border-amber-500/30'],
+              ['Thiếu ròng tại chi nhánh', forecastData?.summary?.branchShortageQty ?? 0, 'text-cyan-300 border-cyan-500/30'],
+              ['SKU cần mua từ NCC', forecastData?.summary?.skusNeedingRestock ?? 0, 'text-emerald-300 border-emerald-500/30']
+            ].map(([label, value, colors]) => (
+              <div key={label} className={`rounded-2xl border bg-slate-900 p-4 ${colors}`}>
+                <div className="text-[10px] font-bold uppercase">{label}</div>
+                <div className="mt-1 text-2xl font-black">{forecastLoading ? '—' : value}</div>
+              </div>
+            ))}
+          </div>
+
+          <div className="overflow-x-auto rounded-2xl border border-slate-800 bg-slate-900">
+            <table className="w-full min-w-[1120px] text-left text-xs text-slate-300">
+              <thead className="border-b border-slate-800 bg-slate-950 text-[10px] font-bold uppercase text-slate-400">
+                <tr>
+                  <th className="px-3 py-3 text-center">
+                    <input type="checkbox" checked={restockableForecastItems.length > 0 && restockableForecastItems.every((item) => forecastSelection.includes(String(item.productSkuId)))} onChange={(event) => {
+                      const visibleIds = restockableForecastItems.map((item) => String(item.productSkuId));
+                      setForecastSelection((current) => event.target.checked
+                        ? [...new Set([...current, ...visibleIds])]
+                        : current.filter((id) => !visibleIds.includes(id)));
+                    }} aria-label="Chọn tất cả SKU cần mua trong kết quả lọc" />
+                  </th>
+                  <th className="px-3 py-3">Sản phẩm / SKU</th>
+                  <th className="px-3 py-3 text-right">Bán ({daysWindow} ngày)</th>
+                  <th className="px-3 py-3 text-right">Tốc độ / ngày</th>
+                  <th className="px-3 py-3 text-right">Tồn hiện tại</th>
+                  <th className="px-3 py-3 text-right">Đang điều chuyển</th>
+                  <th className="px-3 py-3 text-right">PO đã đặt đang về</th>
+                  <th className="px-3 py-3 text-right">Mục tiêu toàn chuỗi</th>
+                  <th className="px-3 py-3 text-right">Đủ bán theo pipeline</th>
+                  <th className="px-3 py-3 text-right">Chi nhánh thiếu / dư</th>
+                  <th className="px-3 py-3 text-right">Đề xuất mua</th>
+                  <th className="px-3 py-3">Mức độ</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-800/60">
+                {forecastLoading ? (
+                  <tr><td colSpan={12} className="px-4 py-10 text-center text-slate-500">Đang tính nhu cầu theo tồn kho, đơn bán và hàng đang về…</td></tr>
+                ) : paginatedForecastItems.length === 0 ? (
+                  <tr><td colSpan={12} className="px-4 py-10 text-center text-slate-500">Không có SKU phù hợp với bộ lọc hiện tại.</td></tr>
+                ) : paginatedForecastItems.map((item) => (
+                  <tr key={item.productSkuId} className="hover:bg-slate-800/40">
+                    <td className="px-3 py-3 text-center">
+                      <input type="checkbox" disabled={item.recommendedOrderQty <= 0} checked={forecastSelection.includes(String(item.productSkuId))} onChange={(event) => setForecastSelection((current) => event.target.checked
+                        ? [...new Set([...current, String(item.productSkuId)])]
+                        : current.filter((id) => id !== String(item.productSkuId)))} aria-label={`Chọn ${item.sku} để tạo PO`} />
+                    </td>
+                    <td className="px-3 py-3"><div className="font-semibold text-white">{item.productName}</div><div className="font-mono text-[10px] text-cyan-300">{item.sku} · {item.brand}</div></td>
+                    <td className="px-3 py-3 text-right font-mono">{item.soldQtyWindow}</td>
+                    <td className="px-3 py-3 text-right font-mono text-cyan-300">{item.dailyRunRate}</td>
+                    <td className="px-3 py-3 text-right font-mono">{item.availableStock}</td>
+                    <td className="px-3 py-3 text-right font-mono text-cyan-300">{item.incomingTransferQty}</td>
+                    <td className="px-3 py-3 text-right font-mono text-amber-300">{item.incomingPoQty}</td>
+                    <td className="px-3 py-3 text-right font-mono">{item.targetStock}</td>
+                    <td className="px-3 py-3 text-right font-mono">{item.daysOfCover >= 999 ? '999+' : `${item.daysOfCover} ngày`}</td>
+                    <td className="px-3 py-3 text-right font-mono"><div>{item.branchShortageCount} thiếu · {item.branchSurplusQty} dư</div><div className="text-[10px] text-slate-500">thiếu ròng {item.branchShortageAfterSurplus}</div></td>
+                    <td className="px-3 py-3 text-right font-mono font-bold text-emerald-300">{item.recommendedOrderQty > 0 ? `${item.recommendedOrderQty} chiếc` : 'Không cần'}</td>
+                    <td className="px-3 py-3"><span className={`rounded-full border px-2 py-0.5 text-[10px] font-bold ${item.urgency === 'CRITICAL' ? 'border-rose-500/40 bg-rose-500/10 text-rose-300' : item.urgency === 'WARNING' ? 'border-amber-500/40 bg-amber-500/10 text-amber-300' : item.urgency === 'PLANNING' ? 'border-cyan-500/40 bg-cyan-500/10 text-cyan-300' : 'border-emerald-500/40 bg-emerald-500/10 text-emerald-300'}`}>{item.urgency === 'CRITICAL' ? 'Nguy cấp' : item.urgency === 'WARNING' ? 'Cần theo dõi' : item.urgency === 'PLANNING' ? 'Lên kế hoạch' : 'Ổn định'}</span></td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <p className="text-[11px] text-slate-500">Số lượng mua là đề xuất sau khi giữ tồn mục tiêu tại chi nhánh và trừ PO đã xác nhận/điều chuyển đang đi. Kiểm tra các chi nhánh dư hàng trong tab Luân chuyển trước khi xác nhận PO.</p>
+        </div>
+      )}
+
       <DataTablePagination
         currentPage={currentPage}
         pageSize={pageSize}
@@ -759,7 +950,9 @@ export const HqSupplyChainPage = () => {
             ? 'đề xuất cấp hàng'
             : activeTab === 'DEAD_STOCK'
             ? 'cặp luân chuyển'
-            : 'định mức'
+            : activeTab === 'THRESHOLDS'
+            ? 'định mức'
+            : 'SKU kế hoạch nhập'
         }
       />
 

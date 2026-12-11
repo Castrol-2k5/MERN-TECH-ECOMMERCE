@@ -79,8 +79,8 @@ export class HqController {
   });
 
   static getDemandForecast = catchAsync(async (req, res) => {
-    const { daysWindow, targetCoverDays } = req.query;
-    const data = await HqBiService.getDemandForecast({ daysWindow, targetCoverDays });
+    const { daysWindow, targetCoverDays, leadTimeDays, safetyDays } = req.query;
+    const data = await HqBiService.getDemandForecast({ daysWindow, targetCoverDays, leadTimeDays, safetyDays });
     return sendSuccess(res, {
       statusCode: 200,
       message: 'Lấy báo cáo dự báo nhu cầu nhập hàng thành công',
