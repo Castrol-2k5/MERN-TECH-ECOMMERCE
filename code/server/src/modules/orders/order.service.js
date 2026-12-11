@@ -917,6 +917,25 @@ export class OrderService {
     order.orderStatus = orderStatus || (order.fulfillmentMethod === FULFILLMENT_METHODS.CLICK_COLLECT ? ORDER_STATUS.READY_FOR_PICKUP : ORDER_STATUS.READY_FOR_SHIPPING);
     await order.save();
 
+    AuditLogService.record({
+      actor: currentUser,
+      action: AUDIT_ACTIONS.ORDER_DISPATCH,
+      target: {
+        model: 'Order',
+        entityId: order._id,
+        code: order.orderCode,
+        name: `Đóng gói / bàn giao vận chuyển ${order.orderCode}`
+      },
+      changes: {
+        before: { orderStatus: preCheckOrder?.orderStatus || ORDER_STATUS.PENDING },
+        after: {
+          orderStatus: order.orderStatus,
+          assignedSerialCount: (order.items || []).reduce((sum, item) => sum + (item.serialsAssigned || []).length, 0)
+        }
+      },
+      context: { notes: `Đơn được chuẩn bị giao theo phương thức ${order.fulfillmentMethod || 'N/A'}.` }
+    });
+
     return order;
   }
 
@@ -1080,6 +1099,8 @@ export class OrderService {
       }
     }
 
+    const previousStatus = order.orderStatus;
+    const previousPaymentStatus = order.paymentStatus;
     const previousTotal = Number(order.totalAmount || 0);
     const wasPaidOnline = order.paymentStatus === PAYMENT_STATUS.PAID;
     const { serials, paymentMethod, items: nextItemsPayload } = payload;
@@ -1185,6 +1206,29 @@ export class OrderService {
     order.staffId = currentUser.id || currentUser._id;
     order.completedAt = new Date();
     await order.save();
+
+    AuditLogService.record({
+      actor: currentUser,
+      action: AUDIT_ACTIONS.ORDER_COMPLETE,
+      target: {
+        model: 'Order',
+        entityId: order._id,
+        code: order.orderCode,
+        name: `Hoàn tất bàn giao ${order.orderCode}`
+      },
+      changes: {
+        before: { orderStatus: previousStatus, paymentStatus: previousPaymentStatus },
+        after: {
+          orderStatus: order.orderStatus,
+          paymentStatus: order.paymentStatus,
+          totalAmount: order.totalAmount,
+          paymentMethod: order.paymentMethod
+        }
+      },
+      context: {
+        notes: `Hoàn tất bàn giao đơn hàng; số tiền thu thêm/hoàn tại quầy: ${netDelta}.`
+      }
+    });
 
     if (order.paymentMethod === PAYMENT_METHODS.CASH && netDelta !== 0) {
       try {

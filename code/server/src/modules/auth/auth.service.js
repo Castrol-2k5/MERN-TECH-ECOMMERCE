@@ -1,6 +1,8 @@
 import { User, USER_ROLES } from '../users/user.model.js';
 import { Session } from './session.model.js';
 import { AppError } from '../../utils/appError.js';
+import { AuditLogService } from '../audit/auditLog.service.js';
+import { AUDIT_ACTIONS, AUDIT_SEVERITY } from '../audit/auditLog.model.js';
 import {
   generateAccessToken,
   generateRefreshToken,
@@ -20,6 +22,36 @@ const getSessionDuration = (role) => {
     return REFRESH_TOKEN_DURATION_CUSTOMER_MS;
   }
   return REFRESH_TOKEN_DURATION_STAFF_MS;
+};
+
+const maskLoginIdentifier = (identifier = '') => {
+  const value = String(identifier).trim();
+  if (value.includes('@')) {
+    const [name, domain] = value.split('@');
+    return `${name.slice(0, 1)}***@${domain || ''}`;
+  }
+  return value.length > 4 ? `***${value.slice(-4)}` : '***';
+};
+
+const recordLoginFailure = async ({ user, identifier, ipAddress, deviceInfo, reason }) => {
+  await AuditLogService.record({
+    actor: { fullName: 'Đăng nhập chưa xác thực', role: 'UNKNOWN' },
+    action: AUDIT_ACTIONS.AUTH_LOGIN_FAILED,
+    severity: AUDIT_SEVERITY.WARNING,
+    status: 'FAILURE',
+    target: {
+      model: 'User',
+      entityId: user?._id || null,
+      code: user?.employeeCode || '',
+      name: user?.fullName || 'Tài khoản không xác định'
+    },
+    context: {
+      ipAddress: ipAddress || '',
+      userAgent: deviceInfo || '',
+      reason,
+      notes: `Tài khoản thử đăng nhập: ${maskLoginIdentifier(identifier)}`
+    }
+  });
 };
 
 export class AuthService {
@@ -97,19 +129,23 @@ export class AuthService {
     const user = await User.findOne(query).select('+passwordHash +isActive');
 
     if (!user) {
+      await recordLoginFailure({ identifier, ipAddress, deviceInfo, reason: 'Không tìm thấy tài khoản.' });
       throw new AppError('Tài khoản hoặc mật khẩu không chính xác.', 401, 'INVALID_CREDENTIALS');
     }
 
     const isMatch = await user.comparePassword(password);
     if (!isMatch) {
+      await recordLoginFailure({ user, identifier, ipAddress, deviceInfo, reason: 'Mật khẩu không chính xác.' });
       throw new AppError('Tài khoản hoặc mật khẩu không chính xác.', 401, 'INVALID_CREDENTIALS');
     }
 
     if (!user.isActive) {
+      await recordLoginFailure({ user, identifier, ipAddress, deviceInfo, reason: 'Tài khoản đã bị khóa hoặc ngừng hoạt động.' });
       throw new AppError('Tài khoản của bạn đã bị khóa hoặc ngừng hoạt động.', 403, 'ACCOUNT_LOCKED');
     }
 
     if ((user.role === USER_ROLES.BRANCH_MANAGER || user.role === USER_ROLES.STAFF) && !user.branchId) {
+      await recordLoginFailure({ user, identifier, ipAddress, deviceInfo, reason: 'Tài khoản nhân sự chưa được gán chi nhánh.' });
       throw new AppError(
         'Tài khoản nhân sự chưa được gán chi nhánh công tác. Vui lòng liên hệ Quản lý cấp cao.',
         403,
@@ -130,6 +166,22 @@ export class AuthService {
       ipAddress: ipAddress || '',
       expiresAt
     });
+
+    if (user.role !== USER_ROLES.CUSTOMER) {
+      await AuditLogService.record({
+        actor: {
+          id: user._id,
+          fullName: user.fullName,
+          email: user.email,
+          role: user.role,
+          branchId: user.branchId || null
+        },
+        action: AUDIT_ACTIONS.AUTH_LOGIN_SUCCESS,
+        severity: AUDIT_SEVERITY.INFO,
+        target: { model: 'User', entityId: user._id, code: user.employeeCode || '', name: user.fullName },
+        context: { ipAddress: ipAddress || '', userAgent: deviceInfo || '', notes: 'Đăng nhập nhân sự thành công.' }
+      });
+    }
 
     const accessToken = generateAccessToken({
       id: user._id.toString(),
