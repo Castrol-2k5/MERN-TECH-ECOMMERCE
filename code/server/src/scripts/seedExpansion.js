@@ -1169,9 +1169,9 @@ export async function seedExpansionData({
       email: 'orders@apple-dist.vn',
       address: 'Quận 1, TP.HCM',
       paymentTermDays: 45,
-      totalPurchased: 0,
+      totalPurchased: mbpSku.costPrice,
       totalPaid: 0,
-      outstandingDebt: 0,
+      outstandingDebt: mbpSku.costPrice,
       isActive: true
     }
   ]);
@@ -1184,6 +1184,7 @@ export async function seedExpansionData({
       status: PO_STATUS.RECEIVED,
       paymentStatus: PO_PAYMENT_STATUS.PARTIAL,
       totalAmount: 250000000,
+      receivedTotalAmount: 250000000,
       paidAmount: 150000000,
       notes: 'Nhập lô iPhone 16 Pro Max đợt đầu tháng',
       createdBy: { userId: adminUser._id, fullName: adminUser.fullName },
@@ -1217,12 +1218,15 @@ export async function seedExpansionData({
       poCode: 'PO-20261111-002',
       vendorId: vendorApple._id,
       warehouseBranchId: branchHQ._id,
-      status: PO_STATUS.ORDERED,
+      status: PO_STATUS.PARTIALLY_RECEIVED,
       paymentStatus: PO_PAYMENT_STATUS.UNPAID,
       totalAmount: 3 * 67000000,
+      receivedTotalAmount: 67000000,
       paidAmount: 0,
-      notes: 'Đơn đặt bổ sung MacBook Pro 16 M3 Max về Kho HQ (sẵn sàng bấm Nhận hàng)',
+      notes: 'Đơn bổ sung MacBook Pro đã nhận 1/3 chiếc; còn 2 chiếc đang về',
       createdBy: { userId: adminUser._id, fullName: adminUser.fullName },
+      receivedBy: { userId: adminUser._id, fullName: adminUser.fullName },
+      receivedAt: daysAgo(1),
       items: [
         {
           productId: pMap['macbook-pro-16-m3-max']._id,
@@ -1231,7 +1235,7 @@ export async function seedExpansionData({
           productName: pMap['macbook-pro-16-m3-max'].name,
           isSerialManaged: true,
           orderedQty: 3,
-          receivedQty: 0,
+          receivedQty: 1,
           unitCost: 67000000,
           subtotal: 3 * 67000000,
           serials: []
@@ -2703,6 +2707,7 @@ export async function seedExpansionData({
         }
       ],
       totalAmount: g502Sku.costPrice * 5,
+      receivedTotalAmount: g502Sku.costPrice * 5,
       paidAmount: 0,
       status: PO_STATUS.RECEIVED,
       paymentStatus: PO_PAYMENT_STATUS.UNPAID,
@@ -2731,6 +2736,7 @@ export async function seedExpansionData({
         }
       ],
       totalAmount: ip16Sku.costPrice * 2,
+      receivedTotalAmount: 0,
       paidAmount: 0,
       status: PO_STATUS.DRAFT,
       paymentStatus: PO_PAYMENT_STATUS.UNPAID,

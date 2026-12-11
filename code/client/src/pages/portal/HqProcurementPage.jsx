@@ -34,6 +34,7 @@ const formatVnd = (n) => `${Number(n || 0).toLocaleString('vi-VN')} ₫`;
 const PO_STATUS_BADGES = {
   DRAFT: 'bg-slate-700 text-slate-200',
   ORDERED: 'bg-blue-500/20 text-blue-300 border border-blue-500/40',
+  PARTIALLY_RECEIVED: 'bg-amber-500/20 text-amber-300 border border-amber-500/40',
   RECEIVED: 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/40',
   CANCELLED: 'bg-rose-500/20 text-rose-300 border border-rose-500/40'
 };
@@ -96,7 +97,7 @@ const fetchAllPurchaseOrders = async () => {
 };
 
 const getPoDueBadge = (po) => {
-  if (po.status !== 'RECEIVED' || po.paymentStatus === 'PAID') return null;
+  if (!['RECEIVED', 'PARTIALLY_RECEIVED'].includes(po.status) || po.paymentStatus === 'PAID') return null;
   const baseDate = po.receivedAt || po.createdAt;
   if (!baseDate) return null;
   const termDays = Number(po.vendorId?.paymentTermDays ?? 30);
@@ -551,8 +552,9 @@ export const HqProcurementPage = () => {
     setReceivingPo(po);
     const initInputs = {};
     (po.items || []).forEach((it) => {
+      const remainingQty = Math.max(0, Number(it.orderedQty || 0) - Number(it.receivedQty || 0));
       initInputs[String(it.productSkuId)] = {
-        receivedQty: it.orderedQty,
+        receivedQty: remainingQty,
         serialsText: ''
       };
     });
@@ -606,12 +608,13 @@ export const HqProcurementPage = () => {
     if (!receivingPo) return;
     setModalError('');
     try {
-      const itemsPayload = (receivingPo.items || []).map((it) => {
+      const itemsPayload = (receivingPo.items || []).filter((it) => Number(it.receivedQty || 0) < Number(it.orderedQty || 0)).map((it) => {
         const inp = serialInputs[String(it.productSkuId)] || {};
         const serials = parseSerialsFromText(inp.serialsText);
+        const remainingQty = Math.max(0, Number(it.orderedQty || 0) - Number(it.receivedQty || 0));
         return {
           productSkuId: String(it.productSkuId),
-          receivedQty: Math.max(1, Number(inp.receivedQty || it.orderedQty)),
+          receivedQty: Math.max(1, Number(inp.receivedQty ?? remainingQty)),
           serials
         };
       });
@@ -619,10 +622,11 @@ export const HqProcurementPage = () => {
       const res = await procurementService.receivePurchaseOrder(receivingPo._id, {
         items: itemsPayload
       });
-      const updatesCount = res?.weightedCostUpdates?.length || 0;
       showToast(
         'success',
-        `Đã nhập kho ${receivingPo.poCode} và cập nhật giá vốn bình quân cho ${updatesCount} SKU.`
+        res?.purchaseOrder?.status === 'RECEIVED'
+          ? `Đã nhận đủ PO ${receivingPo.poCode} và cập nhật tồn kho.`
+          : `Đã ghi nhận nhận hàng một phần cho PO ${receivingPo.poCode}; số còn lại vẫn được theo dõi.`
       );
       setReceivingPo(null);
       await fetchAll();
@@ -655,7 +659,7 @@ export const HqProcurementPage = () => {
     }
   };
 
-  const pendingPoCount = purchaseOrders.filter((p) => ['DRAFT', 'ORDERED'].includes(p.status)).length;
+  const pendingPoCount = purchaseOrders.filter((p) => ['DRAFT', 'ORDERED', 'PARTIALLY_RECEIVED'].includes(p.status)).length;
   const totalPurchasedValue = vendors.reduce((s, v) => s + Number(v.totalPurchased || 0), 0);
 
   return (
@@ -784,6 +788,7 @@ export const HqProcurementPage = () => {
             >
               <option value="ALL">Mọi trạng thái PO</option>
               <option value="ORDERED">ORDERED (Chờ nhận)</option>
+              <option value="PARTIALLY_RECEIVED">PARTIALLY_RECEIVED (Nhận một phần)</option>
               <option value="RECEIVED">RECEIVED (Đã nhập kho)</option>
               <option value="CANCELLED">CANCELLED (Đã hủy)</option>
             </select>
@@ -919,7 +924,7 @@ export const HqProcurementPage = () => {
                       {(po.items || []).map((it) => (
                         <div key={it.productSkuId} className="text-[11px]">
                           <span className="font-mono text-cyan-300">{it.sku}</span> • SL:{' '}
-                          <strong>{it.status === 'RECEIVED' || po.status === 'RECEIVED' ? it.receivedQty : it.orderedQty}</strong> @{' '}
+                          <strong>{Number(it.receivedQty || 0)} / {it.orderedQty} đã nhận</strong> @{' '}
                           {formatVnd(it.unitCost)}
                         </div>
                       ))}
@@ -949,7 +954,7 @@ export const HqProcurementPage = () => {
                     </td>
                     <td className="py-3 px-4 text-right">
                       <div className="flex items-center justify-end gap-1.5 flex-wrap">
-                        {['DRAFT', 'ORDERED'].includes(po.status) && (
+                        {['DRAFT', 'ORDERED', 'PARTIALLY_RECEIVED'].includes(po.status) && (
                           <>
                             <button
                               type="button"
@@ -957,9 +962,9 @@ export const HqProcurementPage = () => {
                               className="px-2.5 py-1.5 bg-emerald-600 hover:bg-emerald-500 text-white rounded-lg text-[11px] font-bold inline-flex items-center gap-1 cursor-pointer"
                             >
                               <CheckCircle2 className="w-3.5 h-3.5" />
-                              <span>Nhận hàng</span>
+                              <span>{po.status === 'PARTIALLY_RECEIVED' ? 'Nhận tiếp' : 'Nhận hàng'}</span>
                             </button>
-                            <button
+                            {po.status !== 'PARTIALLY_RECEIVED' && <button
                               type="button"
                               onClick={() => setConfirmCancelPo(po)}
                               className="px-2 py-1.5 bg-rose-600/20 hover:bg-rose-600/40 border border-rose-500/40 text-rose-300 rounded-lg text-[11px] font-bold inline-flex items-center gap-1 cursor-pointer"
@@ -967,7 +972,7 @@ export const HqProcurementPage = () => {
                             >
                               <Ban className="w-3 h-3" />
                               <span>Hủy</span>
-                            </button>
+                            </button>}
                           </>
                         )}
                         <button
@@ -1418,11 +1423,12 @@ export const HqProcurementPage = () => {
             )}
 
             <form onSubmit={handleConfirmReceivePo} className="space-y-3 text-xs">
-              {(receivingPo.items || []).map((it) => {
+              {(receivingPo.items || []).filter((item) => Number(item.receivedQty || 0) < Number(item.orderedQty || 0)).map((it) => {
                 const key = String(it.productSkuId);
-                const inp = serialInputs[key] || { receivedQty: it.orderedQty, serialsText: '' };
+                const remainingQty = Math.max(0, Number(it.orderedQty || 0) - Number(it.receivedQty || 0));
+                const inp = serialInputs[key] || { receivedQty: remainingQty, serialsText: '' };
                 const enteredSerials = parseSerialsFromText(inp.serialsText);
-                const targetQty = Math.max(1, Number(inp.receivedQty || 0));
+                const targetQty = Math.max(1, Number(inp.receivedQty ?? remainingQty));
                 const isExactCount = enteredSerials.length === targetQty;
 
                 return (
@@ -1432,7 +1438,7 @@ export const HqProcurementPage = () => {
                         <span className="font-bold text-white">{it.productName}</span>{' '}
                         <span className="font-mono text-cyan-400">({it.sku})</span>
                       </div>
-                      <span className="text-amber-300 font-mono">Đặt: {it.orderedQty} • {formatVnd(it.unitCost)}</span>
+                      <span className="text-amber-300 font-mono">Đã nhận {it.receivedQty || 0} / {it.orderedQty} • Còn {remainingQty} • {formatVnd(it.unitCost)}</span>
                     </div>
                     <div className="grid grid-cols-3 gap-2">
                       <div>
@@ -1440,6 +1446,7 @@ export const HqProcurementPage = () => {
                         <input
                           type="number"
                           min="1"
+                          max={remainingQty}
                           value={inp.receivedQty}
                           onChange={(e) =>
                             setSerialInputs({
@@ -1559,7 +1566,7 @@ export const HqProcurementPage = () => {
                     <span className="font-mono font-bold">{formatVnd(it.subtotal)}</span>
                   </div>
                   <div className="text-[11px] text-slate-400">
-                    Đặt: {it.orderedQty} • Thực nhận: {detailPo.status === 'RECEIVED' ? it.receivedQty : '--'} • Đơn giá: {formatVnd(it.unitCost)}
+                    Đặt: {it.orderedQty} • Thực nhận: {Number(it.receivedQty || 0)} • Đơn giá: {formatVnd(it.unitCost)}
                   </div>
                   {Array.isArray(it.serials) && it.serials.length > 0 && (
                     <div className="text-[10px] font-mono text-emerald-300 break-all">
@@ -1660,7 +1667,7 @@ export const HqProcurementPage = () => {
                     } else {
                       const targetPo = purchaseOrders.find((p) => String(p._id) === String(poId));
                       const remaining = targetPo
-                        ? Math.max(0, Number(targetPo.totalAmount || 0) - Number(targetPo.paidAmount || 0))
+                        ? Math.max(0, Number(targetPo.receivedTotalAmount || targetPo.totalAmount || 0) - Number(targetPo.paidAmount || 0))
                         : payingVendor.outstandingDebt;
                       setPaymentForm({
                         ...paymentForm,
@@ -1676,12 +1683,12 @@ export const HqProcurementPage = () => {
                     .filter(
                       (p) =>
                         String(p.vendorId?._id || p.vendorId) === String(payingVendor._id) &&
-                        p.status === 'RECEIVED' &&
+                        ['RECEIVED', 'PARTIALLY_RECEIVED'].includes(p.status) &&
                         p.paymentStatus !== 'PAID'
                     )
                     .map((p) => (
                       <option key={p._id} value={p._id}>
-                        {p.poCode} (Còn nợ {formatVnd(Number(p.totalAmount) - Number(p.paidAmount || 0))})
+                        {p.poCode} (Còn nợ {formatVnd(Math.max(0, Number(p.receivedTotalAmount || p.totalAmount) - Number(p.paidAmount || 0)))})
                       </option>
                     ))}
                 </select>
