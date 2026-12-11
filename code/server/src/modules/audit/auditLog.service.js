@@ -174,15 +174,20 @@ export class AuditLogService {
     }
 
     if (search && search.trim()) {
-      const q = search.trim();
+      const q = search.trim().slice(0, 100).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
       filter.$or = [
         { 'actor.fullName': { $regex: q, $options: 'i' } },
         { 'actor.email': { $regex: q, $options: 'i' } },
+        { 'actor.role': { $regex: q, $options: 'i' } },
+        { 'actor.branchCode': { $regex: q, $options: 'i' } },
+        { action: { $regex: q, $options: 'i' } },
+        { 'target.model': { $regex: q, $options: 'i' } },
         { 'target.code': { $regex: q, $options: 'i' } },
         { 'target.name': { $regex: q, $options: 'i' } },
         { 'context.reason': { $regex: q, $options: 'i' } },
         { 'context.notes': { $regex: q, $options: 'i' } },
-        { 'context.ipAddress': { $regex: q, $options: 'i' } }
+        { 'context.ipAddress': { $regex: q, $options: 'i' } },
+        { 'context.userAgent': { $regex: q, $options: 'i' } }
       ];
     }
 

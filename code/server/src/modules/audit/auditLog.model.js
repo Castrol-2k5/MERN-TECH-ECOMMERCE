@@ -207,7 +207,14 @@ auditLogSchema.index({ severity: 1, timestamp: -1 });
 auditLogSchema.index({ 'target.model': 1, 'target.entityId': 1, timestamp: -1 });
 auditLogSchema.index({ 'actor.userId': 1, timestamp: -1 });
 
-// Khóa bất biến (Tamper-proof): Chặn mọi thao tác sửa hoặc xóa nhật ký
+// Bảo vệ append-only ở tầng Mongoose; quyền trực tiếp trên MongoDB vẫn cần giới hạn riêng.
+auditLogSchema.pre('save', function (next) {
+  if (!this.isNew) {
+    return next(new Error('Sổ nhật ký kiểm toán (AuditLog) chỉ cho phép ghi thêm, không thể lưu chỉnh sửa.'));
+  }
+  return next();
+});
+
 auditLogSchema.pre('updateOne', function (next) {
   next(new Error('Sổ nhật ký kiểm toán (AuditLog) là bất biến, nghiêm cấm chỉnh sửa dữ liệu.'));
 });
