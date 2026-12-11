@@ -248,8 +248,10 @@ export const AdminAnalyticsPage = () => {
     const operational = operationalRowsByBranch.get(String(row.branchId)) || {};
     return {
       ...row,
-      growth: appliedPeriodLabel === 'Toàn bộ lịch sử' ? '—' : operational.growth,
-      returnRate: operational.returnRate,
+      growth: operational.growth,
+      returnOrderRate: operational.returnOrderRate,
+      refundValueRate: operational.refundValueRate,
+      cancelRate: operational.cancelRate,
       targetAchievementPct: operational.targetAchievementPct,
       aovRaw: operational.aovRaw,
       ordersCount: operational.ordersRaw ?? row.ordersCount
@@ -454,6 +456,7 @@ export const AdminAnalyticsPage = () => {
           <BranchPerformanceTable
             rows={branchPerformanceRows}
             periodLabel={appliedPeriodLabel}
+            growthLabel={appliedPeriodLabel === 'Toàn bộ lịch sử' ? 'Tăng trưởng 30 ngày' : 'Tăng trưởng kỳ'}
             loading={isLoading || !pnlData}
             onSelectRow={setSelectedPnlBranch}
           />

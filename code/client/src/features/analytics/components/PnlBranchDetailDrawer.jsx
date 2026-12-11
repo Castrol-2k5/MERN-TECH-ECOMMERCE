@@ -112,7 +112,7 @@ const PnlBranchDetailDrawer = ({ branch, period, scopeBranchId, onClose }) => {
               {row.items.map((item, index) => (
                 <p key={`${item.sku}-${index}`} className="text-[11px] text-slate-400">
                   {item.productName} ({item.sku}) · SL {item.quantity} × {formatMoney(item.unitCost)} = {formatMoney(item.costAmount)}
-                  {item.costSource === 'CURRENT_SKU' && <span className="ml-1 text-amber-300">(dùng giá vốn SKU hiện tại)</span>}
+                  {item.costSource === 'MISSING_SNAPSHOT' && <span className="ml-1 text-amber-300">(thiếu snapshot giá vốn tại thời điểm bán, chưa tính vào giá vốn)</span>}
                 </p>
               ))}
             </div>

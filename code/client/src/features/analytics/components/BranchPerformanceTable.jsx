@@ -8,6 +8,7 @@ const COLUMNS = [
   { key: 'cogs', label: 'Giá vốn', defaultVisible: true, format: 'money' },
   { key: 'grossProfit', label: 'Lợi nhuận gộp', defaultVisible: true, format: 'money' },
   { key: 'grossMarginPct', label: 'Biên LN gộp', defaultVisible: true, format: 'percent' },
+  { key: 'costSnapshotCoveragePct', label: 'Đủ snapshot giá vốn', format: 'percent' },
   { key: 'totalOpex', label: 'OPEX', defaultVisible: true, format: 'money' },
   { key: 'estimatedCommission', label: 'Hoa hồng (ước tính)', defaultVisible: true, format: 'money' },
   { key: 'netProfit', label: 'Lợi nhuận ròng (ước tính)', defaultVisible: true, format: 'money' },
