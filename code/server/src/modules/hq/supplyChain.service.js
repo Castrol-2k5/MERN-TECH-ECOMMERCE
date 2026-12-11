@@ -147,7 +147,7 @@ export class SupplyChainService {
         quantity: { $gt: 0 }
       }).lean(),
       StockTransfer.aggregate([
-        { $match: { status: TRANSFER_STATUS.IN_TRANSIT } },
+        { $match: { status: { $in: [TRANSFER_STATUS.IN_TRANSIT, TRANSFER_STATUS.PENDING_PICK] } } },
         {
           $project: {
             destinationBranchId: 1,
@@ -296,7 +296,8 @@ export class SupplyChainService {
   }
 
   /**
-   * 1-Click Duyệt & Xuất chuyển kho từ Kho HQ về Chi nhánh
+   * Tạo lệnh chờ soạn hàng (PENDING_PICK) từ Kho HQ về Chi nhánh
+   * Kho nguồn sẽ quét mã Serial thực tế trước khi xuất IN_TRANSIT
    */
   static async executeAutoReplenishment(dto, currentUser) {
     let sourceBranchId = dto.sourceBranchId;
@@ -308,23 +309,25 @@ export class SupplyChainService {
       sourceBranchId = hq._id.toString();
     }
 
-    return this.pickSerialsAndCreateTransfer(
+    return InventoryService.createPendingPickTransfer(
       {
         sourceBranchId,
         destinationBranchId: dto.destinationBranchId,
-        productId: dto.productId,
-        productSkuId: dto.productSkuId,
-        quantity: dto.quantity,
-        serialNumbers: dto.serialNumbers,
-        notes: dto.notes || 'HQ Auto-Replenishment theo định mức Min/Max'
+        items: [
+          {
+            productId: dto.productId,
+            productSkuId: dto.productSkuId,
+            quantity: dto.quantity
+          }
+        ],
+        notes: dto.notes || 'HQ Auto-Replenishment theo định mức Min/Max (Chờ kho nguồn quét xuất)'
       },
-      currentUser,
-      'INSUFFICIENT_HQ_SERIALS'
+      currentUser
     );
   }
 
   /**
-   * Xuất gộp nhiều SKU vào 1 phiếu StockTransfer duy nhất từ Kho HQ về 1 Chi nhánh
+   * Xuất gộp nhiều SKU vào 1 lệnh chờ soạn (PENDING_PICK) từ Kho HQ về 1 Chi nhánh
    */
   static async executeBatchReplenishment(dto, currentUser) {
     let sourceBranchId = dto.sourceBranchId;
@@ -336,56 +339,16 @@ export class SupplyChainService {
       sourceBranchId = hq._id.toString();
     }
 
-    if (sourceBranchId.toString() === dto.destinationBranchId.toString()) {
-      throw new AppError('Chi nhánh nguồn và chi nhánh nhận phải khác nhau.', 400, 'SAME_BRANCH_TRANSFER');
-    }
-
-    const preparedItems = [];
-    for (const rawItem of dto.items || []) {
-      const product = await Product.findById(rawItem.productId).lean();
-      if (!product) {
-        throw new AppError('Không tìm thấy sản phẩm trong danh sách điều chuyển.', 404, 'PRODUCT_NOT_FOUND');
-      }
-
-      let pickedSerials = Array.isArray(rawItem.serialNumbers)
-        ? rawItem.serialNumbers.map((s) => s.trim().toUpperCase()).filter(Boolean)
-        : [];
-
-      if (product.isSerialManaged !== false && pickedSerials.length === 0) {
-        const fifoSerials = await Serial.find({
-          branchId: sourceBranchId,
-          productSkuId: rawItem.productSkuId,
-          status: SERIAL_STATUS.IN_STOCK
-        })
-          .sort({ createdAt: 1 })
-          .limit(rawItem.quantity)
-          .select('serialNumber')
-          .lean();
-
-        if (fifoSerials.length < rawItem.quantity) {
-          throw new AppError(
-            `Kho HQ chỉ còn ${fifoSerials.length} máy Serial khả dụng cho sản phẩm '${product.name}' (cần ${rawItem.quantity}).`,
-            400,
-            'INSUFFICIENT_HQ_SERIALS'
-          );
-        }
-        pickedSerials = fifoSerials.map((s) => s.serialNumber);
-      }
-
-      preparedItems.push({
-        productId: rawItem.productId,
-        productSkuId: rawItem.productSkuId,
-        quantity: rawItem.quantity,
-        serialNumbers: pickedSerials
-      });
-    }
-
-    return InventoryService.createTransfer(
+    return InventoryService.createPendingPickTransfer(
       {
         sourceBranchId,
         destinationBranchId: dto.destinationBranchId,
-        items: preparedItems,
-        notes: dto.notes || `HQ Auto-Replenishment gộp ${preparedItems.length} SKU theo định mức Min/Max`
+        items: (dto.items || []).map((it) => ({
+          productId: it.productId,
+          productSkuId: it.productSkuId,
+          quantity: it.quantity
+        })),
+        notes: dto.notes || `HQ Auto-Replenishment gộp ${(dto.items || []).length} SKU theo định mức Min/Max`
       },
       currentUser
     );
@@ -540,18 +503,20 @@ export class SupplyChainService {
    * Thực thi luân chuyển hàng tồn chậm giữa chi nhánh thừa và thiếu (UC-HQ-07)
    */
   static async executeDeadStockRebalance(dto, currentUser) {
-    const transfer = await this.pickSerialsAndCreateTransfer(
+    const transfer = await InventoryService.createPendingPickTransfer(
       {
         sourceBranchId: dto.sourceBranchId,
         destinationBranchId: dto.destinationBranchId,
-        productId: dto.productId,
-        productSkuId: dto.productSkuId,
-        quantity: dto.quantity,
-        serialNumbers: dto.serialNumbers,
-        notes: dto.notes || 'HQ Luân chuyển giải phóng hàng tồn kho chậm'
+        items: [
+          {
+            productId: dto.productId,
+            productSkuId: dto.productSkuId,
+            quantity: dto.quantity
+          }
+        ],
+        notes: dto.notes || 'HQ Luân chuyển giải phóng hàng tồn kho chậm (Chờ kho nguồn quét xuất)'
       },
-      currentUser,
-      'INSUFFICIENT_SOURCE_SERIALS'
+      currentUser
     );
 
     AuditLogService.record({

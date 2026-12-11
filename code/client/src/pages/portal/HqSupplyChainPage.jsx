@@ -29,6 +29,7 @@ export const HqSupplyChainPage = () => {
   const [currentPage, setCurrentPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
   const [editedMap, setEditedMap] = useState({});
+  const [confirmTransfer, setConfirmTransfer] = useState(null);
   const [loading, setLoading] = useState(true);
   const [busyKey, setBusyKey] = useState('');
   const [toastMsg, setToastMsg] = useState(null);
@@ -86,93 +87,113 @@ export const HqSupplyChainPage = () => {
     };
   }, []);
 
-  const handleReplenish = async (sug) => {
-    const key = `rep-${sug.destinationBranchId}-${sug.productSkuId}`;
-    setBusyKey(key);
+  const executeConfirmedTransfer = async () => {
+    if (!confirmTransfer) return;
+    const { mode, data } = confirmTransfer;
+    setBusyKey('confirm-modal');
     try {
-      const res = await hqService.executeAutoReplenishment({
-        sourceBranchId: sug.sourceBranchId,
-        destinationBranchId: sug.destinationBranchId,
-        productId: sug.productId,
-        productSkuId: sug.productSkuId,
-        quantity: sug.recommendedQty
-      });
-      const code = res?.transfer?.transferCode || '';
-      showToast('success', `Đã xuất điều chuyển ${sug.recommendedQty} máy (${sug.sku}) -> ${sug.destinationBranchCode} (${code}).`);
-      await fetchAll();
-    } catch (err) {
-      showToast('error', err.response?.data?.message || err.message || 'Không thể xuất chuyển hàng từ HQ.');
-    } finally {
-      setBusyKey('');
-    }
-  };
-
-  const handleRebalance = async (pair) => {
-    const key = `reb-${pair.sourceBranchId}-${pair.destinationBranchId}-${pair.productSkuId}`;
-    setBusyKey(key);
-    try {
-      const res = await hqService.executeDeadStockRebalance({
-        sourceBranchId: pair.sourceBranchId,
-        destinationBranchId: pair.destinationBranchId,
-        productId: pair.productId,
-        productSkuId: pair.productSkuId,
-        quantity: pair.recommendedQty
-      });
-      const code = res?.transfer?.transferCode || '';
-      showToast('success', `Đã tạo lệnh luân chuyển ${pair.recommendedQty} máy tồn chậm từ ${pair.sourceBranchCode} -> ${pair.destinationBranchCode} (${code}).`);
-      await fetchAll();
-    } catch (err) {
-      showToast('error', err.response?.data?.message || err.message || 'Không thể luân chuyển hàng tồn chậm.');
-    } finally {
-      setBusyKey('');
-    }
-  };
-
-  const handleBatchReplenish = async (targetItems) => {
-    if (!targetItems || targetItems.length === 0) return;
-    setBusyKey('batch-replenish');
-    try {
-      // Nhóm theo từng chi nhánh đích để mỗi chi nhánh chỉ tạo đúng 1 phiếu chuyển kho Multi-SKU
-      const byDest = new Map();
-      for (const item of targetItems) {
-        const destId = String(item.destinationBranchId);
-        if (!byDest.has(destId)) {
-          byDest.set(destId, {
-            sourceBranchId: item.sourceBranchId,
-            destinationBranchId: destId,
-            destinationBranchCode: item.destinationBranchCode,
-            items: []
+      if (mode === 'SINGLE') {
+        const res = await hqService.executeAutoReplenishment({
+          sourceBranchId: data.sourceBranchId,
+          destinationBranchId: data.destinationBranchId,
+          productId: data.productId,
+          productSkuId: data.productSkuId,
+          quantity: data.recommendedQty
+        });
+        const code = res?.transfer?.transferCode || '';
+        showToast('success', `Đã tạo lệnh chờ soạn & quét xuất ${data.recommendedQty} máy (${data.sku}) -> ${data.destinationBranchCode} (${code}).`);
+      } else if (mode === 'BATCH') {
+        const byDest = new Map();
+        for (const item of data.items) {
+          const destId = String(item.destinationBranchId);
+          if (!byDest.has(destId)) {
+            byDest.set(destId, {
+              sourceBranchId: item.sourceBranchId,
+              destinationBranchId: destId,
+              destinationBranchCode: item.destinationBranchCode,
+              items: []
+            });
+          }
+          byDest.get(destId).items.push({
+            productId: item.productId,
+            productSkuId: item.productSkuId,
+            quantity: item.recommendedQty
           });
         }
-        byDest.get(destId).items.push({
-          productId: item.productId,
-          productSkuId: item.productSkuId,
-          quantity: item.recommendedQty
-        });
-      }
 
-      const createdCodes = [];
-      for (const group of byDest.values()) {
-        const res = await hqService.executeBatchReplenishment({
-          sourceBranchId: group.sourceBranchId,
-          destinationBranchId: group.destinationBranchId,
-          items: group.items
-        });
-        if (res?.transfer?.transferCode) {
-          createdCodes.push(`${group.destinationBranchCode}: ${res.transfer.transferCode}`);
+        const createdCodes = [];
+        for (const group of byDest.values()) {
+          const res = await hqService.executeBatchReplenishment({
+            sourceBranchId: group.sourceBranchId,
+            destinationBranchId: group.destinationBranchId,
+            items: group.items
+          });
+          if (res?.transfer?.transferCode) {
+            createdCodes.push(`${group.destinationBranchCode}: ${res.transfer.transferCode}`);
+          }
         }
+        showToast(
+          'success',
+          `Đã tạo ${byDest.size} lệnh chờ soạn & quét xuất gộp ${data.items.length} SKU (${createdCodes.join(', ')}).`
+        );
+      } else if (mode === 'REBALANCE') {
+        const res = await hqService.executeDeadStockRebalance({
+          sourceBranchId: data.sourceBranchId,
+          destinationBranchId: data.destinationBranchId,
+          productId: data.productId,
+          productSkuId: data.productSkuId,
+          quantity: data.recommendedQty
+        });
+        const code = res?.transfer?.transferCode || '';
+        showToast('success', `Đã tạo lệnh chờ soạn luân chuyển ${data.recommendedQty} máy từ ${data.sourceBranchCode} -> ${data.destinationBranchCode} (${code}).`);
       }
 
-      showToast(
-        'success',
-        `Đã xuất gộp ${targetItems.length} SKU thành ${byDest.size} phiếu chuyển kho (${createdCodes.join(', ')}).`
-      );
+      setConfirmTransfer(null);
       await fetchAll();
     } catch (err) {
-      showToast('error', err.response?.data?.message || err.message || 'Không thể xuất gộp chuyển kho.');
+      showToast('error', err.response?.data?.message || err.message || 'Không thể tạo lệnh điều chuyển kho.');
     } finally {
       setBusyKey('');
     }
+  };
+
+  const handleReplenish = (sug) => {
+    setConfirmTransfer({
+      mode: 'SINGLE',
+      title: 'Xác nhận Lệnh Cấp Hàng từ Kho Tổng HQ',
+      sourceLabel: `${sug.sourceBranchCode || 'BR-HQ'} (Kho Tổng)`,
+      destLabel: `${sug.destinationBranchCode} - ${sug.destinationBranchName}`,
+      items: [{ productName: sug.productName, sku: sug.sku, quantity: sug.recommendedQty }],
+      data: sug
+    });
+  };
+
+  const handleRebalance = (pair) => {
+    setConfirmTransfer({
+      mode: 'REBALANCE',
+      title: 'Xác nhận Lệnh Luân Chuyển Hàng Tồn Chậm',
+      sourceLabel: `${pair.sourceBranchCode} (Chi nhánh dư tồn)`,
+      destLabel: `${pair.destinationBranchCode} - ${pair.destinationBranchName}`,
+      items: [{ productName: pair.productName, sku: pair.sku, quantity: pair.recommendedQty }],
+      data: pair
+    });
+  };
+
+  const handleBatchReplenish = (targetItems) => {
+    if (!targetItems || targetItems.length === 0) return;
+    const destCodes = Array.from(new Set(targetItems.map((i) => i.destinationBranchCode)));
+    setConfirmTransfer({
+      mode: 'BATCH',
+      title: `Xác nhận Xuất Gộp ${targetItems.length} SKU từ Kho Tổng HQ`,
+      sourceLabel: `${targetItems[0]?.sourceBranchCode || 'BR-HQ'} (Kho Tổng)`,
+      destLabel: destCodes.join(', '),
+      items: targetItems.map((i) => ({
+        productName: `${i.productName} (${i.destinationBranchCode})`,
+        sku: i.sku,
+        quantity: i.recommendedQty
+      })),
+      data: { items: targetItems }
+    });
   };
 
   const handleThresholdEdit = (row, field, value) => {
@@ -741,6 +762,69 @@ export const HqSupplyChainPage = () => {
             : 'định mức'
         }
       />
+
+      {/* Preview & Confirm Transfer Modal */}
+      {confirmTransfer && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-sm">
+          <div className="bg-slate-900 border border-slate-700 rounded-2xl w-full max-w-lg p-5 space-y-4 shadow-2xl">
+            <div className="flex items-center justify-between border-b border-slate-800 pb-3">
+              <h3 className="font-bold text-sm text-white">{confirmTransfer.title}</h3>
+              <button
+                type="button"
+                onClick={() => setConfirmTransfer(null)}
+                className="text-slate-400 hover:text-white text-xs font-bold cursor-pointer"
+              >
+                ✕
+              </button>
+            </div>
+
+            <div className="p-3 rounded-xl bg-slate-950 border border-slate-800 text-xs space-y-1.5">
+              <div className="flex justify-between">
+                <span className="text-slate-400">Kho nguồn:</span>
+                <span className="font-bold text-amber-300">{confirmTransfer.sourceLabel}</span>
+              </div>
+              <div className="flex justify-between">
+                <span className="text-slate-400">Chi nhánh nhận:</span>
+                <span className="font-bold text-emerald-400">{confirmTransfer.destLabel}</span>
+              </div>
+            </div>
+
+            <div className="max-h-56 overflow-y-auto divide-y divide-slate-800 bg-slate-950 border border-slate-800 rounded-xl text-xs">
+              {confirmTransfer.items.map((it, idx) => (
+                <div key={idx} className="px-3 py-2 flex items-center justify-between gap-2">
+                  <div>
+                    <div className="font-semibold text-slate-100">{it.productName}</div>
+                    <div className="text-[10px] font-mono text-cyan-400">{it.sku}</div>
+                  </div>
+                  <span className="font-mono font-bold text-white shrink-0">{it.quantity} máy</span>
+                </div>
+              ))}
+            </div>
+
+            <p className="text-[11px] text-cyan-300 bg-cyan-950/40 border border-cyan-500/30 rounded-xl p-2.5">
+              Hệ thống sẽ tạo lệnh chờ soạn hàng (<strong className="font-mono">PENDING_PICK</strong>). Thủ kho / Quản lý tại kho nguồn sẽ quét đúng mã Serial thực tế trước khi xuất hàng đi (<strong className="font-mono">IN_TRANSIT</strong>).
+            </p>
+
+            <div className="flex justify-end gap-2 pt-2 border-t border-slate-800">
+              <button
+                type="button"
+                onClick={() => setConfirmTransfer(null)}
+                className="px-4 py-1.5 bg-slate-800 hover:bg-slate-700 rounded-xl text-xs font-bold text-slate-200 cursor-pointer"
+              >
+                Hủy
+              </button>
+              <button
+                type="button"
+                disabled={busyKey === 'confirm-modal'}
+                onClick={executeConfirmedTransfer}
+                className="px-4 py-1.5 bg-blue-600 hover:bg-blue-500 disabled:opacity-50 rounded-xl text-xs font-bold text-white cursor-pointer"
+              >
+                {busyKey === 'confirm-modal' ? 'Đang tạo lệnh...' : 'Xác nhận tạo lệnh xuất'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

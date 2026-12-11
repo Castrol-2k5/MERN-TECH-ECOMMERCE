@@ -85,6 +85,16 @@ export class InventoryController {
     });
   });
 
+  static dispatchTransfer = catchAsync(async (req, res) => {
+    const transfer = await InventoryService.dispatchPendingPickTransfer(req.params.id, req.body, req.user);
+
+    return sendSuccess(res, {
+      statusCode: 200,
+      message: 'Đã quét mã Serial và xuất kho điều chuyển (IN_TRANSIT)',
+      data: { transfer }
+    });
+  });
+
   static cancelTransfer = catchAsync(async (req, res) => {
     const transfer = await InventoryService.cancelTransfer(req.params.id, req.body, req.user);
 

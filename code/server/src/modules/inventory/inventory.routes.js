@@ -6,6 +6,7 @@ import {
   updateShelfLocationSchema,
   bulkImportSchema,
   createTransferSchema,
+  dispatchTransferSchema,
   receiveTransferSchema,
   cancelTransferSchema,
   resolveTransferDiscrepancySchema
@@ -80,6 +81,14 @@ router.get(
   protect,
   authorize(USER_ROLES.SUPER_ADMIN, USER_ROLES.BRANCH_MANAGER, USER_ROLES.STAFF),
   InventoryController.getTransfers
+);
+
+router.patch(
+  '/transfers/:id/dispatch',
+  protect,
+  authorize(USER_ROLES.SUPER_ADMIN, USER_ROLES.BRANCH_MANAGER),
+  validateDto(dispatchTransferSchema),
+  InventoryController.dispatchTransfer
 );
 
 router.patch(

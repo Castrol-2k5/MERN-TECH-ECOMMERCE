@@ -3,6 +3,7 @@ import mongoose from 'mongoose';
 const { Schema } = mongoose;
 
 export const TRANSFER_STATUS = {
+  PENDING_PICK: 'PENDING_PICK',
   IN_TRANSIT: 'IN_TRANSIT',
   COMPLETED: 'COMPLETED',
   CANCELLED: 'CANCELLED'

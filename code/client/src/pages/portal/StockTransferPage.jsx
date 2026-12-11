@@ -86,7 +86,91 @@ export const StockTransferPage = ({ embedded = false }) => {
   const [resolveLoading, setResolveLoading] = useState(false);
   const [resolveError, setResolveError] = useState('');
 
+  // Dispatch PENDING_PICK Modal State
+  const [dispatchTarget, setDispatchTarget] = useState(null);
+  const [dispatchSerialInputs, setDispatchSerialInputs] = useState({});
+  const [dispatchAvailableSerials, setDispatchAvailableSerials] = useState({});
+  const [dispatchLoading, setDispatchLoading] = useState(false);
+  const [dispatchError, setDispatchError] = useState('');
+
   const [refreshTrigger, setRefreshTrigger] = useState(0);
+
+  const parseSerialText = (text) =>
+    Array.from(
+      new Set(
+        String(text || '')
+          .split(/[\r\n,;]+/)
+          .map((s) => s.trim().toUpperCase())
+          .filter(Boolean)
+      )
+    );
+
+  const handleOpenDispatchModal = async (transferItem) => {
+    setDispatchTarget(transferItem);
+    setDispatchError('');
+    const tItems = getTransferItems(transferItem);
+    const initInputs = {};
+    tItems.forEach((it) => {
+      initInputs[String(it.productSkuId)] = '';
+    });
+    setDispatchSerialInputs(initInputs);
+    setDispatchAvailableSerials({});
+
+    const srcId = transferItem.sourceBranchId?._id || transferItem.sourceBranchId;
+    if (!srcId) return;
+    try {
+      const entries = await Promise.all(
+        tItems.map(async (it) => {
+          const list = await inventoryService.getAllSerialNumbers({
+            branchId: srcId,
+            productSkuId: it.productSkuId,
+            status: 'IN_STOCK'
+          });
+          return [String(it.productSkuId), list || []];
+        })
+      );
+      setDispatchAvailableSerials(Object.fromEntries(entries));
+    } catch {
+      // User can still scan/paste serials manually
+    }
+  };
+
+  const handleConfirmDispatch = async (e) => {
+    e.preventDefault();
+    if (!dispatchTarget) return;
+    setDispatchError('');
+    setDispatchLoading(true);
+    try {
+      const tItems = getTransferItems(dispatchTarget);
+      const itemsPayload = tItems.map((it) => {
+        const skuKey = String(it.productSkuId);
+        const availList = dispatchAvailableSerials[skuKey] || [];
+        const scanned = parseSerialText(dispatchSerialInputs[skuKey] || '');
+        if (availList.length > 0 && scanned.length !== Number(it.quantity)) {
+          throw new Error(
+            `SKU ${it.sku} cần quét đúng ${it.quantity} mã Serial (hiện đã chọn ${scanned.length}).`
+          );
+        }
+        return {
+          productSkuId: skuKey,
+          serialNumbers: scanned
+        };
+      });
+
+      const updated = await inventoryService.dispatchTransfer(dispatchTarget._id, {
+        items: itemsPayload
+      });
+      playSuccessBeep();
+      setSuccessMsg(`Đã quét xuất kho phiếu ${updated?.transferCode || dispatchTarget.transferCode} thành công!`);
+      setDispatchTarget(null);
+      setRefreshTrigger((prev) => prev + 1);
+    } catch (err) {
+      playErrorBeep();
+      setDispatchError(err.response?.data?.message || err.message || 'Lỗi khi quét xuất kho.');
+    } finally {
+      setDispatchLoading(false);
+    }
+  };
 
   useEffect(() => {
     let ignore = false;
@@ -413,11 +497,6 @@ export const StockTransferPage = ({ embedded = false }) => {
   };
 
   // Receive Verification Flow
-  useEffect(() => {
-    setCurrentPage(1);
-    setExpandedTransferId(null);
-  }, [activeTab, selectedBranchFilter]);
-
   const paginatedTransfers = transfers.slice((currentPage - 1) * pageSize, currentPage * pageSize);
 
   const getTransferItems = (transfer) => {
@@ -679,7 +758,11 @@ export const StockTransferPage = ({ embedded = false }) => {
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-800">
         <div className="flex items-center gap-2">
           <button
-            onClick={() => setActiveTab('outbound')}
+            onClick={() => {
+              setActiveTab('outbound');
+              setCurrentPage(1);
+              setExpandedTransferId(null);
+            }}
             className={`px-4 py-2.5 rounded-t-xl text-xs font-bold flex items-center gap-2 transition-all cursor-pointer ${
               activeTab === 'outbound'
                 ? 'bg-slate-800 text-white border-b-2 border-blue-500'
@@ -691,7 +774,11 @@ export const StockTransferPage = ({ embedded = false }) => {
           </button>
 
           <button
-            onClick={() => setActiveTab('inbound')}
+            onClick={() => {
+              setActiveTab('inbound');
+              setCurrentPage(1);
+              setExpandedTransferId(null);
+            }}
             className={`px-4 py-2.5 rounded-t-xl text-xs font-bold flex items-center gap-2 transition-all cursor-pointer ${
               activeTab === 'inbound'
                 ? 'bg-slate-800 text-white border-b-2 border-blue-500'
@@ -708,7 +795,11 @@ export const StockTransferPage = ({ embedded = false }) => {
             <span className="text-xs text-slate-400">Lọc chi nhánh:</span>
             <select
               value={selectedBranchFilter}
-              onChange={(e) => setSelectedBranchFilter(e.target.value)}
+              onChange={(e) => {
+                setSelectedBranchFilter(e.target.value);
+                setCurrentPage(1);
+                setExpandedTransferId(null);
+              }}
               className="bg-slate-900 border border-slate-700 rounded-xl px-3 py-1.5 text-xs text-slate-200 font-semibold cursor-pointer"
             >
               <option value="ALL">Tất cả chi nhánh</option>
@@ -754,9 +845,14 @@ export const StockTransferPage = ({ embedded = false }) => {
                     const transferItems = getTransferItems(item);
                     const multiCount = transferItems.length;
                     const isExpanded = expandedTransferId === item._id;
+                    const canDispatchPending =
+                      item.status === 'PENDING_PICK' &&
+                      (authUser?.role === 'SUPER_ADMIN' ||
+                        (authUser?.role === 'BRANCH_MANAGER' &&
+                          String(authUser?.branchId) === String(item.sourceBranchId?._id || item.sourceBranchId)));
                     const canCancelOutbound =
                       activeTab === 'outbound' &&
-                      item.status === 'IN_TRANSIT' &&
+                      (item.status === 'IN_TRANSIT' || item.status === 'PENDING_PICK') &&
                       (authUser?.role === 'SUPER_ADMIN' ||
                         (authUser?.role === 'BRANCH_MANAGER' &&
                           String(authUser?.branchId) === String(item.sourceBranchId?._id || item.sourceBranchId)));
@@ -838,6 +934,11 @@ export const StockTransferPage = ({ embedded = false }) => {
                                 <Ban className="w-3 h-3" />
                                 ĐÃ HỦY
                               </span>
+                            ) : item.status === 'PENDING_PICK' ? (
+                              <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-cyan-950/80 text-cyan-300 border border-cyan-500/40">
+                                <Barcode className="w-3 h-3" />
+                                CHỜ SOẠN &amp; QUÉT XUẤT
+                              </span>
                             ) : (
                               <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-amber-950/80 text-amber-400 border border-amber-500/40">
                                 <Truck className="w-3 h-3" />
@@ -849,7 +950,34 @@ export const StockTransferPage = ({ embedded = false }) => {
                             {new Date(item.createdAt).toLocaleDateString('vi-VN')}
                           </td>
                           <td className="py-3.5 px-4 text-right" onClick={(e) => e.stopPropagation()}>
-                            {activeTab === 'inbound' && item.status === 'IN_TRANSIT' ? (
+                            {canDispatchPending || canCancelOutbound ? (
+                              <div className="flex items-center justify-end gap-1.5">
+                                {canDispatchPending && (
+                                  <button
+                                    type="button"
+                                    onClick={() => handleOpenDispatchModal(item)}
+                                    className="px-3 py-1.5 rounded-xl bg-cyan-600 hover:bg-cyan-500 text-white font-bold text-[11px] inline-flex items-center gap-1 cursor-pointer"
+                                  >
+                                    <Barcode className="w-3.5 h-3.5" />
+                                    <span>Soạn &amp; Quét xuất</span>
+                                  </button>
+                                )}
+                                {canCancelOutbound && (
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      setCancelTarget(item);
+                                      setCancelReason('');
+                                      setCancelError('');
+                                    }}
+                                    className="px-3 py-1.5 rounded-xl bg-rose-500/15 hover:bg-rose-500/25 border border-rose-500/40 text-rose-300 font-bold text-[11px] inline-flex items-center gap-1 cursor-pointer"
+                                  >
+                                    <Ban className="w-3 h-3" />
+                                    Hủy phiếu
+                                  </button>
+                                )}
+                              </div>
+                            ) : activeTab === 'inbound' && item.status === 'IN_TRANSIT' ? (
                               (authUser?.branchId &&
                                 String(authUser.branchId) ===
                                   String(item.destinationBranchId?._id || item.destinationBranchId)) ||
@@ -867,19 +995,6 @@ export const StockTransferPage = ({ embedded = false }) => {
                                   Chờ CN đích nhận hàng
                                 </span>
                               )
-                            ) : canCancelOutbound ? (
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  setCancelTarget(item);
-                                  setCancelReason('');
-                                  setCancelError('');
-                                }}
-                                className="px-3 py-1.5 rounded-xl bg-rose-500/15 hover:bg-rose-500/25 border border-rose-500/40 text-rose-300 font-bold text-[11px] inline-flex items-center gap-1 cursor-pointer"
-                              >
-                                <Ban className="w-3 h-3" />
-                                Hủy phiếu
-                              </button>
                             ) : canResolveDiscrepancy ? (
                               <button
                                 type="button"
@@ -1952,6 +2067,131 @@ export const StockTransferPage = ({ embedded = false }) => {
                   className="px-4 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold cursor-pointer disabled:opacity-60"
                 >
                   {resolveLoading ? 'Đang lưu...' : 'Xác nhận đã xử lý'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+      {/* Modal 5: Dispatch PENDING_PICK (Quét mã Serial thực tế xuất kho) */}
+      {dispatchTarget && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-sm">
+          <div className="w-full max-w-2xl rounded-2xl bg-slate-900 border border-slate-700 p-5 shadow-2xl space-y-4 max-h-[90vh] overflow-y-auto text-xs">
+            <div className="flex items-center justify-between border-b border-slate-800 pb-3">
+              <div className="flex items-center gap-2">
+                <Barcode className="w-4 h-4 text-cyan-400" />
+                <div>
+                  <h3 className="font-bold text-sm text-white">
+                    Soạn hàng &amp; Quét xuất kho: {dispatchTarget.transferCode}
+                  </h3>
+                  <p className="text-[11px] text-slate-400">
+                    Từ {dispatchTarget.sourceBranchId?.name || 'Kho nguồn'} → {dispatchTarget.destinationBranchId?.name || 'Kho đích'}
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setDispatchTarget(null)}
+                className="p-1 text-slate-400 hover:text-white rounded-lg hover:bg-slate-800 cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            {dispatchError && (
+              <div className="p-3 rounded-xl bg-rose-950/80 border border-rose-500/40 text-rose-200 flex items-start gap-2">
+                <AlertCircle className="w-4 h-4 text-rose-400 shrink-0 mt-0.5" />
+                <span>{dispatchError}</span>
+              </div>
+            )}
+
+            <form onSubmit={handleConfirmDispatch} className="space-y-3">
+              {getTransferItems(dispatchTarget).map((it) => {
+                const skuKey = String(it.productSkuId);
+                const availSerials = dispatchAvailableSerials[skuKey] || [];
+                const currentText = dispatchSerialInputs[skuKey] || '';
+                const entered = parseSerialText(currentText);
+                const isExact = entered.length === Number(it.quantity);
+
+                return (
+                  <div key={skuKey} className="p-3 rounded-xl bg-slate-950 border border-slate-800 space-y-2">
+                    <div className="flex items-center justify-between gap-2">
+                      <div>
+                        <span className="font-bold text-white">{it.productName}</span>{' '}
+                        <span className="font-mono text-cyan-400">({it.sku})</span>
+                      </div>
+                      <span className={`font-mono font-bold ${isExact ? 'text-emerald-400' : 'text-amber-300'}`}>
+                        Đã quét {entered.length} / {it.quantity} máy
+                      </span>
+                    </div>
+
+                    {availSerials.length > 0 && (
+                      <div className="space-y-1">
+                        <div className="text-[10px] text-slate-400">
+                          Click chọn nhanh từ {availSerials.length} Serial sẵn sàng tại kho (hoặc quét/dán bên dưới):
+                        </div>
+                        <div className="flex flex-wrap gap-1.5 max-h-24 overflow-y-auto p-1.5 rounded-lg bg-slate-900 border border-slate-800">
+                          {availSerials.map((sn) => {
+                            const selected = entered.includes(sn);
+                            return (
+                              <button
+                                key={sn}
+                                type="button"
+                                onClick={() => {
+                                  const next = selected
+                                    ? entered.filter((x) => x !== sn)
+                                    : entered.length < Number(it.quantity)
+                                    ? [...entered, sn]
+                                    : entered;
+                                  setDispatchSerialInputs((prev) => ({
+                                    ...prev,
+                                    [skuKey]: next.join('\n')
+                                  }));
+                                }}
+                                className={`px-2 py-0.5 rounded font-mono text-[10px] border cursor-pointer ${
+                                  selected
+                                    ? 'bg-cyan-600 border-cyan-400 text-white font-bold'
+                                    : 'bg-slate-950 border-slate-700 text-slate-300 hover:border-cyan-500/60'
+                                }`}
+                              >
+                                {sn}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    )}
+
+                    <textarea
+                      rows={2}
+                      value={currentText}
+                      onChange={(e) =>
+                        setDispatchSerialInputs((prev) => ({
+                          ...prev,
+                          [skuKey]: e.target.value
+                        }))
+                      }
+                      placeholder="Quét / dán mã Serial thực tế (mỗi mã 1 dòng) hoặc bỏ trống nếu là hàng số lượng"
+                      className="w-full p-2 rounded-lg bg-slate-900 border border-slate-700 font-mono text-[11px] text-slate-100 focus:outline-none focus:border-cyan-500"
+                    />
+                  </div>
+                );
+              })}
+
+              <div className="flex justify-end gap-2 pt-2 border-t border-slate-800">
+                <button
+                  type="button"
+                  onClick={() => setDispatchTarget(null)}
+                  className="px-4 py-2 rounded-xl border border-slate-700 text-slate-300 hover:bg-slate-800 cursor-pointer"
+                >
+                  Đóng
+                </button>
+                <button
+                  type="submit"
+                  disabled={dispatchLoading}
+                  className="px-4 py-2 rounded-xl bg-cyan-600 hover:bg-cyan-500 text-white font-bold cursor-pointer disabled:opacity-50"
+                >
+                  {dispatchLoading ? 'Đang xuất kho...' : 'Xác nhận Quét Xuất (IN_TRANSIT)'}
                 </button>
               </div>
             </form>

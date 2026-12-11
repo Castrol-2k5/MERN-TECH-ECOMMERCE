@@ -651,6 +651,283 @@ export class InventoryService {
     return transfer;
   }
 
+  /**
+   * Tạo lệnh chờ soạn hàng & quét xuất thực tế (PENDING_PICK) từ HQ Supply Chain
+   * Không trừ tồn kho và không khóa cứng Serial FIFO trước khi kho nguồn quét xuất thực tế.
+   */
+  static async createPendingPickTransfer(
+    { sourceBranchId, destinationBranchId, items = [], carrierInfo = {}, notes = '' },
+    currentUser
+  ) {
+    if (String(sourceBranchId) === String(destinationBranchId)) {
+      throw new AppError('Chi nhánh nguồn và chi nhánh nhận phải khác nhau.', 400, 'SAME_BRANCH_TRANSFER');
+    }
+
+    const [sourceBranch, destBranch] = await Promise.all([
+      Branch.findOne({ _id: sourceBranchId, isActive: true }).lean(),
+      Branch.findOne({ _id: destinationBranchId, isActive: true }).lean()
+    ]);
+
+    if (!sourceBranch || !destBranch) {
+      throw new AppError('Chi nhánh xuất hoặc chi nhánh nhận không tồn tại.', 404, 'BRANCH_NOT_FOUND');
+    }
+
+    const enrichedItems = [];
+    for (const item of items) {
+      const product = await Product.findById(item.productId).lean();
+      if (!product) {
+        throw new AppError('Không tìm thấy sản phẩm để điều chuyển.', 404, 'PRODUCT_NOT_FOUND');
+      }
+      const skuObj = (product.skus || []).find((s) => s._id.toString() === String(item.productSkuId));
+      if (!skuObj) {
+        throw new AppError(`SKU của sản phẩm '${product.name}' không tồn tại.`, 400, 'SKU_NOT_FOUND');
+      }
+
+      const itemQty = Math.max(1, Number(item.quantity || 1));
+      const inv = await BranchInventory.findOne({
+        branchId: sourceBranchId,
+        productSkuId: item.productSkuId
+      }).lean();
+
+      if (!inv || Number(inv.quantity || 0) < itemQty) {
+        throw new AppError(
+          `Kho nguồn không đủ tồn kho '${product.name}' (${skuObj.sku}) để tạo lệnh điều chuyển ${itemQty} máy.`,
+          400,
+          'INSUFFICIENT_STOCK'
+        );
+      }
+
+      enrichedItems.push({
+        productId: product._id,
+        productSkuId: skuObj._id,
+        sku: skuObj.sku,
+        productName: product.name,
+        quantity: itemQty,
+        serialNumbers: [],
+        receivedQuantity: 0,
+        receivedSerials: []
+      });
+    }
+
+    const now = new Date();
+    const dateStr = `${now.getFullYear()}${String(now.getMonth() + 1).padStart(2, '0')}${String(now.getDate()).padStart(2, '0')}`;
+    const randomSuffix = crypto.randomBytes(2).toString('hex').toUpperCase();
+    const transferCode = `TRF-${dateStr}-${randomSuffix}`;
+    const totalQty = enrichedItems.reduce((s, it) => s + it.quantity, 0);
+    const firstItem = enrichedItems[0];
+
+    const transfer = await StockTransfer.create({
+      transferCode,
+      sourceBranchId,
+      destinationBranchId,
+      items: enrichedItems,
+      carrierInfo: {
+        carrierName: carrierInfo.carrierName || 'Vận chuyển nội bộ TechOne',
+        driverName: carrierInfo.driverName || '',
+        driverPhone: carrierInfo.driverPhone || '',
+        trackingNumber: carrierInfo.trackingNumber || ''
+      },
+      productId: firstItem.productId,
+      productSkuId: firstItem.productSkuId,
+      sku: firstItem.sku,
+      productName: firstItem.productName,
+      quantity: totalQty,
+      serialNumbers: [],
+      status: TRANSFER_STATUS.PENDING_PICK,
+      createdById: currentUser.id,
+      notes
+    });
+
+    AuditLogService.record({
+      actor: currentUser,
+      action: AUDIT_ACTIONS.TRANSFER_CREATE,
+      target: {
+        model: 'StockTransfer',
+        entityId: transfer._id,
+        code: transfer.transferCode,
+        name: `Lệnh chờ soạn kho ${transfer.transferCode}`
+      },
+      changes: {
+        after: {
+          transferCode: transfer.transferCode,
+          status: TRANSFER_STATUS.PENDING_PICK,
+          totalQuantity: totalQty,
+          itemsCount: enrichedItems.length
+        }
+      },
+      context: {
+        branchId: sourceBranchId,
+        notes: notes || `Tạo lệnh chờ soạn & quét xuất kho ${transfer.transferCode}`
+      }
+    });
+
+    return transfer;
+  }
+
+  /**
+   * Kho nguồn quét mã Serial thực tế & xác nhận xuất kho (PENDING_PICK -> IN_TRANSIT)
+   */
+  static async dispatchPendingPickTransfer(transferId, { items = [], carrierInfo, notes } = {}, currentUser) {
+    if (!mongoose.Types.ObjectId.isValid(transferId)) {
+      throw new AppError('Mã phiếu điều chuyển không hợp lệ.', 400, 'INVALID_TRANSFER_ID');
+    }
+
+    const transfer = await StockTransfer.findById(transferId);
+    if (!transfer) {
+      throw new AppError('Không tìm thấy phiếu điều chuyển kho.', 404, 'TRANSFER_NOT_FOUND');
+    }
+
+    if (
+      currentUser &&
+      currentUser.role !== USER_ROLES.SUPER_ADMIN &&
+      transfer.sourceBranchId.toString() !== currentUser.branchId?.toString()
+    ) {
+      throw new AppError(
+        'Chỉ Quản lý chi nhánh nguồn hoặc Super Admin mới có quyền quét xuất phiếu này.',
+        403,
+        'CROSS_BRANCH_ACCESS_DENIED'
+      );
+    }
+
+    if (transfer.status !== TRANSFER_STATUS.PENDING_PICK) {
+      throw new AppError(
+        `Chỉ có thể quét xuất phiếu đang ở trạng thái PENDING_PICK (hiện tại: ${transfer.status}).`,
+        400,
+        'INVALID_TRANSFER_STATUS'
+      );
+    }
+
+    const inputMap = new Map(
+      (items || []).map((it) => [String(it.productSkuId), it.serialNumbers || []])
+    );
+
+    const deductedRecords = [];
+    const allSerialsToTransit = [];
+
+    try {
+      for (const tItem of transfer.items || []) {
+        const product = await Product.findById(tItem.productId).lean();
+        if (!product) {
+          throw new AppError(`Không tìm thấy sản phẩm '${tItem.productName}'.`, 404, 'PRODUCT_NOT_FOUND');
+        }
+
+        const isSerialManaged = product.isSerialManaged !== false;
+        const rawSerials = inputMap.get(String(tItem.productSkuId)) || [];
+        const cleanSerials = Array.from(
+          new Set(rawSerials.map((s) => String(s || '').trim().toUpperCase()).filter(Boolean))
+        );
+
+        if (isSerialManaged) {
+          if (cleanSerials.length !== tItem.quantity) {
+            throw new AppError(
+              `Sản phẩm '${tItem.productName}' (${tItem.sku}) cần quét đúng ${tItem.quantity} mã Serial (hiện có ${cleanSerials.length}).`,
+              400,
+              'SERIAL_COUNT_MISMATCH'
+            );
+          }
+
+          const foundSerials = await Serial.find({
+            serialNumber: { $in: cleanSerials },
+            branchId: transfer.sourceBranchId,
+            productSkuId: tItem.productSkuId,
+            status: SERIAL_STATUS.IN_STOCK
+          });
+
+          if (foundSerials.length !== cleanSerials.length) {
+            throw new AppError(
+              `Một số mã Serial của '${tItem.productName}' không tồn tại hoặc không ở trạng thái sẵn sàng (IN_STOCK) tại kho nguồn.`,
+              400,
+              'INVALID_SERIALS'
+            );
+          }
+
+          tItem.serialNumbers = cleanSerials;
+          allSerialsToTransit.push(...cleanSerials);
+        } else {
+          tItem.serialNumbers = [];
+        }
+
+        const sourceInv = await BranchInventory.findOneAndUpdate(
+          {
+            branchId: transfer.sourceBranchId,
+            productSkuId: tItem.productSkuId,
+            quantity: { $gte: tItem.quantity }
+          },
+          { $inc: { quantity: -tItem.quantity } },
+          { new: true }
+        );
+
+        if (!sourceInv) {
+          throw new AppError(
+            `Số lượng tồn kho của '${tItem.productName}' tại kho xuất không đủ để điều chuyển.`,
+            400,
+            'INSUFFICIENT_STOCK'
+          );
+        }
+
+        deductedRecords.push({
+          branchId: transfer.sourceBranchId,
+          productSkuId: tItem.productSkuId,
+          quantity: tItem.quantity
+        });
+      }
+
+      if (allSerialsToTransit.length > 0) {
+        if (new Set(allSerialsToTransit).size !== allSerialsToTransit.length) {
+          throw new AppError('Danh sách mã Serial bị trùng lặp giữa các sản phẩm.', 400, 'DUPLICATE_SERIAL');
+        }
+        await Serial.updateMany(
+          { serialNumber: { $in: allSerialsToTransit } },
+          { $set: { status: SERIAL_STATUS.TRANSIT } }
+        );
+      }
+    } catch (err) {
+      for (const d of deductedRecords) {
+        await BranchInventory.updateOne(
+          { branchId: d.branchId, productSkuId: d.productSkuId },
+          { $inc: { quantity: d.quantity } }
+        );
+      }
+      throw err;
+    }
+
+    transfer.serialNumbers = allSerialsToTransit;
+    transfer.status = TRANSFER_STATUS.IN_TRANSIT;
+    if (carrierInfo) {
+      transfer.carrierInfo = {
+        carrierName: carrierInfo.carrierName || transfer.carrierInfo?.carrierName || 'Vận chuyển nội bộ TechOne',
+        driverName: carrierInfo.driverName ?? transfer.carrierInfo?.driverName ?? '',
+        driverPhone: carrierInfo.driverPhone ?? transfer.carrierInfo?.driverPhone ?? '',
+        trackingNumber: carrierInfo.trackingNumber ?? transfer.carrierInfo?.trackingNumber ?? ''
+      };
+    }
+    if (notes) {
+      transfer.notes = transfer.notes ? `${transfer.notes} | Xuất kho: ${notes}` : notes;
+    }
+    await transfer.save();
+
+    AuditLogService.record({
+      actor: currentUser,
+      action: AUDIT_ACTIONS.TRANSFER_CREATE,
+      target: {
+        model: 'StockTransfer',
+        entityId: transfer._id,
+        code: transfer.transferCode,
+        name: `Xuất kho điều chuyển ${transfer.transferCode}`
+      },
+      changes: {
+        before: { status: TRANSFER_STATUS.PENDING_PICK },
+        after: { status: TRANSFER_STATUS.IN_TRANSIT, serialCount: allSerialsToTransit.length }
+      },
+      context: {
+        branchId: transfer.sourceBranchId,
+        notes: `Kho nguồn đã quét ${allSerialsToTransit.length} Serial và xuất kho ${transfer.transferCode}`
+      }
+    });
+
+    return transfer;
+  }
+
   static async getTransfers(query = {}, currentUser) {
     const filter = {};
 
@@ -911,54 +1188,62 @@ export class InventoryService {
       );
     }
 
-    if (transfer.status !== TRANSFER_STATUS.IN_TRANSIT) {
+    const previousStatus = transfer.status;
+    if (![TRANSFER_STATUS.PENDING_PICK, TRANSFER_STATUS.IN_TRANSIT].includes(previousStatus)) {
       throw new AppError(
-        `Chỉ có thể hủy phiếu đang ở trạng thái IN_TRANSIT (hiện tại: ${transfer.status}).`,
+        `Chỉ có thể hủy phiếu đang ở trạng thái PENDING_PICK hoặc IN_TRANSIT (hiện tại: ${previousStatus}).`,
         400,
         'INVALID_TRANSFER_STATUS'
       );
     }
 
-    const itemsList =
-      Array.isArray(transfer.items) && transfer.items.length > 0
-        ? transfer.items
-        : [
-            {
-              productId: transfer.productId,
-              productSkuId: transfer.productSkuId,
-              quantity: transfer.quantity,
-              serialNumbers: transfer.serialNumbers || []
-            }
-          ];
+    let restoredItemsCount = 0;
+    let restoredSerialsCount = 0;
+    if (previousStatus === TRANSFER_STATUS.IN_TRANSIT) {
+      const itemsList =
+        Array.isArray(transfer.items) && transfer.items.length > 0
+          ? transfer.items
+          : [
+              {
+                productId: transfer.productId,
+                productSkuId: transfer.productSkuId,
+                quantity: transfer.quantity,
+                serialNumbers: transfer.serialNumbers || []
+              }
+            ];
 
-    const serialsToRestore = [];
-    for (const item of itemsList) {
-      await BranchInventory.findOneAndUpdate(
-        {
-          branchId: transfer.sourceBranchId,
-          productSkuId: item.productSkuId
-        },
-        {
-          $inc: { quantity: Number(item.quantity || 0) },
-          $setOnInsert: { productId: item.productId }
-        },
-        { upsert: true }
-      );
-      if (Array.isArray(item.serialNumbers) && item.serialNumbers.length > 0) {
-        serialsToRestore.push(...item.serialNumbers);
-      }
-    }
-
-    if (serialsToRestore.length > 0) {
-      await Serial.updateMany(
-        { serialNumber: { $in: serialsToRestore } },
-        {
-          $set: {
-            status: SERIAL_STATUS.IN_STOCK,
-            branchId: transfer.sourceBranchId
-          }
+      const serialsToRestore = [];
+      for (const item of itemsList) {
+        await BranchInventory.findOneAndUpdate(
+          {
+            branchId: transfer.sourceBranchId,
+            productSkuId: item.productSkuId
+          },
+          {
+            $inc: { quantity: Number(item.quantity || 0) },
+            $setOnInsert: { productId: item.productId }
+          },
+          { upsert: true }
+        );
+        if (Array.isArray(item.serialNumbers) && item.serialNumbers.length > 0) {
+          serialsToRestore.push(...item.serialNumbers);
         }
-      );
+      }
+
+      if (serialsToRestore.length > 0) {
+        await Serial.updateMany(
+          { serialNumber: { $in: serialsToRestore } },
+          {
+            $set: {
+              status: SERIAL_STATUS.IN_STOCK,
+              branchId: transfer.sourceBranchId
+            }
+          }
+        );
+      }
+
+      restoredItemsCount = itemsList.length;
+      restoredSerialsCount = serialsToRestore.length;
     }
 
     transfer.status = TRANSFER_STATUS.CANCELLED;
@@ -978,13 +1263,16 @@ export class InventoryService {
           name: `Hủy phiếu chuyển kho ${transfer.transferCode}`
         },
         changes: {
-          before: { status: TRANSFER_STATUS.IN_TRANSIT },
+          before: { status: previousStatus },
           after: { status: TRANSFER_STATUS.CANCELLED, cancelReason: transfer.cancelReason }
         },
         context: {
           branchId: transfer.sourceBranchId,
           reason: transfer.cancelReason,
-          notes: `Hoàn trả ${itemsList.length} mặt hàng & ${serialsToRestore.length} Serial về kho xuất`
+          notes:
+            previousStatus === TRANSFER_STATUS.IN_TRANSIT
+              ? `Hoàn trả ${restoredItemsCount} mặt hàng & ${restoredSerialsCount} Serial về kho xuất`
+              : 'Hủy phiếu chờ soạn & quét xuất (PENDING_PICK) — chưa trừ tồn kho'
         }
       });
     }

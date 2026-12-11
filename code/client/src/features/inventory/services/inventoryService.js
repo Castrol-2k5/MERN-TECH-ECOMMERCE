@@ -197,6 +197,11 @@ export const inventoryService = {
     return res?.data?.request || null;
   },
 
+  dispatchTransfer: async (id, payload = {}) => {
+    const res = await apiClient.patch(`/inventory/transfers/${id}/dispatch`, payload);
+    return res?.data?.transfer || null;
+  },
+
   getDefectiveSerials: async (params = {}) => {
     const query = new URLSearchParams(params).toString();
     const res = await apiClient.get(`/inventory/rma-outbound/defective-serials${query ? `?${query}` : ''}`);

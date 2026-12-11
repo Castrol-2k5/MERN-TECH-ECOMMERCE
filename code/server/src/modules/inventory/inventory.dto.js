@@ -142,6 +142,29 @@ export const createTransferSchema = z
     }
   );
 
+export const dispatchTransferSchema = z
+  .object({
+    items: z
+      .array(
+        z.object({
+          productSkuId: z.string().trim().regex(/^[0-9a-fA-F]{24}$/, 'productSkuId không hợp lệ'),
+          serialNumbers: z.array(z.string().trim().min(1).transform((s) => s.toUpperCase())).optional().default([])
+        })
+      )
+      .optional()
+      .default([]),
+    carrierInfo: z
+      .object({
+        carrierName: z.string().trim().max(120).optional().default('Vận chuyển nội bộ TechOne'),
+        driverName: z.string().trim().max(100).optional().default(''),
+        driverPhone: z.string().trim().max(30).optional().default(''),
+        trackingNumber: z.string().trim().max(80).optional().default('')
+      })
+      .optional(),
+    notes: z.string().trim().max(300).optional().default('')
+  })
+  .strict();
+
 export const receiveTransferSchema = z
   .object({
     branchId: z
