@@ -6,7 +6,7 @@ import { sendSuccess } from '../../utils/response.js';
 
 export class HqController {
   static getCommandCenter = catchAsync(async (req, res) => {
-    const data = await HqCommandService.getCommandCenter();
+    const data = await HqCommandService.getCommandCenter(req.query);
 
     return sendSuccess(res, {
       statusCode: 200,

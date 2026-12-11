@@ -228,6 +228,9 @@ export class ApprovalService {
    */
   static async getRequests(query = {}, currentUser) {
     const filter = {};
+    if (query.requestId && mongoose.Types.ObjectId.isValid(query.requestId)) {
+      filter._id = new mongoose.Types.ObjectId(query.requestId);
+    }
     if (currentUser.role === USER_ROLES.STAFF) {
       filter.branchId = currentUser.branchId;
       filter['requestedBy.userId'] = currentUser.id;

@@ -87,6 +87,7 @@ export const BranchStocktakePage = ({ embedded = false, forcedTab = null }) => {
   const [rejectTarget, setRejectTarget] = useState(null);
   const [rejectNote, setRejectNote] = useState('Kho nguồn hiện chưa đủ tồn để cấp');
 
+
   // Tab 3: RMA Outbound state
   const [defectiveSerials, setDefectiveSerials] = useState([]);
   const [rmaHistory, setRmaHistory] = useState([]);
@@ -1347,8 +1348,9 @@ export const BranchStocktakePage = ({ embedded = false, forcedTab = null }) => {
         const outgoingRequests = transferRequests.filter(
           (rq) => isSuperAdmin || String(rq.requestingBranchId?._id || rq.requestingBranchId) === String(myBranchId)
         );
-        const displayedRequests =
-          requestDirectionTab === 'INCOMING' ? incomingRequests : outgoingRequests;
+        const requestId = searchParams.get('requestId');
+        const displayedRequests = (requestDirectionTab === 'INCOMING' ? incomingRequests : outgoingRequests)
+          .filter((request) => !requestId || String(request._id) === requestId);
 
         const showCreateForm = isManagerOrAdmin && requestDirectionTab === 'OUTGOING';
 

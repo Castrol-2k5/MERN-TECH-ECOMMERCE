@@ -193,6 +193,7 @@ export class SettlementService {
   static async getSettlements(query = {}, currentUser) {
     const {
       branchId,
+      settlementId,
       status,
       type,
       startDate,
@@ -202,6 +203,10 @@ export class SettlementService {
     } = query;
 
     const filter = {};
+
+    if (settlementId && mongoose.Types.ObjectId.isValid(settlementId)) {
+      filter._id = new mongoose.Types.ObjectId(settlementId);
+    }
 
     // Phân quyền Scoping (cast ObjectId để aggregate $match khớp chính xác)
     if (currentUser.role === USER_ROLES.BRANCH_MANAGER || currentUser.role === USER_ROLES.STAFF) {

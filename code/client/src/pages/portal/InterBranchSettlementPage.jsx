@@ -1,6 +1,6 @@
 import { useState, useEffect, useCallback } from 'react';
 import { useSelector } from 'react-redux';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import {
   ArrowLeftRight,
   Building2,
@@ -40,6 +40,7 @@ const SETTLEMENT_TYPE_META = {
 
 export const InterBranchSettlementPage = () => {
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
   const authUser = useSelector((state) => state.auth?.user);
   const isSuperAdmin = authUser?.role === 'SUPER_ADMIN';
 
@@ -55,7 +56,7 @@ export const InterBranchSettlementPage = () => {
 
   // Filters & Pagination
   const [selectedBranchId, setSelectedBranchId] = useState('ALL');
-  const [statusFilter, setStatusFilter] = useState('ALL');
+  const [statusFilter, setStatusFilter] = useState(searchParams.get('status') || 'ALL');
   const [typeFilter, setTypeFilter] = useState('ALL');
   const [startDate, setStartDate] = useState('');
   const [endDate, setEndDate] = useState('');
@@ -99,6 +100,8 @@ export const InterBranchSettlementPage = () => {
         page: currentPage,
         limit: pageSize
       };
+      const settlementId = searchParams.get('settlementId');
+      if (settlementId) params.settlementId = settlementId;
       if (selectedBranchId !== 'ALL') params.branchId = selectedBranchId;
       if (statusFilter !== 'ALL') params.status = statusFilter;
       if (typeFilter !== 'ALL') params.type = typeFilter;
@@ -106,7 +109,11 @@ export const InterBranchSettlementPage = () => {
       if (endDate) params.endDate = endDate;
 
       const data = await settlementService.getSettlements(params);
-      setSettlements(data?.settlements || []);
+      const nextSettlements = data?.settlements || [];
+      setSettlements(nextSettlements);
+      const targetId = searchParams.get('settlementId');
+      const targetSettlement = targetId && nextSettlements.find((item) => String(item._id) === targetId);
+      if (targetSettlement) setDetailItem(targetSettlement);
       setSummary(data?.summary || {});
       setTotalItems(data?.pagination?.total || 0);
     } catch (err) {
@@ -114,7 +121,7 @@ export const InterBranchSettlementPage = () => {
     } finally {
       setLoading(false);
     }
-  }, [currentPage, pageSize, selectedBranchId, statusFilter, typeFilter, startDate, endDate]);
+  }, [currentPage, pageSize, selectedBranchId, statusFilter, typeFilter, startDate, endDate, searchParams]);
 
   useEffect(() => {
     loadSettlements();
