@@ -1,20 +1,17 @@
 import mongoose from 'mongoose';
-import { Order, ORDER_STATUS } from '../orders/order.model.js';
+import { Order, ORDER_STATUS, PAYMENT_STATUS } from '../orders/order.model.js';
 import { Branch } from '../branches/branch.model.js';
-import { Product } from '../products/product.model.js';
 
 const ACTIVE_REVENUE_STATUSES = [
   ORDER_STATUS.COMPLETED,
   ORDER_STATUS.PARTIALLY_RETURNED,
   ORDER_STATUS.PROCESSING,
-  ORDER_STATUS.READY_FOR_SHIPPING
+  ORDER_STATUS.READY_FOR_PICKUP,
+  ORDER_STATUS.READY_FOR_SHIPPING,
+  ORDER_STATUS.SHIPPING
 ];
 
-const RETURN_OR_CANCEL_STATUSES = [
-  ORDER_STATUS.RETURNED,
-  ORDER_STATUS.PARTIALLY_RETURNED,
-  ORDER_STATUS.CANCELLED
-];
+const RETURN_ELIGIBLE_STATUSES = [ORDER_STATUS.COMPLETED, ORDER_STATUS.PARTIALLY_RETURNED, ORDER_STATUS.RETURNED];
 
 export class AnalyticsService {
   static formatCompactVnd(amount = 0) {
@@ -100,6 +97,7 @@ export class AnalyticsService {
 
     const revenueFilter = {
       ...matchFilter,
+      paymentStatus: PAYMENT_STATUS.PAID,
       orderStatus: { $in: ACTIVE_REVENUE_STATUSES }
     };
     const filterSpanDays = startDate && endDate
@@ -110,12 +108,14 @@ export class AnalyticsService {
     const currentWindowRevenueFilter = {
       ...(branchId && branchId !== 'ALL' ? { branchId: new mongoose.Types.ObjectId(branchId) } : {}),
       createdAt: { $gte: currStart, $lte: currEnd },
+      paymentStatus: PAYMENT_STATUS.PAID,
       orderStatus: { $in: ACTIVE_REVENUE_STATUSES }
     };
 
     const previousWindowRevenueFilter = {
       ...(branchId && branchId !== 'ALL' ? { branchId: new mongoose.Types.ObjectId(branchId) } : {}),
       createdAt: { $gte: prevStart, $lte: prevEnd },
+      paymentStatus: PAYMENT_STATUS.PAID,
       orderStatus: { $in: ACTIVE_REVENUE_STATUSES }
     };
 
@@ -128,9 +128,8 @@ export class AnalyticsService {
       branchSalesAgg,
       branchOrderHealthAgg,
       prevBranchAgg,
-      branchOrderItems,
+      branchCogsAgg,
       allBranches,
-      allProducts,
       topProductsAgg
     ] = await Promise.all([
       Order.aggregate([
@@ -244,9 +243,11 @@ export class AnalyticsService {
           $group: {
             _id: '$branchId',
             totalAllOrders: { $sum: 1 },
-            returnedOrCancelled: {
-              $sum: { $cond: [{ $in: ['$orderStatus', RETURN_OR_CANCEL_STATUSES] }, 1, 0] }
-            }
+            cancelledOrders: { $sum: { $cond: [{ $eq: ['$orderStatus', ORDER_STATUS.CANCELLED] }, 1, 0] } },
+            returnEligibleOrders: { $sum: { $cond: [{ $in: ['$orderStatus', RETURN_ELIGIBLE_STATUSES] }, 1, 0] } },
+            returnedOrders: { $sum: { $cond: [{ $in: ['$orderStatus', [ORDER_STATUS.PARTIALLY_RETURNED, ORDER_STATUS.RETURNED]] }, 1, 0] } },
+            refundAmount: { $sum: { $cond: [{ $in: ['$orderStatus', RETURN_ELIGIBLE_STATUSES] }, { $ifNull: ['$refundedAmount', 0] }, 0] } },
+            returnEligibleRevenue: { $sum: { $cond: [{ $in: ['$orderStatus', RETURN_ELIGIBLE_STATUSES] }, { $ifNull: ['$totalAmount', 0] }, 0] } }
           }
         }
       ]),
@@ -261,20 +262,50 @@ export class AnalyticsService {
           }
         }
       ]),
-      Order.find(revenueFilter).select('branchId items totalAmount refundedAmount').lean(),
-      Branch.find().lean(),
-      Product.find().select('skus._id skus.costPrice').lean(),
       Order.aggregate([
         { $match: revenueFilter },
         { $unwind: '$items' },
+        { $project: { branchId: 1, keptQuantity: { $max: [0, { $subtract: ['$items.quantity', { $ifNull: ['$items.returnedQuantity', 0] }] }] }, unitCost: { $ifNull: ['$items.costPrice', 0] } } },
+        { $group: { _id: '$branchId', cogs: { $sum: { $multiply: ['$keptQuantity', '$unitCost'] } }, cogsLines: { $sum: { $cond: [{ $gt: ['$keptQuantity', 0] }, 1, 0] } }, missingCostLines: { $sum: { $cond: [{ $and: [{ $gt: ['$keptQuantity', 0] }, { $lte: ['$unitCost', 0] }] }, 1, 0] } } } }
+      ]),
+      Branch.find().lean(),
+      Order.aggregate([
+        { $match: revenueFilter },
+        { $project: { totalAmount: 1, refundedAmount: 1, items: 1 } },
+        { $unwind: '$items' },
+        {
+          $addFields: {
+            keptQuantity: { $max: [0, { $subtract: ['$items.quantity', { $ifNull: ['$items.returnedQuantity', 0] }] }] },
+            returnedQuantity: { $max: [0, { $ifNull: ['$items.returnedQuantity', 0] }] },
+            keptGross: { $multiply: ['$items.unitPrice', { $max: [0, { $subtract: ['$items.quantity', { $ifNull: ['$items.returnedQuantity', 0] }] }] }] },
+            orderNetRevenue: { $max: [0, { $subtract: ['$totalAmount', { $ifNull: ['$refundedAmount', 0] }] }] }
+          }
+        },
         {
           $group: {
-            _id: {
-              sku: '$items.sku',
-              productName: '$items.productName'
-            },
-            quantity: { $sum: '$items.quantity' },
-            revenue: { $sum: { $multiply: ['$items.unitPrice', '$items.quantity'] } }
+            _id: { orderId: '$_id', sku: '$items.sku', productName: '$items.productName' },
+            quantity: { $sum: '$keptQuantity' },
+            returnedQuantity: { $sum: '$returnedQuantity' },
+            keptGross: { $sum: '$keptGross' },
+            orderNetRevenue: { $first: '$orderNetRevenue' }
+          }
+        },
+        {
+          $group: {
+            _id: '$_id.orderId',
+            orderNetRevenue: { $first: '$orderNetRevenue' },
+            keptGrossTotal: { $sum: '$keptGross' },
+            lines: { $push: { sku: '$_id.sku', productName: '$_id.productName', quantity: '$quantity', returnedQuantity: '$returnedQuantity', keptGross: '$keptGross' } }
+          }
+        },
+        { $unwind: '$lines' },
+        { $project: { sku: '$lines.sku', productName: '$lines.productName', quantity: '$lines.quantity', returnedQuantity: '$lines.returnedQuantity', netRevenue: { $cond: [{ $gt: ['$keptGrossTotal', 0] }, { $multiply: ['$orderNetRevenue', { $divide: ['$lines.keptGross', '$keptGrossTotal'] }] }, 0] } } },
+        {
+          $group: {
+            _id: { sku: '$sku', productName: '$productName' },
+            quantity: { $sum: '$quantity' },
+            returnedQuantity: { $sum: '$returnedQuantity' },
+            revenue: { $sum: '$netRevenue' }
           }
         },
         { $sort: { revenue: -1 } },
@@ -310,31 +341,16 @@ export class AnalyticsService {
     ];
 
     const branchMap = new Map(allBranches.map((b) => [b._id.toString(), b]));
+    const branchSalesMap = new Map(branchSalesAgg.map((row) => [String(row._id), row]));
     const healthMap = new Map(branchOrderHealthAgg.map((h) => [String(h._id), h]));
     const prevBranchMap = new Map(prevWindowAgg.map((r) => [String(r._id), Number(r.revenue || 0)]));
     const currWindowBranchMap = new Map(prevBranchAgg.map((r) => [String(r._id), Number(r.revenue || 0)]));
 
-    const skuCostMap = new Map();
-    for (const p of allProducts) {
-      for (const s of p.skus || []) {
-        skuCostMap.set(String(s._id), Number(s.costPrice || 0));
-      }
-    }
-
-    const branchCogsMap = new Map();
-    for (const ord of branchOrderItems) {
-      const bKey = String(ord.branchId);
-      let cogs = 0;
-      for (const it of ord.items || []) {
-        const keptQty = Math.max(0, Number(it.quantity || 0) - Number(it.returnedQuantity || 0));
-        const unitCost =
-          Number(it.costPrice || 0) > 0
-            ? Number(it.costPrice)
-            : skuCostMap.get(String(it.productSkuId)) || 0;
-        cogs += keptQty * unitCost;
-      }
-      branchCogsMap.set(bKey, (branchCogsMap.get(bKey) || 0) + cogs);
-    }
+    const branchCogsMap = new Map(branchCogsAgg.map((row) => [String(row._id), {
+      cogs: Number(row.cogs || 0),
+      cogsLines: Number(row.cogsLines || 0),
+      missingCostLines: Number(row.missingCostLines || 0)
+    }]));
 
     const maxBranchRev = branchSalesAgg[0]?.revenue || 1;
     const colors = ['bg-blue-600', 'bg-cyan-400', 'bg-purple-500', 'bg-emerald-500'];
@@ -349,13 +365,15 @@ export class AnalyticsService {
       };
     });
 
-    const branchPerformance = branchSalesAgg.map((b, idx) => {
-      const bKey = b._id?.toString();
-      const br = branchMap.get(bKey);
+    const branchPerformance = [...allBranches]
+      .sort((left, right) => (branchSalesMap.get(String(right._id))?.revenue || 0) - (branchSalesMap.get(String(left._id))?.revenue || 0))
+      .map((br, idx) => {
+      const bKey = String(br._id);
+      const b = branchSalesMap.get(bKey) || { _id: br._id, revenue: 0, orders: 0 };
       const health = healthMap.get(bKey);
       const currRevForGrowth = currWindowBranchMap.get(bKey) ?? 0;
       const prevRevForGrowth = prevBranchMap.get(bKey) || 0;
-      const cogs = branchCogsMap.get(bKey) || 0;
+      const cogs = branchCogsMap.get(bKey)?.cogs || 0;
       const grossProfit = b.revenue - cogs;
       const target = Number(br?.monthlyRevenueTarget || 0) * targetPeriodMonths;
 
@@ -370,9 +388,14 @@ export class AnalyticsService {
         orders: b.orders.toLocaleString('vi-VN'),
         aovRaw: Math.round(b.revenue / (b.orders || 1)),
         aov: AnalyticsService.formatCompactVnd(Math.round(b.revenue / (b.orders || 1))),
-        returnRate: this.formatRatePct(health?.returnedOrCancelled || 0, health?.totalAllOrders || 0),
+        returnOrderRate: this.formatRatePct(health?.returnedOrders || 0, health?.returnEligibleOrders || 0),
+        refundValueRate: this.formatRatePct(health?.refundAmount || 0, health?.returnEligibleRevenue || 0),
+        cancelRate: this.formatRatePct(health?.cancelledOrders || 0, health?.totalAllOrders || 0),
         growth: this.formatGrowthPct(currRevForGrowth, prevRevForGrowth),
         grossMarginPct: b.revenue > 0 ? this.formatRatePct(grossProfit, b.revenue) : '0,0%',
+        costSnapshotCoveragePct: branchCogsMap.has(bKey) && branchCogsMap.get(bKey).cogsLines > 0
+          ? this.formatRatePct((branchCogsMap.get(bKey).cogsLines || 0) - (branchCogsMap.get(bKey).missingCostLines || 0), branchCogsMap.get(bKey).cogsLines || 0)
+          : '--',
         targetAmount: target > 0 ? AnalyticsService.formatCompactVnd(target) : '--',
         targetAchievementPct: target > 0 ? this.formatRatePct(b.revenue, target) : '--'
       };
@@ -385,6 +408,7 @@ export class AnalyticsService {
       name: p._id.productName,
       sku: p._id.sku,
       quantity: `${p.quantity} chiếc`,
+      returnedQuantity: p.returnedQuantity,
       revenue: AnalyticsService.formatCompactVnd(p.revenue),
       color: rankColors[idx % rankColors.length]
     }));
@@ -394,7 +418,10 @@ export class AnalyticsService {
         totalRevenue: AnalyticsService.formatCompactVnd(totalRevenue),
         totalOrders: totalOrders.toLocaleString('vi-VN'),
         avgOrderValue: AnalyticsService.formatCompactVnd(avgOrderValue),
-        growth: overallGrowth
+        growth: overallGrowth,
+        growthComparisonLabel: startDate || endDate
+          ? 'So với kỳ liền trước'
+          : '30 ngày gần nhất so với 30 ngày trước'
       },
       revenueOverTime,
       channelData,

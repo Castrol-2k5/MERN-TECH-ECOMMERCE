@@ -2,8 +2,7 @@ import crypto from 'crypto';
 import mongoose from 'mongoose';
 import { BranchExpense, EXPENSE_CATEGORIES, EXPENSE_STATUS } from './branchExpense.model.js';
 import { Branch } from '../branches/branch.model.js';
-import { Product } from '../products/product.model.js';
-import { Order, ORDER_STATUS, ORDER_TYPES } from '../orders/order.model.js';
+import { Order, ORDER_STATUS, ORDER_TYPES, PAYMENT_STATUS } from '../orders/order.model.js';
 import { PosShift, VOUCHER_TYPES } from '../shifts/posShift.model.js';
 import { User, USER_ROLES } from '../users/user.model.js';
 import {
@@ -21,7 +20,9 @@ const PNL_ORDER_STATUSES = [
   ORDER_STATUS.COMPLETED,
   ORDER_STATUS.PARTIALLY_RETURNED,
   ORDER_STATUS.PROCESSING,
-  ORDER_STATUS.READY_FOR_SHIPPING
+  ORDER_STATUS.READY_FOR_PICKUP,
+  ORDER_STATUS.READY_FOR_SHIPPING,
+  ORDER_STATUS.SHIPPING
 ];
 
 export class HqFinanceService {
@@ -198,13 +199,14 @@ export class HqFinanceService {
     const orderFilter = {
       createdAt: { $gte: start, $lte: end },
       orderStatus: { $in: [ORDER_STATUS.COMPLETED, ORDER_STATUS.PARTIALLY_RETURNED] },
+      paymentStatus: PAYMENT_STATUS.PAID,
       staffId: { $ne: null }
     };
     if (branchId && branchId !== 'ALL' && mongoose.Types.ObjectId.isValid(branchId)) {
       orderFilter.branchId = new mongoose.Types.ObjectId(branchId);
     }
 
-    const orders = await Order.find(orderFilter).select('branchId staffId items').lean();
+    const orders = await Order.find(orderFilter).select('branchId staffId items totalAmount refundedAmount').lean();
     const staffIds = Array.from(new Set(orders.map((o) => String(o.staffId)).filter(Boolean)));
 
     const [staffUsers, branches] = await Promise.all([
@@ -221,11 +223,13 @@ export class HqFinanceService {
     const byStaffBranchRevenue = new Map();
 
     for (const ord of orders) {
-      let ordNetRev = 0;
-      for (const it of ord.items || []) {
+      const keptGross = (ord.items || []).reduce((sum, it) => {
         const keptQty = Math.max(0, Number(it.quantity || 0) - Number(it.returnedQuantity || 0));
-        ordNetRev += keptQty * Number(it.unitPrice || 0);
-      }
+        return sum + keptQty * Number(it.unitPrice || 0);
+      }, 0);
+      const ordNetRev = keptGross > 0
+        ? Math.max(0, Number(ord.totalAmount || 0) - Number(ord.refundedAmount || 0))
+        : 0;
 
       const sKey = String(ord.staffId);
       const staffRate = Number(staffMap.get(sKey)?.commissionRate ?? 0.5);
@@ -302,6 +306,7 @@ export class HqFinanceService {
 
     const orderFilter = {
       ...(start || end ? { createdAt: { ...(start ? { $gte: start } : {}), ...(end ? { $lte: end } : {}) } } : {}),
+      paymentStatus: PAYMENT_STATUS.PAID,
       orderStatus: { $in: PNL_ORDER_STATUSES },
       ...(branchId && branchId !== 'ALL' && mongoose.Types.ObjectId.isValid(branchId)
         ? { branchId: new mongoose.Types.ObjectId(branchId) }
@@ -323,23 +328,30 @@ export class HqFinanceService {
         : {})
     };
 
-    const [branches, orders, expenses, shifts, products, commissionReport] = await Promise.all([
+    const [branches, salesAgg, branchCogsAgg, expenses, shifts, commissionReport] = await Promise.all([
       Branch.find(branchQuery).sort({ isHeadquarter: 1, createdAt: 1 }).lean(),
-      Order.find(orderFilter)
-        .select('branchId orderType paymentMethod totalAmount refundedAmount items')
-        .lean(),
+      Order.aggregate([
+        { $match: orderFilter },
+        { $project: { branchId: 1, orderType: 1, paymentMethod: 1, totalAmount: 1, refundedAmount: 1 } },
+        { $addFields: { net: { $max: [0, { $subtract: ['$totalAmount', { $ifNull: ['$refundedAmount', 0] }] }] } } },
+        { $group: { _id: { branchId: '$branchId', orderType: '$orderType', paymentMethod: '$paymentMethod' }, ordersCount: { $sum: 1 }, gross: { $sum: '$totalAmount' }, refund: { $sum: { $ifNull: ['$refundedAmount', 0] } }, net: { $sum: '$net' } } }
+      ]),
+      Order.aggregate([
+        { $match: orderFilter },
+        { $unwind: '$items' },
+        { $project: { branchId: 1, keptQuantity: { $max: [0, { $subtract: ['$items.quantity', { $ifNull: ['$items.returnedQuantity', 0] }] }] }, unitCost: { $ifNull: ['$items.costPrice', 0] } } },
+        { $group: { _id: '$branchId', cogs: { $sum: { $multiply: ['$keptQuantity', '$unitCost'] } }, cogsLines: { $sum: { $cond: [{ $gt: ['$keptQuantity', 0] }, 1, 0] } }, missingCostLines: { $sum: { $cond: [{ $and: [{ $gt: ['$keptQuantity', 0] }, { $lte: ['$unitCost', 0] }] }, 1, 0] } } } }
+      ]),
       BranchExpense.find(expenseFilter).select('branchId amount').lean(),
       PosShift.find(shiftFilter).select('branchId cashVouchers').lean(),
-      Product.find().select('skus._id skus.costPrice').lean(),
       this.calculateCommissionReport({ startDate: start || new Date(0), endDate: end, branchId })
     ]);
 
-    const skuCostFallbackMap = new Map();
-    for (const p of products) {
-      for (const s of p.skus || []) {
-        skuCostFallbackMap.set(String(s._id), Number(s.costPrice || 0));
-      }
-    }
+    const cogsByBranch = new Map(branchCogsAgg.map((row) => [String(row._id), {
+      cogs: Number(row.cogs || 0),
+      cogsLines: Number(row.cogsLines || 0),
+      missingCostLines: Number(row.missingCostLines || 0)
+    }]));
 
     const expenseByBranch = new Map();
     for (const e of expenses) {
@@ -375,33 +387,31 @@ export class HqFinanceService {
 
     const paymentBreakdown = { CASH: 0, VNPAY: 0, STRIPE: 0 };
 
-    for (const ord of orders) {
-      const bKey = String(ord.branchId);
+    for (const row of salesAgg) {
+      const bKey = String(row._id.branchId);
       const acc = branchAccum.get(bKey);
       if (!acc) continue;
 
-      const gross = Number(ord.totalAmount || 0);
-      const refund = Number(ord.refundedAmount || 0);
-      const net = Math.max(0, gross - refund);
+      const gross = Number(row.gross || 0);
+      const refund = Number(row.refund || 0);
+      const net = Number(row.net || 0);
 
-      acc.ordersCount += 1;
+      acc.ordersCount += Number(row.ordersCount || 0);
       acc.grossRevenue += gross;
       acc.refundedAmount += refund;
       acc.netRevenue += net;
-      if (ord.orderType === ORDER_TYPES.POS_STORE) acc.posRevenue += net;
+      if (row._id.orderType === ORDER_TYPES.POS_STORE) acc.posRevenue += net;
       else acc.onlineRevenue += net;
 
-      const pm = ord.paymentMethod || 'CASH';
+      const pm = row._id.paymentMethod || 'CASH';
       paymentBreakdown[pm] = (paymentBreakdown[pm] || 0) + net;
+    }
 
-      for (const it of ord.items || []) {
-        const keptQty = Math.max(0, Number(it.quantity || 0) - Number(it.returnedQuantity || 0));
-        const unitCost =
-          Number(it.costPrice || 0) > 0
-            ? Number(it.costPrice)
-            : skuCostFallbackMap.get(String(it.productSkuId)) || 0;
-        acc.cogs += keptQty * unitCost;
-      }
+    for (const [branchKey, acc] of branchAccum) {
+      const cogs = cogsByBranch.get(branchKey);
+      acc.cogs = cogs?.cogs || 0;
+      acc.cogsLines = cogs?.cogsLines || 0;
+      acc.missingCostLines = cogs?.missingCostLines || 0;
     }
 
     const branchPnl = Array.from(branchAccum.values()).map((b) => {
@@ -422,6 +432,10 @@ export class HqFinanceService {
         posCashOut,
         totalOpex,
         estimatedCommission,
+        costSnapshotCoveragePct: b.cogsLines > 0
+          ? Math.round(((b.cogsLines - b.missingCostLines) / b.cogsLines) * 1000) / 10
+          : null,
+        missingCostLines: b.missingCostLines,
         netProfit
       };
     });
@@ -495,6 +509,7 @@ export class HqFinanceService {
     };
     const orderFilter = {
       ...(Object.keys(dateFilter).length ? { createdAt: dateFilter } : {}),
+      paymentStatus: PAYMENT_STATUS.PAID,
       orderStatus: { $in: PNL_ORDER_STATUSES },
       branchId: branchObjectId
     };
@@ -534,28 +549,21 @@ export class HqFinanceService {
           .limit(safeLimit)
           .lean()
       ]);
-      const skuIds = [...new Set(orders.flatMap((order) => (order.items || []).map((item) => String(item.productSkuId)).filter(Boolean)))];
-      const products = skuIds.length
-        ? await Product.find({ 'skus._id': { $in: skuIds.map((id) => new mongoose.Types.ObjectId(id)) } }).select('skus._id skus.costPrice').lean()
-        : [];
-      const currentCostBySku = new Map();
-      for (const product of products) {
-        for (const sku of product.skus || []) currentCostBySku.set(String(sku._id), Number(sku.costPrice || 0));
-      }
       return {
         section, page: safePage, limit: safeLimit, total,
         rows: orders.map((order) => {
           const items = (order.items || []).map((item) => {
             const quantity = Math.max(0, Number(item.quantity || 0) - Number(item.returnedQuantity || 0));
             const storedCost = Number(item.costPrice || 0);
-            const unitCost = storedCost > 0 ? storedCost : currentCostBySku.get(String(item.productSkuId)) || 0;
+            const hasCostSnapshot = storedCost > 0;
+            const unitCost = hasCostSnapshot ? storedCost : 0;
             return {
               productName: item.productName,
               sku: item.sku,
               quantity,
               unitCost,
               costAmount: quantity * unitCost,
-              costSource: storedCost > 0 ? 'ORDER' : 'CURRENT_SKU'
+              costSource: hasCostSnapshot ? 'ORDER' : 'MISSING_SNAPSHOT'
             };
           });
           return {
