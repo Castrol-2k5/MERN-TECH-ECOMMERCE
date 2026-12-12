@@ -165,9 +165,10 @@ export const AuditTrailPage = () => {
   }, [fetchStats]);
 
   useEffect(() => {
-    const timer = setTimeout(() => fetchLogs(), 0);
+    const delay = search.trim() ? 300 : 0;
+    const timer = setTimeout(() => fetchLogs(), delay);
     return () => clearTimeout(timer);
-  }, [fetchLogs]);
+  }, [fetchLogs, search]);
 
   // Reset page when filters change
   const handleFilterAction = (val) => {
@@ -400,8 +401,11 @@ export const AuditTrailPage = () => {
               {search && (
                 <button
                   type="button"
-                  onClick={() => setSearch('')}
-                  className="absolute right-3 top-2.5 text-slate-400 hover:text-white"
+                  onClick={() => {
+                    setSearch('');
+                    setCurrentPage(1);
+                  }}
+                  className="absolute right-3 top-2.5 text-slate-400 hover:text-white cursor-pointer"
                 >
                   <X className="w-3.5 h-3.5" />
                 </button>
@@ -471,7 +475,7 @@ export const AuditTrailPage = () => {
                     setStartDate(e.target.value);
                     setCurrentPage(1);
                   }}
-                  className="bg-transparent text-slate-200 text-[11px] focus:outline-none"
+                  className="bg-transparent text-slate-200 text-[11px] focus:outline-none [color-scheme:dark]"
                 />
                 <span className="text-slate-500">→</span>
                 <input
@@ -481,7 +485,7 @@ export const AuditTrailPage = () => {
                     setEndDate(e.target.value);
                     setCurrentPage(1);
                   }}
-                  className="bg-transparent text-slate-200 text-[11px] focus:outline-none"
+                  className="bg-transparent text-slate-200 text-[11px] focus:outline-none [color-scheme:dark]"
                 />
               </div>
 
