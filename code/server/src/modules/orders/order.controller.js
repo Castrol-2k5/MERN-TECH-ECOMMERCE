@@ -68,7 +68,10 @@ export class OrderController {
     return sendSuccess(res, {
       statusCode: 200,
       message: 'Lấy danh sách đơn hàng chi nhánh thành công',
-      data: { orders: result.orders },
+      data: {
+        orders: result.orders,
+        ...(result.summary ? { summary: result.summary } : {})
+      },
       meta: {
         page: result.page,
         limit: result.limit,

@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback } from 'react';
+import { useSelector } from 'react-redux';
 import { Store, ShieldCheck, Users, UserPlus } from 'lucide-react';
 import BranchListCardGrid from '../../features/branches/components/BranchListCardGrid';
 import BranchFormModal from '../../features/branches/components/BranchFormModal';
@@ -8,6 +9,8 @@ import { branchService } from '../../features/branches/services/branchService.js
 import { userService } from '../../features/users/services/userService.js';
 
 export const AdminBranchesUsersPage = () => {
+  const authUser = useSelector((state) => state.auth?.user);
+  const currentUserId = authUser?._id || authUser?.id || '';
   const [activeTab, setActiveTab] = useState('BRANCHES'); // 'BRANCHES' | 'USERS'
   const [branches, setBranches] = useState([]);
   const [users, setUsers] = useState([]);
@@ -143,6 +146,11 @@ export const AdminBranchesUsersPage = () => {
     }
   };
 
+  const handleResetUserPassword = async (userId, newPassword) => {
+    await userService.updateUser(userId, { password: newPassword });
+    showToast('success', 'Đã cấp lại mật khẩu mới cho tài khoản thành công!');
+  };
+
   return (
     <div className="space-y-5 select-none font-sans text-slate-100">
       {/* Header */}
@@ -239,9 +247,11 @@ export const AdminBranchesUsersPage = () => {
         <UserRbacTable
           users={users}
           branches={branches}
+          currentUserId={currentUserId}
           onUpdateUserRole={handleUpdateUserRole}
           onUpdateUserBranch={handleUpdateUserBranch}
           onToggleUserActive={handleToggleUserActive}
+          onResetUserPassword={handleResetUserPassword}
         />
       )}
 

@@ -10,8 +10,6 @@ import {
   CheckCircle2,
   SlidersHorizontal,
   Coins,
-  Truck,
-  UserCheck,
   FileText,
   Calendar,
   X,
@@ -28,15 +26,56 @@ const ACTION_LABELS = {
   STOCK_ADJUST: 'Điều chỉnh tồn kho',
   TRANSFER_CREATE: 'Tạo phiếu chuyển kho',
   TRANSFER_RECEIVE: 'Nhập hàng chuyển kho',
+  TRANSFER_CANCEL: 'Hủy phiếu chuyển kho',
+  TRANSFER_DISCREPANCY_RESOLVE: 'Xử lý lệch phiếu chuyển kho',
+  STOCKTAKE_COMPLETE: 'Hoàn tất kiểm kê',
+  TRANSFER_REQUEST_CREATE: 'Tạo yêu cầu cấp hàng',
+  TRANSFER_REQUEST_APPROVE: 'Duyệt yêu cầu cấp hàng',
+  RMA_OUTBOUND_CREATE: 'Tạo phiếu gửi bảo hành NCC',
+  RMA_OUTBOUND_COMPLETE: 'Hoàn tất gửi bảo hành NCC',
+  SERIAL_MARK_DEFECTIVE: 'Đánh dấu Serial lỗi',
   POS_SHIFT_OPEN: 'Mở ca thu ngân',
   POS_SHIFT_CASH_DROP: 'Rút tiền nộp két',
   POS_SHIFT_VOUCHER: 'Phiếu Thu/Chi két ca POS',
   POS_SHIFT_CLOSE: 'Chốt ca kiểm đếm két',
+  POS_SHIFT_DISCREPANCY_RESOLVE: 'Xử lý lệch két POS',
+  APPROVAL_REQUEST_CREATE: 'Tạo yêu cầu phê duyệt',
+  APPROVAL_REQUEST_APPROVE: 'Duyệt yêu cầu',
+  APPROVAL_REQUEST_REJECT: 'Từ chối yêu cầu',
+  APPROVAL_REQUEST_CANCEL: 'Hủy yêu cầu phê duyệt',
   ORDER_POS_CHECKOUT: 'Thanh toán tại quầy',
   ORDER_CANCEL: 'Hủy đơn hàng',
+  ORDER_VOID: 'Hủy giao dịch đơn hàng',
+  ORDER_ALLOCATE: 'Phân bổ đơn hàng',
+  ORDER_DISPATCH: 'Bàn giao giao vận',
+  ORDER_COMPLETE: 'Hoàn tất đơn hàng',
   ORDER_RETURN: 'Trả hàng & Hoàn tiền',
+  SETTLEMENT_PAYMENT: 'Thanh toán đối soát chuỗi',
+  SETTLEMENT_DISCREPANCY_REPORT: 'Báo cáo lệch đối soát',
+  SETTLEMENT_DISCREPANCY_RESOLVE: 'Xử lý lệch đối soát',
   USER_ROLE_CHANGE: 'Thay đổi quyền nhân sự',
   USER_STATUS_TOGGLE: 'Khóa / Mở tài khoản',
+  COMPLAINT_CREATE: 'Tạo khiếu nại',
+  COMPLAINT_RESOLVE: 'Giải quyết khiếu nại',
+  ROSTER_ASSIGN: 'Phân công lịch ca',
+  ROSTER_SWAP_REVIEW: 'Duyệt đổi ca',
+  ROSTER_PROXY_CHECKIN: 'Chấm công hộ vào ca',
+  ROSTER_PROXY_CHECKOUT: 'Chấm công hộ ra ca',
+  ROSTER_MARK_ABSENT: 'Đánh dấu nhân viên vắng',
+  ROSTER_REMOVE: 'Gỡ nhân viên khỏi lịch ca',
+  BRANCH_CREATE: 'Tạo chi nhánh',
+  BRANCH_UPDATE: 'Cập nhật chi nhánh',
+  PRODUCT_PRICE_CHANGE: 'Thay đổi giá sản phẩm',
+  VENDOR_UPSERT: 'Tạo / cập nhật nhà cung cấp',
+  PO_CREATE: 'Tạo phiếu đặt hàng NCC',
+  PO_RECEIVE: 'Nhận hàng từ NCC',
+  VENDOR_PAYMENT: 'Thanh toán nhà cung cấp',
+  INVENTORY_THRESHOLD_UPDATE: 'Cập nhật ngưỡng tồn kho',
+  DEAD_STOCK_REBALANCE: 'Điều phối hàng tồn lâu',
+  EXPENSE_CREATE: 'Tạo phiếu OPEX',
+  EXPENSE_REVIEW: 'Duyệt phiếu OPEX',
+  COMMISSION_RULE_CHANGE: 'Thay đổi quy tắc hoa hồng',
+  AUTH_LOGIN_SUCCESS: 'Đăng nhập thành công (nhân sự)',
   AUTH_LOGIN_FAILED: 'Đăng nhập thất bại'
 };
 
@@ -49,6 +88,9 @@ export const AuditTrailPage = () => {
     shiftDiscrepanciesToday: 0
   });
   const [loading, setLoading] = useState(true);
+  const [exporting, setExporting] = useState(false);
+  const [logsError, setLogsError] = useState('');
+  const [statsError, setStatsError] = useState('');
   const [branches, setBranches] = useState([]);
 
   // Filters state
@@ -80,14 +122,16 @@ export const AuditTrailPage = () => {
     try {
       const data = await auditLogService.getStats();
       if (data) setStats(data);
-    } catch {
-      // ignore
+      setStatsError('');
+    } catch (err) {
+      setStatsError(err.response?.data?.message || err.message || 'Không tải được thống kê kiểm toán.');
     }
   }, []);
 
   // Fetch logs with active filters & pagination
   const fetchLogs = useCallback(async () => {
     setLoading(true);
+    setLogsError('');
     try {
       const params = {
         page: currentPage,
@@ -105,22 +149,26 @@ export const AuditTrailPage = () => {
       setLogs(safeLogs);
       setTotalItems(res?.pagination?.total || safeLogs.length);
       setTotalPages(res?.pagination?.totalPages || 1);
-    } catch {
+    } catch (err) {
       setLogs([]);
       setTotalItems(0);
       setTotalPages(1);
+      setLogsError(err.response?.data?.message || err.message || 'Không tải được nhật ký kiểm toán.');
     } finally {
       setLoading(false);
     }
   }, [currentPage, pageSize, selectedAction, selectedSeverity, selectedBranchId, search, startDate, endDate]);
 
   useEffect(() => {
-    fetchStats();
+    const timer = setTimeout(() => fetchStats(), 0);
+    return () => clearTimeout(timer);
   }, [fetchStats]);
 
   useEffect(() => {
-    fetchLogs();
-  }, [fetchLogs]);
+    const delay = search.trim() ? 300 : 0;
+    const timer = setTimeout(() => fetchLogs(), delay);
+    return () => clearTimeout(timer);
+  }, [fetchLogs, search]);
 
   // Reset page when filters change
   const handleFilterAction = (val) => {
@@ -153,29 +201,62 @@ export const AuditTrailPage = () => {
     setCurrentPage(1);
   };
 
-  const handleExportCsv = () => {
-    if (!logs || logs.length === 0) return;
-    const headers = ['Thời gian', 'Nhân sự', 'Email', 'Vai trò', 'Chi nhánh', 'Hành động', 'Mức độ', 'Đối tượng', 'Lý do / Ghi chú', 'IP'];
-    const rows = logs.map((l) => [
-      `"${new Date(l.timestamp).toLocaleString('vi-VN')}"`,
-      `"${l.actor?.fullName || ''}"`,
-      `"${l.actor?.email || ''}"`,
-      `"${l.actor?.role || ''}"`,
-      `"${l.actor?.branchCode || ''}"`,
-      `"${l.action || ''}"`,
-      `"${l.severity || ''}"`,
-      `"${String(l.target?.name || l.target?.code || '').replace(/"/g, '""')}"`,
-      `"${String(l.context?.reason || l.context?.notes || '').replace(/"/g, '""')}"`,
-      `"${l.context?.ipAddress || ''}"`
-    ]);
-    const csvContent = '\uFEFF' + [headers.join(','), ...rows.map((r) => r.join(','))].join('\n');
-    const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = `nhat-ky-kiem-toan-techone-${new Date().toISOString().slice(0, 10)}.csv`;
-    link.click();
-    URL.revokeObjectURL(url);
+  const handleExportCsv = async () => {
+    if (totalItems === 0 || exporting) return;
+    setExporting(true);
+    try {
+      const pageLimit = 100;
+      const filters = {};
+      if (selectedAction !== 'ALL') filters.action = selectedAction;
+      if (selectedSeverity !== 'ALL') filters.severity = selectedSeverity;
+      if (selectedBranchId !== 'ALL') filters.branchId = selectedBranchId;
+      if (search.trim()) filters.search = search.trim();
+      if (startDate) filters.startDate = startDate;
+      if (endDate) filters.endDate = endDate;
+
+      const firstPage = await auditLogService.getLogs({ ...filters, page: 1, limit: pageLimit });
+      const pageCount = firstPage?.pagination?.totalPages || 1;
+      const exportLogs = [...(firstPage?.logs || [])];
+      for (let firstPageInBatch = 2; firstPageInBatch <= pageCount; firstPageInBatch += 10) {
+        const pages = Array.from(
+          { length: Math.min(10, pageCount - firstPageInBatch + 1) },
+          (_, index) => firstPageInBatch + index
+        );
+        const results = await Promise.all(pages.map((page) => auditLogService.getLogs({ ...filters, page, limit: pageLimit })));
+        results.forEach((result) => exportLogs.push(...(result?.logs || [])));
+      }
+
+      const headers = ['Thời gian', 'Nhân sự', 'Email', 'Vai trò', 'Chi nhánh', 'Hành động', 'Mức độ', 'Đối tượng', 'Lý do / Ghi chú', 'IP'];
+      const csvCell = (value) => {
+        const text = String(value ?? '').replace(/\r?\n/g, ' ');
+        const safeText = /^[\s]*[=+@-]/.test(text) ? `'${text}` : text;
+        return `"${safeText.replace(/"/g, '""')}"`;
+      };
+      const rows = exportLogs.map((l) => [
+        new Date(l.timestamp).toLocaleString('vi-VN'),
+        l.actor?.fullName,
+        l.actor?.email,
+        l.actor?.role,
+        l.actor?.branchCode,
+        l.action,
+        l.severity,
+        l.target?.name || l.target?.code,
+        l.context?.reason || l.context?.notes,
+        l.context?.ipAddress
+      ].map(csvCell));
+      const csvContent = '\uFEFF' + [headers.map(csvCell).join(','), ...rows.map((row) => row.join(','))].join('\n');
+      const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = `nhat-ky-kiem-toan-techone-${new Date().toISOString().slice(0, 10)}.csv`;
+      link.click();
+      setTimeout(() => URL.revokeObjectURL(url), 0);
+    } catch (err) {
+      setLogsError(err.response?.data?.message || err.message || 'Không thể xuất báo cáo CSV.');
+    } finally {
+      setExporting(false);
+    }
   };
 
   const getSeverityBadge = (sev) => {
@@ -228,7 +309,7 @@ export const AuditTrailPage = () => {
               fetchStats();
               fetchLogs();
             }}
-            disabled={loading}
+            disabled={loading || exporting}
             className="px-3 py-2 bg-slate-900 hover:bg-slate-800 border border-slate-800 rounded-xl text-xs font-semibold text-slate-300 flex items-center gap-1.5 transition-colors cursor-pointer"
           >
             <RefreshCw className={`w-3.5 h-3.5 text-blue-400 ${loading ? 'animate-spin' : ''}`} />
@@ -238,11 +319,11 @@ export const AuditTrailPage = () => {
           <button
             type="button"
             onClick={handleExportCsv}
-            disabled={logs.length === 0}
+            disabled={totalItems === 0 || loading || exporting}
             className="px-3.5 py-2 bg-rose-600 hover:bg-rose-500 disabled:bg-slate-800 disabled:text-slate-500 text-white rounded-xl text-xs font-bold flex items-center gap-1.5 transition-all shadow-lg shadow-rose-600/20 cursor-pointer"
           >
             <Download className="w-3.5 h-3.5" />
-            <span>Xuất Báo Cáo CSV</span>
+            <span>{exporting ? 'Đang xuất CSV…' : `Xuất CSV (${totalItems} bản ghi đang lọc)`}</span>
           </button>
         </div>
       </div>
@@ -257,7 +338,7 @@ export const AuditTrailPage = () => {
             </div>
           </div>
           <div className="text-2xl font-black font-mono text-blue-400">
-            {stats.totalToday || logs.length}
+            {stats.totalToday}
           </div>
           <p className="text-[11px] text-slate-400 mt-1 truncate">Sự kiện nhạy cảm được ghi nhận</p>
         </div>
@@ -320,8 +401,11 @@ export const AuditTrailPage = () => {
               {search && (
                 <button
                   type="button"
-                  onClick={() => setSearch('')}
-                  className="absolute right-3 top-2.5 text-slate-400 hover:text-white"
+                  onClick={() => {
+                    setSearch('');
+                    setCurrentPage(1);
+                  }}
+                  className="absolute right-3 top-2.5 text-slate-400 hover:text-white cursor-pointer"
                 >
                   <X className="w-3.5 h-3.5" />
                 </button>
@@ -333,7 +417,7 @@ export const AuditTrailPage = () => {
               {/* Branch Filter */}
               <div className="flex items-center gap-1.5 bg-slate-950 px-3 py-1.5 rounded-xl border border-slate-700 text-xs">
                 <Store className="w-3.5 h-3.5 text-blue-400" />
-                <span className="text-slate-400">Chi nhánh:</span>
+                <span className="text-slate-400">Chi nhánh người thao tác:</span>
                 <select
                   value={selectedBranchId}
                   onChange={(e) => handleFilterBranch(e.target.value)}
@@ -391,7 +475,7 @@ export const AuditTrailPage = () => {
                     setStartDate(e.target.value);
                     setCurrentPage(1);
                   }}
-                  className="bg-transparent text-slate-200 text-[11px] focus:outline-none"
+                  className="bg-transparent text-slate-200 text-[11px] focus:outline-none [color-scheme:dark]"
                 />
                 <span className="text-slate-500">→</span>
                 <input
@@ -401,7 +485,7 @@ export const AuditTrailPage = () => {
                     setEndDate(e.target.value);
                     setCurrentPage(1);
                   }}
-                  className="bg-transparent text-slate-200 text-[11px] focus:outline-none"
+                  className="bg-transparent text-slate-200 text-[11px] focus:outline-none [color-scheme:dark]"
                 />
               </div>
 
@@ -417,6 +501,12 @@ export const AuditTrailPage = () => {
             </div>
           </div>
         </div>
+
+        {(logsError || statsError) && (
+          <div role="alert" className="mx-4 mt-3 rounded-xl border border-rose-500/30 bg-rose-500/10 px-3 py-2 text-xs text-rose-300">
+            {logsError || statsError}
+          </div>
+        )}
 
         {/* Audit Log Table */}
         <div className="overflow-x-auto">

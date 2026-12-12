@@ -1,5 +1,11 @@
 import mongoose from 'mongoose';
 import {
+  Branch,
+  BRANCH_REGIONS,
+  Category,
+  Product,
+  User,
+  USER_ROLES,
   BranchInventory,
   Serial,
   SERIAL_STATUS,
@@ -16,6 +22,8 @@ import {
   VOUCHER_TYPES,
   Stocktake,
   STOCKTAKE_STATUS,
+  StockTransfer,
+  TRANSFER_STATUS,
   TransferRequest,
   TRANSFER_REQUEST_STATUS,
   RmaOutbound,
@@ -40,8 +48,6 @@ import {
   BranchExpense,
   EXPENSE_CATEGORIES,
   EXPENSE_STATUS,
-  CommissionRule,
-  COMMISSION_RULE_TYPES,
   AuditLog,
   AUDIT_ACTIONS,
   AUDIT_SEVERITY
@@ -61,12 +67,11 @@ function getVnDateStr(offsetDays = 0) {
  * Đổ đầy đủ dữ liệu mở rộng cho 3 tầng nghiệp vụ:
  * 1) POS Thu ngân & Bán hàng (Ca đang mở, Phiếu thu chi, Đơn POS/B2C đa dạng, Bảo hành đang sửa)
  * 2) Quản lý Chi nhánh (Kiểm kho, Xin cấp hàng, RMA, Khiếu nại, Phê duyệt đặc quyền, Lịch ca & Đổi ca)
- * 3) Quản lý Tổng HQ (NCC & PO, Định mức Min/Max, Dead Stock > 30d, P&L OPEX & Hoa hồng, Báo động đỏ)
+ * 3) Quản lý Tổng HQ (NCC & PO, Định mức Min/Max, Dead Stock > 30d, P&L OPEX, Báo động đỏ)
  */
 export async function seedExpansionData({
   branches: { branchHQ, branchQ1, branchTDuc },
   users: { adminUser, managerQ1User, staffQ1User, staff2Q1User, staffTDucUser, customerUser },
-  categories: { catGamingGear },
   pMap,
   skuIds: { p1Sku1Id, p4Sku1Id, p6Sku1Id, p21Sku1Id },
   posOrder
@@ -154,8 +159,129 @@ export async function seedExpansionData({
     updatedAt: daysAgo(38)
   });
 
+  // Cập nhật KPI & hoa hồng mẫu cho đội ngũ Q1 + thêm đơn lịch sử 1-3 tháng trước để biểu đồ xu hướng 6 tháng có dữ liệu đầy đủ
+  await User.updateOne(
+    { _id: staffQ1User._id },
+    { $set: { monthlyKpiTarget: 120000000, commissionRate: 0.8 } }
+  );
+  await User.updateOne(
+    { _id: staff2Q1User._id },
+    { $set: { monthlyKpiTarget: 80000000, commissionRate: 0.5 } }
+  );
+  await User.create({
+    fullName: 'Phạm Minh Khôi (Tạm khóa)',
+    email: 'staff3.q1@techstore.com',
+    phone: '0909888333',
+    passwordHash: '123456',
+    role: 'STAFF',
+    branchId: branchQ1._id,
+    isActive: false,
+    monthlyKpiTarget: 60000000,
+    commissionRate: 0.5
+  });
+
   // Đơn POS gần đây cho Nhân viên 2 Q1 + Đơn B2C đang giữ chỗ (PENDING) + Đơn hoàn tại Thủ Đức
   const recentOrders = await Order.create([
+    {
+      orderCode: 'ORD-POS-Q1-HIST-M1',
+      orderType: ORDER_TYPES.POS_STORE,
+      branchId: branchQ1._id,
+      staffId: staffQ1User._id,
+      customerInfo: { fullName: 'Trần Hữu Nghĩa (Tháng -1)', phone: '0908991101', address: 'Quận 1, TP.HCM' },
+      items: [
+        {
+          productId: pMap['macbook-pro-16-m3-max']._id,
+          productSkuId: p1Sku1Id,
+          productName: pMap['macbook-pro-16-m3-max'].name,
+          sku: mbpSku.sku,
+          quantity: 1,
+          unitPrice: mbpSku.salePrice,
+          costPrice: mbpSku.costPrice,
+          subtotal: mbpSku.salePrice
+        }
+      ],
+      totalAmount: mbpSku.salePrice,
+      paymentMethod: PAYMENT_METHODS.BANK_TRANSFER,
+      paymentStatus: PAYMENT_STATUS.PAID,
+      orderStatus: ORDER_STATUS.COMPLETED,
+      completedAt: daysAgo(35),
+      createdAt: daysAgo(35)
+    },
+    {
+      orderCode: 'ORD-POS-Q1-HIST-M2',
+      orderType: ORDER_TYPES.POS_STORE,
+      branchId: branchQ1._id,
+      staffId: staffQ1User._id,
+      customerInfo: { fullName: 'Nguyễn Bảo Ngọc (Tháng -2)', phone: '0908991102', address: 'Quận 1, TP.HCM' },
+      items: [
+        {
+          productId: pMap['iphone-16-pro-max']._id,
+          productSkuId: p6Sku1Id,
+          productName: pMap['iphone-16-pro-max'].name,
+          sku: ip16Sku.sku,
+          quantity: 2,
+          unitPrice: ip16Sku.salePrice,
+          costPrice: ip16Sku.costPrice,
+          subtotal: ip16Sku.salePrice * 2
+        }
+      ],
+      totalAmount: ip16Sku.salePrice * 2,
+      paymentMethod: PAYMENT_METHODS.CASH,
+      paymentStatus: PAYMENT_STATUS.PAID,
+      orderStatus: ORDER_STATUS.COMPLETED,
+      completedAt: daysAgo(65),
+      createdAt: daysAgo(65)
+    },
+    {
+      orderCode: 'ORD-POS-Q1-HIST-M3',
+      orderType: ORDER_TYPES.POS_STORE,
+      branchId: branchQ1._id,
+      staffId: staffQ1User._id,
+      customerInfo: { fullName: 'Lý Gia Bảo (Tháng -3)', phone: '0908991103', address: 'Quận 1, TP.HCM' },
+      items: [
+        {
+          productId: pMap['iphone-16-pro-max']._id,
+          productSkuId: p6Sku1Id,
+          productName: pMap['iphone-16-pro-max'].name,
+          sku: ip16Sku.sku,
+          quantity: 1,
+          unitPrice: ip16Sku.salePrice,
+          costPrice: ip16Sku.costPrice,
+          subtotal: ip16Sku.salePrice
+        }
+      ],
+      totalAmount: ip16Sku.salePrice,
+      paymentMethod: PAYMENT_METHODS.VNPAY,
+      paymentStatus: PAYMENT_STATUS.PAID,
+      orderStatus: ORDER_STATUS.COMPLETED,
+      completedAt: daysAgo(95),
+      createdAt: daysAgo(95)
+    },
+    {
+      orderCode: 'ORD-POS-Q1-S2-HIST',
+      orderType: ORDER_TYPES.POS_STORE,
+      branchId: branchQ1._id,
+      staffId: staff2Q1User._id,
+      customerInfo: { fullName: 'Đặng Minh Thư (Tháng -1)', phone: '0908991104', address: 'Quận 1, TP.HCM' },
+      items: [
+        {
+          productId: pMap['iphone-16-pro-max']._id,
+          productSkuId: p6Sku1Id,
+          productName: pMap['iphone-16-pro-max'].name,
+          sku: ip16Sku.sku,
+          quantity: 1,
+          unitPrice: ip16Sku.salePrice,
+          costPrice: ip16Sku.costPrice,
+          subtotal: ip16Sku.salePrice
+        }
+      ],
+      totalAmount: ip16Sku.salePrice,
+      paymentMethod: PAYMENT_METHODS.BANK_TRANSFER,
+      paymentStatus: PAYMENT_STATUS.PAID,
+      orderStatus: ORDER_STATUS.COMPLETED,
+      completedAt: daysAgo(35),
+      createdAt: daysAgo(35)
+    },
     {
       orderCode: 'ORD-POS-Q1-002',
       orderType: ORDER_TYPES.POS_STORE,
@@ -424,6 +550,102 @@ export async function seedExpansionData({
     totalOrdersCount: 3
   });
 
+  // Bổ sung các ca mẫu tại Q1: Ca mở quá 12h (Chốt hộ), Ca lệch thiếu UNRESOLVED (có mệnh giá), Ca lệch dư RESOLVED, Ca của Quản lý (test Dual-Control)
+  await PosShift.create([
+    {
+      shiftCode: 'SHF-Q1-OPEN-OVERDUE',
+      branchId: branchQ1._id,
+      cashierId: staff2Q1User._id,
+      openedAt: new Date(now.getTime() - 15 * 60 * 60 * 1000),
+      status: SHIFT_STATUS.OPEN,
+      openingBalance: 1500000,
+      cashSales: 3200000,
+      cashDrops: [
+        {
+          amount: 2000000,
+          reason: 'Nộp két sắt cuối ca tối',
+          performedAt: new Date(now.getTime() - 6 * 60 * 60 * 1000),
+          performedById: staff2Q1User._id
+        }
+      ],
+      expectedEndingBalance: 2700000,
+      totalOrdersCount: 2
+    },
+    {
+      shiftCode: 'SHF-Q1-DISC-UNRES',
+      branchId: branchQ1._id,
+      cashierId: staffQ1User._id,
+      openedAt: daysAgo(1),
+      closedAt: new Date(daysAgo(1).getTime() + 8 * 60 * 60 * 1000),
+      status: SHIFT_STATUS.CLOSED,
+      openingBalance: 2000000,
+      cashSales: 12000000,
+      cashRefunds: 500000,
+      expectedEndingBalance: 13500000,
+      actualEndingBalance: 13350000,
+      discrepancy: -150000,
+      discrepancyNote: 'Thiếu 150.000đ, nghi ngờ thối nhầm tờ 200k thành 50k giờ cao điểm',
+      denominations: [
+        { denomination: 500000, count: 20 },
+        { denomination: 200000, count: 12 },
+        { denomination: 100000, count: 8 },
+        { denomination: 50000, count: 3 }
+      ],
+      discrepancyResolution: { status: 'UNRESOLVED' },
+      totalOrdersCount: 5
+    },
+    {
+      shiftCode: 'SHF-Q1-DISC-RES01',
+      branchId: branchQ1._id,
+      cashierId: staff2Q1User._id,
+      openedAt: daysAgo(2),
+      closedAt: new Date(daysAgo(2).getTime() + 8 * 60 * 60 * 1000),
+      status: SHIFT_STATUS.CLOSED,
+      openingBalance: 2000000,
+      cashSales: 8000000,
+      expectedEndingBalance: 10000000,
+      actualEndingBalance: 10100000,
+      discrepancy: 100000,
+      discrepancyNote: 'Dư 100.000đ trong ngăn tiền lẻ khi kiểm đếm cuối ca',
+      denominations: [
+        { denomination: 500000, count: 16 },
+        { denomination: 200000, count: 8 },
+        { denomination: 100000, count: 5 }
+      ],
+      approvedById: managerQ1User._id,
+      discrepancyResolution: {
+        status: 'RESOLVED',
+        resolutionType: 'CONFIRMED',
+        note: 'Đã kiểm tra camera quầy 2, xác nhận khớp sau đối soát tiền thừa khách để lại',
+        resolvedById: managerQ1User._id,
+        resolvedByName: managerQ1User.fullName,
+        resolvedAt: daysAgo(1)
+      },
+      totalOrdersCount: 4
+    },
+    {
+      shiftCode: 'SHF-Q1-MGR-DUAL',
+      branchId: branchQ1._id,
+      cashierId: managerQ1User._id,
+      openedAt: daysAgo(3),
+      closedAt: new Date(daysAgo(3).getTime() + 6 * 60 * 60 * 1000),
+      status: SHIFT_STATUS.CLOSED,
+      openingBalance: 1000000,
+      cashSales: 4000000,
+      expectedEndingBalance: 5000000,
+      actualEndingBalance: 4950000,
+      discrepancy: -50000,
+      discrepancyNote: 'Quản lý đứng quầy hỗ trợ giờ trưa, thiếu 50.000đ tiền thối',
+      denominations: [
+        { denomination: 500000, count: 9 },
+        { denomination: 200000, count: 2 },
+        { denomination: 50000, count: 1 }
+      ],
+      discrepancyResolution: { status: 'UNRESOLVED' },
+      totalOrdersCount: 2
+    }
+  ]);
+
   await Serial.create({
     serialNumber: 'WAR-REPAIR-MBP-Q1',
     productId: pMap['macbook-pro-16-m3-max']._id,
@@ -657,51 +879,68 @@ export async function seedExpansionData({
   ]);
 
   // ----------------------------------------------------
-  // 4. Nghiệp vụ Quản lý Chi nhánh (Stocktake, TransferRequest, RMA, Complaints, Roster)
+  // 4. Nghiệp vụ Quản lý Chi nhánh (TransferRequest, RMA, Complaints, Roster; Stocktake tạo ở cuối sau khi đủ Serial/Tồn kho)
   // ----------------------------------------------------
-  await Stocktake.create({
-    stocktakeCode: 'STK-Q1-INPROG-01',
-    branchId: branchQ1._id,
-    createdBy: { userId: managerQ1User._id, fullName: managerQ1User.fullName },
-    status: STOCKTAKE_STATUS.IN_PROGRESS,
-    note: 'Kiểm kho định kỳ tuần này khu vực Apple Q1',
-    expectedSerials: [
-      {
-        serialNumber: 'IP16PM-Q1-001',
-        productId: pMap['iphone-16-pro-max']._id,
-        productSkuId: p6Sku1Id,
-        sku: ip16Sku.sku,
-        productName: pMap['iphone-16-pro-max'].name
-      },
-      {
-        serialNumber: 'IP16PM-Q1-002',
-        productId: pMap['iphone-16-pro-max']._id,
-        productSkuId: p6Sku1Id,
-        sku: ip16Sku.sku,
-        productName: pMap['iphone-16-pro-max'].name
-      }
-    ],
-    scannedSerials: ['IP16PM-Q1-001'],
-    summary: { expectedCount: 2, scannedCount: 1, matchedCount: 1, missingCount: 1, surplusCount: 0 }
-  });
-
-  await TransferRequest.create({
-    requestCode: 'REQ-TDUC-HQ-001',
-    requestingBranchId: branchTDuc._id,
-    sourceBranchId: branchHQ._id,
-    requestedBy: { userId: staffTDucUser._id, fullName: staffTDucUser.fullName },
-    items: [
-      {
-        productId: pMap['macbook-pro-16-m3-max']._id,
-        productSkuId: p1Sku1Id,
-        sku: mbpSku.sku,
-        productName: pMap['macbook-pro-16-m3-max'].name,
-        quantity: 2
-      }
-    ],
-    reason: 'Khách doanh nghiệp Thủ Đức đặt cọc 2 máy MacBook M3 Max',
-    status: TRANSFER_REQUEST_STATUS.PENDING
-  });
+  await TransferRequest.create([
+    {
+      requestCode: 'REQ-TDUC-HQ-001',
+      requestingBranchId: branchTDuc._id,
+      sourceBranchId: branchHQ._id,
+      requestedBy: { userId: staffTDucUser._id, fullName: staffTDucUser.fullName },
+      items: [
+        {
+          productId: pMap['macbook-pro-16-m3-max']._id,
+          productSkuId: p1Sku1Id,
+          sku: mbpSku.sku,
+          productName: pMap['macbook-pro-16-m3-max'].name,
+          quantity: 2
+        }
+      ],
+      reason: 'Khách doanh nghiệp Thủ Đức đặt cọc 2 máy MacBook M3 Max',
+      status: TRANSFER_REQUEST_STATUS.PENDING
+    },
+    {
+      requestCode: 'REQ-TDUC-Q1-002',
+      requestingBranchId: branchTDuc._id,
+      sourceBranchId: branchQ1._id,
+      requestedBy: { userId: staffTDucUser._id, fullName: staffTDucUser.fullName },
+      items: [
+        {
+          productId: pMap['iphone-16-pro-max']._id,
+          productSkuId: p6Sku1Id,
+          sku: ip16Sku.sku,
+          productName: pMap['iphone-16-pro-max'].name,
+          quantity: 1
+        },
+        {
+          productId: pMap['chuot-logitech-g502-hero']._id,
+          productSkuId: p21Sku1Id,
+          sku: g502Sku.sku,
+          productName: pMap['chuot-logitech-g502-hero'].name,
+          quantity: 2
+        }
+      ],
+      reason: 'Thủ Đức hết iPhone 16 Pro Max & Chuột G502, xin Q1 hỗ trợ gấp (Test duyệt 1 chạm)',
+      status: TRANSFER_REQUEST_STATUS.PENDING
+    },
+    {
+      requestCode: 'REQ-Q1-HQ-003',
+      requestingBranchId: branchQ1._id,
+      sourceBranchId: branchHQ._id,
+      requestedBy: { userId: managerQ1User._id, fullName: managerQ1User.fullName },
+      items: [
+        {
+          productId: pMap['macbook-pro-16-m3-max']._id,
+          productSkuId: p1Sku1Id,
+          sku: mbpSku.sku,
+          productName: pMap['macbook-pro-16-m3-max'].name,
+          quantity: 2
+        }
+      ],
+      reason: 'Bổ sung trưng bày MacBook Pro 16 M3 Max tại Flagship Q1 (Test Hủy yêu cầu)',
+      status: TRANSFER_REQUEST_STATUS.PENDING
+    }
+  ]);
 
   await RmaOutbound.create({
     rmaCode: 'RMA-Q1-261110-01',
@@ -749,6 +988,35 @@ export async function seedExpansionData({
       resolutionNote: 'Quản lý Q1 đã gọi điện giải thích và tặng lượt vệ sinh máy miễn phí',
       compensationNote: 'Miễn phí vệ sinh + tra keo tản nhiệt 1 lần',
       resolvedAt: daysAgo(1)
+    },
+    {
+      complaintCode: 'CMP-Q1-CRIT-SLA',
+      branchId: branchQ1._id,
+      orderId: posOrder._id,
+      orderCode: posOrder.orderCode,
+      serialNumber: 'ROG-SOLD-EXPIRED',
+      requestType: COMPLAINT_REQUEST_TYPES.SERVICE_COMPLAINT,
+      customerInfo: { fullName: 'Trần Minh Quang (Trễ SLA)', phone: '0909555666' },
+      severity: COMPLAINT_SEVERITY.CRITICAL,
+      status: COMPLAINT_STATUS.OPEN,
+      description: 'Khách phản ánh máy bị tắt nguồn đột ngột ngay sau khi nhận từ quầy, yêu cầu Quản lý gọi lại gấp',
+      reportedBy: { userId: staffQ1User._id, fullName: staffQ1User.fullName },
+      createdAt: new Date(now.getTime() - 8 * 60 * 60 * 1000)
+    },
+    {
+      complaintCode: 'CMP-Q1-INV-003',
+      branchId: branchQ1._id,
+      orderId: recentOrders[0]._id,
+      orderCode: recentOrders[0].orderCode,
+      requestType: COMPLAINT_REQUEST_TYPES.RETURN_REQUEST,
+      customerInfo: { fullName: 'Lê Thảo Vy', phone: '0909333444' },
+      severity: COMPLAINT_SEVERITY.HIGH,
+      status: COMPLAINT_STATUS.INVESTIGATING,
+      description: 'Khách yêu cầu đổi sang bản dung lượng cao hơn sau 2 ngày sử dụng',
+      reportedBy: { userId: staff2Q1User._id, fullName: staff2Q1User.fullName },
+      assignedManagerId: managerQ1User._id,
+      resolutionNote: 'Đang kiểm tra tình trạng ngoại quan và đối chiếu chính sách thu cũ đổi mới',
+      createdAt: new Date(now.getTime() - 5 * 60 * 60 * 1000)
     }
   ]);
 
@@ -837,6 +1105,26 @@ export async function seedExpansionData({
       assignedById: managerQ1User._id
     },
     {
+      branchId: branchQ1._id,
+      staffId: staff2Q1User._id,
+      dateStr: dayPlus3Str,
+      shiftType: SHIFT_TYPES.CUSTOM,
+      customStartTime: '17:00',
+      customEndTime: '21:00',
+      attendanceStatus: ATTENDANCE_STATUS.SCHEDULED,
+      assignedById: managerQ1User._id
+    },
+    {
+      branchId: branchQ1._id,
+      staffId: staff2Q1User._id,
+      dateStr: yesterdayStr,
+      shiftType: SHIFT_TYPES.CUSTOM,
+      customStartTime: '09:00',
+      customEndTime: '13:00',
+      attendanceStatus: ATTENDANCE_STATUS.ABSENT,
+      assignedById: managerQ1User._id
+    },
+    {
       branchId: branchTDuc._id,
       staffId: staffTDucUser._id,
       dateStr: todayStr,
@@ -881,9 +1169,9 @@ export async function seedExpansionData({
       email: 'orders@apple-dist.vn',
       address: 'Quận 1, TP.HCM',
       paymentTermDays: 45,
-      totalPurchased: 0,
+      totalPurchased: mbpSku.costPrice,
       totalPaid: 0,
-      outstandingDebt: 0,
+      outstandingDebt: mbpSku.costPrice,
       isActive: true
     }
   ]);
@@ -896,6 +1184,7 @@ export async function seedExpansionData({
       status: PO_STATUS.RECEIVED,
       paymentStatus: PO_PAYMENT_STATUS.PARTIAL,
       totalAmount: 250000000,
+      receivedTotalAmount: 250000000,
       paidAmount: 150000000,
       notes: 'Nhập lô iPhone 16 Pro Max đợt đầu tháng',
       createdBy: { userId: adminUser._id, fullName: adminUser.fullName },
@@ -929,12 +1218,15 @@ export async function seedExpansionData({
       poCode: 'PO-20261111-002',
       vendorId: vendorApple._id,
       warehouseBranchId: branchHQ._id,
-      status: PO_STATUS.ORDERED,
+      status: PO_STATUS.PARTIALLY_RECEIVED,
       paymentStatus: PO_PAYMENT_STATUS.UNPAID,
       totalAmount: 3 * 67000000,
+      receivedTotalAmount: 67000000,
       paidAmount: 0,
-      notes: 'Đơn đặt bổ sung MacBook Pro 16 M3 Max về Kho HQ (sẵn sàng bấm Nhận hàng)',
+      notes: 'Đơn bổ sung MacBook Pro đã nhận 1/3 chiếc; còn 2 chiếc đang về',
       createdBy: { userId: adminUser._id, fullName: adminUser.fullName },
+      receivedBy: { userId: adminUser._id, fullName: adminUser.fullName },
+      receivedAt: daysAgo(1),
       items: [
         {
           productId: pMap['macbook-pro-16-m3-max']._id,
@@ -943,7 +1235,7 @@ export async function seedExpansionData({
           productName: pMap['macbook-pro-16-m3-max'].name,
           isSerialManaged: true,
           orderedQty: 3,
-          receivedQty: 0,
+          receivedQty: 1,
           unitCost: 67000000,
           subtotal: 3 * 67000000,
           serials: []
@@ -1020,25 +1312,6 @@ export async function seedExpansionData({
     }
   ]);
 
-  await CommissionRule.create([
-    {
-      name: 'Hoa hồng mặc định bán máy toàn chuỗi',
-      categoryId: null,
-      ruleType: COMMISSION_RULE_TYPES.FIXED_PER_UNIT,
-      value: 150000,
-      isActive: true,
-      updatedBy: { userId: adminUser._id, fullName: adminUser.fullName }
-    },
-    {
-      name: 'Hoa hồng Phụ kiện & Gaming Gear 10%',
-      categoryId: catGamingGear._id,
-      ruleType: COMMISSION_RULE_TYPES.PERCENT_OF_REVENUE,
-      value: 10,
-      isActive: true,
-      updatedBy: { userId: adminUser._id, fullName: adminUser.fullName }
-    }
-  ]);
-
   await AuditLog.create([
     {
       actor: {
@@ -1062,26 +1335,6 @@ export async function seedExpansionData({
       context: { ipAddress: '127.0.0.1', notes: 'Nhập lô 10 iPhone 16 Pro Max từ Synnex FPT vào Kho HQ' },
       timestamp: daysAgo(5)
     },
-    {
-      actor: {
-        userId: adminUser._id,
-        fullName: adminUser.fullName,
-        email: adminUser.email,
-        role: adminUser.role,
-        branchId: null,
-        branchCode: 'BR-HQ'
-      },
-      action: AUDIT_ACTIONS.COMMISSION_RULE_CHANGE,
-      severity: AUDIT_SEVERITY.WARNING,
-      target: {
-        model: 'CommissionRule',
-        code: 'COMM-GLOBAL',
-        name: 'Hoa hồng mặc định 150k/máy & Phụ kiện 10%'
-      },
-      changes: { after: { fixedPerUnit: 150000, accessoriesPct: 10 } },
-      context: { ipAddress: '127.0.0.1', notes: 'Thiết lập chính sách hoa hồng toàn chuỗi' },
-      timestamp: daysAgo(2)
-    }
   ]);
 
   // ----------------------------------------------------
@@ -1456,8 +1709,291 @@ export async function seedExpansionData({
   await Serial.updateOne({ serialNumber: 'IP16PM-Q1-SOLD-QR01' }, { $set: { orderId: shiftQrOrder._id } });
   await Serial.updateOne({ serialNumber: 'IP16PM-Q1-CC-RESV01' }, { $set: { orderId: ccPaidSerialOrder._id } });
 
-  // Bổ sung 1 yêu cầu APPROVED & 1 REJECTED gần đây cho staffQ1User để test Chuông phản hồi 2 chiều
+  // Bổ sung đầy đủ các trạng thái đơn hàng Q1 để Quản lý chi nhánh test lọc, hủy đơn, giao hàng, hoàn trả & SLA
+  const threeHoursAgo = new Date(now.getTime() - 3 * 60 * 60 * 1000);
+  const readyShipSerial = await Serial.create({
+    serialNumber: 'IP16PM-Q1-SHIP-RESV02',
+    productId: pMap['iphone-16-pro-max']._id,
+    productSkuId: p6Sku1Id,
+    branchId: branchQ1._id,
+    status: SERIAL_STATUS.RESERVED,
+    warrantyMonths: 12
+  });
+
+  const [b2cPendingSlaOrder, b2cProcessingNoSerialOrder, b2cReadyShipOrder, ccCancelledOrder, posReturnedOrder] =
+    await Order.create([
+      {
+        orderCode: 'ORD-B2C-Q1-PENDING-SLA',
+        orderType: ORDER_TYPES.B2C_ONLINE,
+        fulfillmentMethod: FULFILLMENT_METHODS.DELIVERY,
+        branchId: branchQ1._id,
+        customerId: customerUser._id,
+        customerInfo: { fullName: 'Võ Minh Tuấn (Chờ xử lý - Quá SLA)', phone: '0908111222', address: 'Quận 1, TP.HCM' },
+        shippingAddress: { fullName: 'Võ Minh Tuấn (Chờ xử lý - Quá SLA)', phone: '0908111222', address: '120 Pasteur, Quận 1, TP.HCM' },
+        items: [
+          {
+            productId: pMap['iphone-16-pro-max']._id,
+            productSkuId: p6Sku1Id,
+            productName: pMap['iphone-16-pro-max'].name,
+            sku: ip16Sku.sku,
+            quantity: 1,
+            unitPrice: ip16Sku.salePrice,
+            costPrice: ip16Sku.costPrice,
+            subtotal: ip16Sku.salePrice,
+            serialsAssigned: []
+          }
+        ],
+        totalAmount: ip16Sku.salePrice,
+        paymentMethod: PAYMENT_METHODS.VNPAY,
+        paymentStatus: PAYMENT_STATUS.PAID,
+        orderStatus: ORDER_STATUS.PENDING,
+        createdAt: threeHoursAgo
+      },
+      {
+        orderCode: 'ORD-B2C-Q1-PROC-NOSR',
+        orderType: ORDER_TYPES.B2C_ONLINE,
+        fulfillmentMethod: FULFILLMENT_METHODS.DELIVERY,
+        branchId: branchQ1._id,
+        staffId: staff2Q1User._id,
+        customerId: customerUser._id,
+        customerInfo: { fullName: 'Ngô Thanh Hà (Đang đóng gói - Thiếu Serial)', phone: '0908333444', address: 'Quận 3, TP.HCM' },
+        shippingAddress: { fullName: 'Ngô Thanh Hà (Đang đóng gói - Thiếu Serial)', phone: '0908333444', address: '45 Võ Văn Tần, Quận 3, TP.HCM' },
+        items: [
+          {
+            productId: pMap['iphone-16-pro-max']._id,
+            productSkuId: p6Sku1Id,
+            productName: pMap['iphone-16-pro-max'].name,
+            sku: ip16Sku.sku,
+            quantity: 1,
+            unitPrice: ip16Sku.salePrice,
+            costPrice: ip16Sku.costPrice,
+            subtotal: ip16Sku.salePrice,
+            serialsAssigned: []
+          }
+        ],
+        totalAmount: ip16Sku.salePrice,
+        paymentMethod: PAYMENT_METHODS.BANK_TRANSFER,
+        paymentStatus: PAYMENT_STATUS.PAID,
+        orderStatus: ORDER_STATUS.PROCESSING,
+        createdAt: fortyFiveMinsAgo
+      },
+      {
+        orderCode: 'ORD-B2C-Q1-READY-SHIP',
+        orderType: ORDER_TYPES.B2C_ONLINE,
+        fulfillmentMethod: FULFILLMENT_METHODS.DELIVERY,
+        branchId: branchQ1._id,
+        staffId: staff2Q1User._id,
+        customerId: customerUser._id,
+        customerInfo: { fullName: 'Bùi Anh Khoa (Sẵn sàng giao Shipper)', phone: '0908555666', address: 'Quận 1, TP.HCM' },
+        shippingAddress: { fullName: 'Bùi Anh Khoa (Sẵn sàng giao Shipper)', phone: '0908555666', address: '88 Đồng Khởi, Quận 1, TP.HCM' },
+        items: [
+          {
+            productId: pMap['iphone-16-pro-max']._id,
+            productSkuId: p6Sku1Id,
+            productName: pMap['iphone-16-pro-max'].name,
+            sku: ip16Sku.sku,
+            quantity: 1,
+            unitPrice: ip16Sku.salePrice,
+            costPrice: ip16Sku.costPrice,
+            subtotal: ip16Sku.salePrice,
+            serialsAssigned: [readyShipSerial.serialNumber]
+          }
+        ],
+        totalAmount: ip16Sku.salePrice,
+        paymentMethod: PAYMENT_METHODS.VNPAY,
+        paymentStatus: PAYMENT_STATUS.PAID,
+        orderStatus: ORDER_STATUS.READY_FOR_SHIPPING,
+        createdAt: oneHourAgo
+      },
+      {
+        orderCode: 'ORD-CC-Q1-CANCELLED',
+        orderType: ORDER_TYPES.B2C_ONLINE,
+        fulfillmentMethod: FULFILLMENT_METHODS.CLICK_COLLECT,
+        branchId: branchQ1._id,
+        staffId: managerQ1User._id,
+        customerId: customerUser._id,
+        customerInfo: { fullName: 'Đặng Hữu Phước (Đã hủy giữ hàng)', phone: '0908777888', address: 'Nhận tại cửa hàng Q1' },
+        items: [
+          {
+            productId: pMap['chuot-logitech-g502-hero']._id,
+            productSkuId: p21Sku1Id,
+            productName: pMap['chuot-logitech-g502-hero'].name,
+            sku: g502Sku.sku,
+            quantity: 1,
+            unitPrice: g502Sku.salePrice,
+            costPrice: g502Sku.costPrice,
+            subtotal: g502Sku.salePrice,
+            serialsAssigned: []
+          }
+        ],
+        totalAmount: g502Sku.salePrice,
+        paymentMethod: PAYMENT_METHODS.CASH,
+        paymentStatus: PAYMENT_STATUS.PENDING,
+        orderStatus: ORDER_STATUS.CANCELLED,
+        cancellationReason: 'Khách quá hạn giữ hàng không đến nhận (No-show)',
+        cancelledBy: managerQ1User._id,
+        cancelledAt: daysAgo(1),
+        createdAt: daysAgo(2)
+      },
+      {
+        orderCode: 'ORD-POS-Q1-RETURNED',
+        orderType: ORDER_TYPES.POS_STORE,
+        branchId: branchQ1._id,
+        staffId: staff2Q1User._id,
+        customerInfo: { fullName: 'Lý Thu Thảo (Đã trả hàng toàn bộ)', phone: '0908999000', address: 'Quầy Q1' },
+        items: [
+          {
+            productId: pMap['chuot-logitech-g502-hero']._id,
+            productSkuId: p21Sku1Id,
+            productName: pMap['chuot-logitech-g502-hero'].name,
+            sku: g502Sku.sku,
+            quantity: 1,
+            unitPrice: g502Sku.salePrice,
+            costPrice: g502Sku.costPrice,
+            subtotal: g502Sku.salePrice,
+            returnedQuantity: 1,
+            serialsAssigned: []
+          }
+        ],
+        totalAmount: g502Sku.salePrice,
+        refundedAmount: g502Sku.salePrice,
+        paymentMethod: PAYMENT_METHODS.CASH,
+        paymentStatus: PAYMENT_STATUS.REFUNDED,
+        orderStatus: ORDER_STATUS.RETURNED,
+        completedAt: daysAgo(3),
+        createdAt: daysAgo(3)
+      }
+    ]);
+
+  await Serial.updateOne({ _id: readyShipSerial._id }, { $set: { orderId: b2cReadyShipOrder._id } });
+  void b2cPendingSlaOrder;
+  void b2cProcessingNoSerialOrder;
+  void ccCancelledOrder;
+  void posReturnedOrder;
+
+  // Tạo 2 đơn POS + 2 Serial SOLD tại Q1 để các phiếu phê duyệt PENDING (HIGH_VALUE_RETURN & VOID_POS_ORDER) có thể bấm Duyệt & Thực thi thật
+  const [approvalReturnOrder, approvalVoidOrder] = await Order.create([
+    {
+      orderCode: 'ORD-POS-RET-Q1-99',
+      orderType: ORDER_TYPES.POS_STORE,
+      branchId: branchQ1._id,
+      staffId: staffQ1User._id,
+      customerInfo: { fullName: 'Nguyễn Minh Tuấn (Test Hoàn Tiền > 5tr)', phone: '0909111222', address: 'Quầy Q1' },
+      items: [
+        {
+          productId: pMap['iphone-16-pro-max']._id,
+          productSkuId: p6Sku1Id,
+          productName: pMap['iphone-16-pro-max'].name,
+          sku: ip16Sku.sku,
+          quantity: 1,
+          unitPrice: ip16Sku.salePrice,
+          costPrice: ip16Sku.costPrice,
+          subtotal: ip16Sku.salePrice,
+          serialsAssigned: ['IP16PM-Q1-RET-TEST01']
+        }
+      ],
+      totalAmount: ip16Sku.salePrice,
+      paymentMethod: PAYMENT_METHODS.BANK_TRANSFER,
+      paymentStatus: PAYMENT_STATUS.PAID,
+      orderStatus: ORDER_STATUS.COMPLETED,
+      completedAt: twentyMinsAgo,
+      createdAt: twentyMinsAgo
+    },
+    {
+      orderCode: 'ORD-POS-VOID-Q1-99',
+      orderType: ORDER_TYPES.POS_STORE,
+      branchId: branchQ1._id,
+      staffId: staffQ1User._id,
+      customerInfo: { fullName: 'Lê Thảo Vy (Test Hủy Hóa Đơn POS)', phone: '0909333444', address: 'Quầy Q1' },
+      items: [
+        {
+          productId: pMap['iphone-16-pro-max']._id,
+          productSkuId: p6Sku1Id,
+          productName: pMap['iphone-16-pro-max'].name,
+          sku: ip16Sku.sku,
+          quantity: 1,
+          unitPrice: ip16Sku.salePrice,
+          costPrice: ip16Sku.costPrice,
+          subtotal: ip16Sku.salePrice,
+          serialsAssigned: ['IP16PM-Q1-VOID-TEST01']
+        }
+      ],
+      totalAmount: ip16Sku.salePrice,
+      paymentMethod: PAYMENT_METHODS.BANK_TRANSFER,
+      paymentStatus: PAYMENT_STATUS.PAID,
+      orderStatus: ORDER_STATUS.COMPLETED,
+      completedAt: twentyMinsAgo,
+      createdAt: twentyMinsAgo
+    }
+  ]);
+
+  await Serial.insertMany([
+    {
+      serialNumber: 'IP16PM-Q1-RET-TEST01',
+      productId: pMap['iphone-16-pro-max']._id,
+      productSkuId: p6Sku1Id,
+      branchId: branchQ1._id,
+      orderId: approvalReturnOrder._id,
+      status: SERIAL_STATUS.SOLD,
+      soldAt: twentyMinsAgo
+    },
+    {
+      serialNumber: 'IP16PM-Q1-VOID-TEST01',
+      productId: pMap['iphone-16-pro-max']._id,
+      productSkuId: p6Sku1Id,
+      branchId: branchQ1._id,
+      orderId: approvalVoidOrder._id,
+      status: SERIAL_STATUS.SOLD,
+      soldAt: twentyMinsAgo
+    }
+  ]);
+
+  // Bộ dữ liệu Phê duyệt đặc quyền đầy đủ mọi trạng thái & cấp duyệt cho Quản lý Chi nhánh Q1
   await ApprovalRequest.create([
+    {
+      requestCode: 'APR-Q1-RET-PEND-01',
+      branchId: branchQ1._id,
+      type: APPROVAL_TYPES.HIGH_VALUE_RETURN,
+      approvalLevel: APPROVAL_LEVELS.BRANCH_MANAGER,
+      status: APPROVAL_STATUS.PENDING,
+      requestedBy: { userId: staffQ1User._id, fullName: staffQ1User.fullName, role: staffQ1User.role },
+      targetModel: 'Order',
+      targetId: approvalReturnOrder._id,
+      targetCode: approvalReturnOrder.orderCode,
+      estimatedAmount: ip16Sku.salePrice,
+      reason: 'Khách đổi ý muốn hoàn trả máy nguyên seal vừa mua tại quầy (chờ Quản lý duyệt)',
+      payload: {
+        refundMethod: 'BANK_TRANSFER',
+        items: [
+          {
+            productSkuId: p6Sku1Id,
+            sku: ip16Sku.sku,
+            productName: pMap['iphone-16-pro-max'].name,
+            quantity: 1,
+            unitPrice: ip16Sku.salePrice,
+            serials: ['IP16PM-Q1-RET-TEST01']
+          }
+        ]
+      }
+    },
+    {
+      requestCode: 'APR-Q1-VOID-PEND-01',
+      branchId: branchQ1._id,
+      type: APPROVAL_TYPES.VOID_POS_ORDER,
+      approvalLevel: APPROVAL_LEVELS.BRANCH_MANAGER,
+      status: APPROVAL_STATUS.PENDING,
+      requestedBy: { userId: staffQ1User._id, fullName: staffQ1User.fullName, role: staffQ1User.role },
+      targetModel: 'Order',
+      targetId: approvalVoidOrder._id,
+      targetCode: approvalVoidOrder.orderCode,
+      estimatedAmount: ip16Sku.salePrice,
+      reason: 'Thu ngân xuất nhầm mã khách hàng trên hóa đơn POS, xin hủy để xuất lại hóa đơn mới',
+      payload: {
+        orderCode: approvalVoidOrder.orderCode,
+        totalAmount: ip16Sku.salePrice,
+        paymentMethod: PAYMENT_METHODS.BANK_TRANSFER
+      }
+    },
     {
       requestCode: 'APR-STF-Q1-OK01',
       branchId: branchQ1._id,
@@ -1473,7 +2009,42 @@ export async function seedExpansionData({
       payload: { category: 'Vật tư đóng gói', amount: 1200000 },
       reviewedBy: { userId: managerQ1User._id, fullName: managerQ1User.fullName, role: managerQ1User.role },
       reviewedAt: thirtyMinsAgo,
-      reviewNote: 'Đã duyệt chi, lưu hóa đơn đỏ cuối ca'
+      reviewNote: 'Đã duyệt chi, lưu hóa đơn đỏ cuối ca',
+      executionResult: {
+        shiftCode: activeShiftQ1.shiftCode,
+        expectedEndingBalance: activeShiftQ1.expectedEndingBalance
+      }
+    },
+    {
+      requestCode: 'APR-Q1-RET-DONE-01',
+      branchId: branchQ1._id,
+      type: APPROVAL_TYPES.HIGH_VALUE_RETURN,
+      approvalLevel: APPROVAL_LEVELS.BRANCH_MANAGER,
+      status: APPROVAL_STATUS.APPROVED,
+      requestedBy: { userId: staffQ1User._id, fullName: staffQ1User.fullName, role: staffQ1User.role },
+      targetModel: 'Order',
+      targetId: shiftQrOrder._id,
+      targetCode: shiftQrOrder.orderCode,
+      estimatedAmount: 8500000,
+      reason: 'Hoàn trả sản phẩm lỗi kỹ thuật trong 7 ngày đầu (đã kiểm tra nguyên vẹn)',
+      payload: {
+        refundMethod: 'BANK_TRANSFER',
+        items: [
+          {
+            productSkuId: p6Sku1Id,
+            sku: ip16Sku.sku,
+            productName: pMap['iphone-16-pro-max'].name,
+            quantity: 1
+          }
+        ]
+      },
+      reviewedBy: { userId: managerQ1User._id, fullName: managerQ1User.fullName, role: managerQ1User.role },
+      reviewedAt: thirtyMinsAgo,
+      reviewNote: 'Đã xác nhận tình trạng máy và hoàn tiền chuyển khoản cho khách',
+      executionResult: {
+        returnCode: 'RTN-20261209-Q101',
+        orderCode: shiftQrOrder.orderCode
+      }
     },
     {
       requestCode: 'APR-STF-Q1-REJ02',
@@ -1490,9 +2061,760 @@ export async function seedExpansionData({
       reviewedBy: { userId: managerQ1User._id, fullName: managerQ1User.fullName, role: managerQ1User.role },
       reviewedAt: thirtyMinsAgo,
       reviewNote: 'Tiền VNPAY đã vào hệ thống, không thể hủy ngang đơn'
+    },
+    {
+      requestCode: 'APR-Q1-VOID-CANC-01',
+      branchId: branchQ1._id,
+      type: APPROVAL_TYPES.VOID_POS_ORDER,
+      approvalLevel: APPROVAL_LEVELS.BRANCH_MANAGER,
+      status: APPROVAL_STATUS.CANCELLED,
+      requestedBy: { userId: staffQ1User._id, fullName: staffQ1User.fullName, role: staffQ1User.role },
+      targetModel: 'Order',
+      targetId: shiftQrOrder._id,
+      targetCode: shiftQrOrder.orderCode,
+      estimatedAmount: shiftQrOrder.totalAmount,
+      reason: 'Khách yêu cầu hủy hóa đơn để đổi sang thanh toán trả góp',
+      reviewedBy: { userId: staffQ1User._id, fullName: staffQ1User.fullName, role: staffQ1User.role },
+      reviewedAt: thirtyMinsAgo,
+      reviewNote: 'Khách đồng ý giữ nguyên thanh toán QR, thu ngân tự hủy yêu cầu'
+    },
+    {
+      requestCode: 'APR-Q1-EXEC-OPEX-01',
+      branchId: branchQ1._id,
+      type: APPROVAL_TYPES.EXECUTIVE_EXPENSE,
+      approvalLevel: APPROVAL_LEVELS.EXECUTIVE,
+      status: APPROVAL_STATUS.PENDING,
+      requestedBy: { userId: managerQ1User._id, fullName: managerQ1User.fullName, role: managerQ1User.role },
+      targetModel: 'BranchExpense',
+      targetId: new mongoose.Types.ObjectId(),
+      targetCode: 'OPEX-Q1-202612-01',
+      estimatedAmount: 12500000,
+      reason: 'Đề xuất chi phí tổ chức booth trải nghiệm sản phẩm mới tại Flagship Quận 1 (>= 5tr chờ HQ duyệt)',
+      payload: {
+        category: EXPENSE_CATEGORIES.MARKETING,
+        monthKey,
+        amount: 12500000
+      }
+    },
+    {
+      requestCode: 'APR-Q1-EXEC-RET-01',
+      branchId: branchQ1._id,
+      type: APPROVAL_TYPES.EXECUTIVE_HIGH_REFUND,
+      approvalLevel: APPROVAL_LEVELS.EXECUTIVE,
+      status: APPROVAL_STATUS.APPROVED,
+      requestedBy: { userId: managerQ1User._id, fullName: managerQ1User.fullName, role: managerQ1User.role },
+      targetModel: 'Order',
+      targetId: shiftVnpayOrder._id,
+      targetCode: shiftVnpayOrder.orderCode,
+      estimatedAmount: 34990000,
+      reason: 'Đề xuất hoàn tiền đơn laptop cao cấp > 20 triệu do lỗi phần cứng từ nhà sản xuất',
+      payload: {
+        refundMethod: 'BANK_TRANSFER',
+        items: [
+          {
+            sku: 'ROG-G16-16GB-GRY',
+            productName: 'Laptop ASUS ROG Strix G16',
+            quantity: 1
+          }
+        ]
+      },
+      reviewedBy: { userId: adminUser._id, fullName: adminUser.fullName, role: adminUser.role },
+      reviewedAt: thirtyMinsAgo,
+      reviewNote: 'HQ đã xác nhận biên bản kỹ thuật và duyệt hoàn tiền',
+      executionResult: {
+        returnCode: 'RTN-HQ-20261201-01',
+        orderCode: shiftVnpayOrder.orderCode
+      }
     }
   ]);
 
+  // Dữ liệu mẫu Điều chuyển kho (Multi-SKU Inbound Q1, Bulk 10-Serial Inbound, Completed có sai lệch chưa/đã xử lý, Cancelled Outbound)
+  const bulkTransferSerialNumbers = Array.from(
+    { length: 10 },
+    (_, i) => `TRF-BULK-IP16-${String(i + 1).padStart(2, '0')}`
+  );
+
+  await Serial.insertMany([
+    {
+      serialNumber: 'TRF-HQ-IP16-01',
+      productId: pMap['iphone-16-pro-max']._id,
+      productSkuId: p6Sku1Id,
+      branchId: branchHQ._id,
+      status: SERIAL_STATUS.TRANSIT
+    },
+    {
+      serialNumber: 'TRF-HQ-IP16-02',
+      productId: pMap['iphone-16-pro-max']._id,
+      productSkuId: p6Sku1Id,
+      branchId: branchHQ._id,
+      status: SERIAL_STATUS.TRANSIT
+    },
+    ...bulkTransferSerialNumbers.map((sn) => ({
+      serialNumber: sn,
+      productId: pMap['iphone-16-pro-max']._id,
+      productSkuId: p6Sku1Id,
+      branchId: branchHQ._id,
+      status: SERIAL_STATUS.TRANSIT
+    })),
+    {
+      serialNumber: 'TRF-TD-IP16-DONE-01',
+      productId: pMap['iphone-16-pro-max']._id,
+      productSkuId: p6Sku1Id,
+      branchId: branchQ1._id,
+      status: SERIAL_STATUS.IN_STOCK
+    },
+    {
+      serialNumber: 'TRF-TD-IP16-DEF-01',
+      productId: pMap['iphone-16-pro-max']._id,
+      productSkuId: p6Sku1Id,
+      branchId: branchTDuc._id,
+      status: SERIAL_STATUS.DEFECTIVE
+    },
+    {
+      serialNumber: 'TRF-RES-IP16-OK-01',
+      productId: pMap['iphone-16-pro-max']._id,
+      productSkuId: p6Sku1Id,
+      branchId: branchQ1._id,
+      status: SERIAL_STATUS.IN_STOCK
+    },
+    {
+      serialNumber: 'TRF-RES-IP16-DEF-01',
+      productId: pMap['iphone-16-pro-max']._id,
+      productSkuId: p6Sku1Id,
+      branchId: branchTDuc._id,
+      status: SERIAL_STATUS.DEFECTIVE
+    },
+    {
+      serialNumber: 'TRF-Q1-IP16-CANC-01',
+      productId: pMap['iphone-16-pro-max']._id,
+      productSkuId: p6Sku1Id,
+      branchId: branchQ1._id,
+      status: SERIAL_STATUS.IN_STOCK
+    }
+  ]);
+
+  await StockTransfer.create([
+    {
+      transferCode: 'TRF-HQ-Q1-MULTI-01',
+      sourceBranchId: branchHQ._id,
+      destinationBranchId: branchQ1._id,
+      items: [
+        {
+          productId: pMap['iphone-16-pro-max']._id,
+          productSkuId: p6Sku1Id,
+          sku: ip16Sku.sku,
+          productName: pMap['iphone-16-pro-max'].name,
+          quantity: 2,
+          serialNumbers: ['TRF-HQ-IP16-01', 'TRF-HQ-IP16-02']
+        },
+        {
+          productId: pMap['chuot-logitech-g502-hero']._id,
+          productSkuId: p21Sku1Id,
+          sku: g502Sku.sku,
+          productName: pMap['chuot-logitech-g502-hero'].name,
+          quantity: 3,
+          serialNumbers: []
+        }
+      ],
+      carrierInfo: {
+        carrierName: 'Xe tải nội bộ TechOne',
+        driverName: 'Lê Văn Hùng',
+        driverPhone: '0909333888',
+        trackingNumber: 'TO-HQ-Q1-01'
+      },
+      productId: pMap['iphone-16-pro-max']._id,
+      productSkuId: p6Sku1Id,
+      sku: ip16Sku.sku,
+      productName: pMap['iphone-16-pro-max'].name,
+      quantity: 5,
+      serialNumbers: ['TRF-HQ-IP16-01', 'TRF-HQ-IP16-02'],
+      status: TRANSFER_STATUS.IN_TRANSIT,
+      createdById: adminUser._id,
+      notes: 'Bổ sung hàng Multi-SKU từ Tổng kho HQ về Quận 1 (Test quét nhận hàng & biên bản thiếu)'
+    },
+    {
+      transferCode: 'TRF-TD-Q1-DONE-01',
+      sourceBranchId: branchTDuc._id,
+      destinationBranchId: branchQ1._id,
+      items: [
+        {
+          productId: pMap['iphone-16-pro-max']._id,
+          productSkuId: p6Sku1Id,
+          sku: ip16Sku.sku,
+          productName: pMap['iphone-16-pro-max'].name,
+          quantity: 2,
+          serialNumbers: ['TRF-TD-IP16-DONE-01', 'TRF-TD-IP16-DEF-01'],
+          receivedQuantity: 1,
+          receivedSerials: ['TRF-TD-IP16-DONE-01'],
+          discrepancyCount: 1,
+          discrepancyReason: 'Thiếu 1 máy khi mở niêm phong kiện hàng'
+        }
+      ],
+      carrierInfo: {
+        carrierName: 'Giao hàng nội bộ TechOne',
+        driverName: 'Trần Văn B',
+        driverPhone: '0909777666'
+      },
+      productId: pMap['iphone-16-pro-max']._id,
+      productSkuId: p6Sku1Id,
+      sku: ip16Sku.sku,
+      productName: pMap['iphone-16-pro-max'].name,
+      quantity: 2,
+      serialNumbers: ['TRF-TD-IP16-DONE-01', 'TRF-TD-IP16-DEF-01'],
+      hasDiscrepancy: true,
+      discrepancyReport: 'Thiếu 1 máy TRF-TD-IP16-DEF-01 khi mở niêm phong tại Q1',
+      status: TRANSFER_STATUS.COMPLETED,
+      createdById: staffTDucUser._id,
+      receivedById: managerQ1User._id,
+      receivedAt: daysAgo(1),
+      notes: 'Chuyển hoàn máy từ Thủ Đức về Q1'
+    },
+    {
+      transferCode: 'TRF-Q1-TD-CANCEL-01',
+      sourceBranchId: branchQ1._id,
+      destinationBranchId: branchTDuc._id,
+      items: [
+        {
+          productId: pMap['iphone-16-pro-max']._id,
+          productSkuId: p6Sku1Id,
+          sku: ip16Sku.sku,
+          productName: pMap['iphone-16-pro-max'].name,
+          quantity: 1,
+          serialNumbers: ['TRF-Q1-IP16-CANC-01']
+        }
+      ],
+      productId: pMap['iphone-16-pro-max']._id,
+      productSkuId: p6Sku1Id,
+      sku: ip16Sku.sku,
+      productName: pMap['iphone-16-pro-max'].name,
+      quantity: 1,
+      serialNumbers: ['TRF-Q1-IP16-CANC-01'],
+      status: TRANSFER_STATUS.CANCELLED,
+      createdById: managerQ1User._id,
+      cancelledById: managerQ1User._id,
+      cancelledAt: daysAgo(2),
+      cancelReason: 'Tạo nhầm chi nhánh nhận, đã hoàn kho về Q1',
+      notes: 'Phiếu mẫu đã hủy'
+    },
+    {
+      transferCode: 'TRF-HQ-Q1-BULK-01',
+      sourceBranchId: branchHQ._id,
+      destinationBranchId: branchQ1._id,
+      items: [
+        {
+          productId: pMap['iphone-16-pro-max']._id,
+          productSkuId: p6Sku1Id,
+          sku: ip16Sku.sku,
+          productName: pMap['iphone-16-pro-max'].name,
+          quantity: 10,
+          serialNumbers: bulkTransferSerialNumbers
+        },
+        {
+          productId: pMap['chuot-logitech-g502-hero']._id,
+          productSkuId: p21Sku1Id,
+          sku: g502Sku.sku,
+          productName: pMap['chuot-logitech-g502-hero'].name,
+          quantity: 5,
+          serialNumbers: []
+        }
+      ],
+      carrierInfo: {
+        carrierName: 'Xe tải lớn TechOne Logistics',
+        driverName: 'Phạm Quốc Bảo',
+        driverPhone: '0909555111',
+        trackingNumber: 'TO-BULK-Q1-10'
+      },
+      productId: pMap['iphone-16-pro-max']._id,
+      productSkuId: p6Sku1Id,
+      sku: ip16Sku.sku,
+      productName: pMap['iphone-16-pro-max'].name,
+      quantity: 15,
+      serialNumbers: bulkTransferSerialNumbers,
+      status: TRANSFER_STATUS.IN_TRANSIT,
+      createdById: adminUser._id,
+      notes: 'Lô hàng số lượng lớn (10 Serial + 5 Chuột) để test thu gọn Serial & kiểm đếm lưới 3 cột'
+    },
+    {
+      transferCode: 'TRF-TD-Q1-RES-01',
+      sourceBranchId: branchTDuc._id,
+      destinationBranchId: branchQ1._id,
+      items: [
+        {
+          productId: pMap['iphone-16-pro-max']._id,
+          productSkuId: p6Sku1Id,
+          sku: ip16Sku.sku,
+          productName: pMap['iphone-16-pro-max'].name,
+          quantity: 2,
+          serialNumbers: ['TRF-RES-IP16-OK-01', 'TRF-RES-IP16-DEF-01'],
+          receivedQuantity: 1,
+          receivedSerials: ['TRF-RES-IP16-OK-01'],
+          discrepancyCount: 1,
+          discrepancyReason: '1 máy bị móp hộp khi vận chuyển'
+        }
+      ],
+      carrierInfo: {
+        carrierName: 'Giao hàng nội bộ TechOne',
+        driverName: 'Nguyễn Văn Tài',
+        driverPhone: '0909888222'
+      },
+      productId: pMap['iphone-16-pro-max']._id,
+      productSkuId: p6Sku1Id,
+      sku: ip16Sku.sku,
+      productName: pMap['iphone-16-pro-max'].name,
+      quantity: 2,
+      serialNumbers: ['TRF-RES-IP16-OK-01', 'TRF-RES-IP16-DEF-01'],
+      hasDiscrepancy: true,
+      discrepancyReport: '1 máy TRF-RES-IP16-DEF-01 móp hộp khi nhận tại Q1',
+      discrepancyResolved: true,
+      discrepancyResolutionNote: 'HQ đã xác nhận thu hồi máy lỗi về kho tổng và đối soát xong',
+      discrepancyResolvedById: adminUser._id,
+      discrepancyResolvedAt: daysAgo(1),
+      status: TRANSFER_STATUS.COMPLETED,
+      createdById: staffTDucUser._id,
+      receivedById: managerQ1User._id,
+      receivedAt: daysAgo(2),
+      notes: 'Phiếu mẫu sai lệch đã xử lý đối soát xong'
+    }
+  ]);
+
+  // Tạo phiên kiểm kho mẫu STK-Q1-INPROG-01 từ dữ liệu thật 100% của Chi nhánh Q1 (Serial IN_STOCK + Hàng số lượng)
+  const [realQ1Serials, realQ1QtyInventories] = await Promise.all([
+    Serial.find({ branchId: branchQ1._id, status: SERIAL_STATUS.IN_STOCK })
+      .populate('productId', 'name skus')
+      .sort({ createdAt: -1 })
+      .lean(),
+    BranchInventory.find({ branchId: branchQ1._id, quantity: { $gt: 0 } })
+      .populate('productId', 'name skus isSerialManaged')
+      .lean()
+  ]);
+
+  const realExpectedSerials = realQ1Serials.map((sn) => {
+    const prod = sn.productId;
+    const skuObj = prod?.skus?.find((s) => s._id.toString() === sn.productSkuId.toString());
+    return {
+      serialNumber: sn.serialNumber,
+      productId: prod?._id || sn.productId,
+      productSkuId: sn.productSkuId,
+      sku: skuObj?.sku || '',
+      productName: prod?.name || 'Sản phẩm công nghệ'
+    };
+  });
+
+  const realScannedSerials = realExpectedSerials.slice(0, 2).map((s) => s.serialNumber);
+  const realMissingSerials = realExpectedSerials.slice(2).map((s) => s.serialNumber);
+
+  const realQuantityItems = realQ1QtyInventories
+    .filter((inv) => inv.productId && inv.productId.isSerialManaged === false)
+    .map((inv, idx) => {
+      const prod = inv.productId;
+      const skuObj = prod?.skus?.find((s) => s._id.toString() === inv.productSkuId.toString());
+      const expectedQty = Number(inv.quantity || 0);
+      const countedQty = idx === 0 ? expectedQty : 0;
+      return {
+        productId: prod._id,
+        productSkuId: inv.productSkuId,
+        sku: skuObj?.sku || '',
+        productName: prod.name || 'Sản phẩm số lượng',
+        expectedQuantity: expectedQty,
+        countedQuantity: countedQty,
+        variance: countedQty - expectedQty
+      };
+    });
+
+  await Stocktake.create({
+    stocktakeCode: 'STK-Q1-INPROG-01',
+    branchId: branchQ1._id,
+    createdBy: { userId: managerQ1User._id, fullName: managerQ1User.fullName },
+    status: STOCKTAKE_STATUS.IN_PROGRESS,
+    note: 'Kiểm kho định kỳ toàn kho Q1 (Serial + Hàng số lượng từ dữ liệu thật)',
+    expectedSerials: realExpectedSerials,
+    quantityItems: realQuantityItems,
+    scannedSerials: realScannedSerials,
+    missingSerials: realMissingSerials,
+    surplusSerials: [],
+    summary: {
+      expectedCount: realExpectedSerials.length,
+      scannedCount: realScannedSerials.length,
+      matchedCount: realScannedSerials.length,
+      missingCount: realMissingSerials.length,
+      surplusCount: 0,
+      quantitySkuCount: realQuantityItems.length,
+      quantityExpectedTotal: realQuantityItems.reduce((s, it) => s + it.expectedQuantity, 0),
+      quantityCountedTotal: realQuantityItems.reduce((s, it) => s + it.countedQuantity, 0),
+      quantityDiscrepancyCount: realQuantityItems.filter((it) => it.countedQuantity !== it.expectedQuantity).length
+    }
+  });
+
+  // ----------------------------------------------------
+  // 7. Dữ liệu bổ sung bao phủ toàn bộ luồng Khách hàng (Customer & Storefront)
+  // ----------------------------------------------------
+  const cusUnrevItemId = new mongoose.Types.ObjectId();
+  const cusShipItemId = new mongoose.Types.ObjectId();
+  const cusPartRetItem1Id = new mongoose.Types.ObjectId();
+  const cusPartRetItem2Id = new mongoose.Types.ObjectId();
+  const cusRetItemId = new mongoose.Types.ObjectId();
+
+  const [cusUnrevOrder, cusShipOrder, cusPartRetOrder, cusRetOrder] = await Order.create([
+    {
+      orderCode: 'ORD-B2C-CUS-UNREV-01',
+      orderType: ORDER_TYPES.B2C_ONLINE,
+      fulfillmentMethod: FULFILLMENT_METHODS.DELIVERY,
+      branchId: branchQ1._id,
+      staffId: staff2Q1User._id,
+      customerId: customerUser._id,
+      customerInfo: {
+        fullName: customerUser.fullName,
+        phone: customerUser.phone,
+        address: '45 Võ Văn Ngân, Phường Linh Chiểu, TP. Thủ Đức, TP.HCM'
+      },
+      shippingAddress: {
+        fullName: customerUser.fullName,
+        phone: customerUser.phone,
+        address: '45 Võ Văn Ngân, Phường Linh Chiểu, TP. Thủ Đức, TP.HCM'
+      },
+      items: [
+        {
+          _id: cusUnrevItemId,
+          productId: pMap['iphone-16-pro-max']._id,
+          productSkuId: p6Sku1Id,
+          productName: pMap['iphone-16-pro-max'].name,
+          sku: ip16Sku.sku,
+          quantity: 1,
+          unitPrice: ip16Sku.salePrice,
+          costPrice: ip16Sku.costPrice,
+          subtotal: ip16Sku.salePrice,
+          serialsAssigned: ['IP16PM-CUS-UNREVIEWED-01']
+        }
+      ],
+      totalAmount: ip16Sku.salePrice,
+      paymentMethod: PAYMENT_METHODS.VNPAY,
+      paymentStatus: PAYMENT_STATUS.PAID,
+      orderStatus: ORDER_STATUS.COMPLETED,
+      completedAt: daysAgo(2),
+      createdAt: daysAgo(2)
+    },
+    {
+      orderCode: 'ORD-B2C-CUS-SHIP-01',
+      orderType: ORDER_TYPES.B2C_ONLINE,
+      fulfillmentMethod: FULFILLMENT_METHODS.DELIVERY,
+      branchId: branchQ1._id,
+      staffId: staff2Q1User._id,
+      customerId: customerUser._id,
+      customerInfo: {
+        fullName: customerUser.fullName,
+        phone: customerUser.phone,
+        address: '123 Nguyễn Thị Minh Khai, Phường Bến Thành, Quận 1, TP.HCM'
+      },
+      shippingAddress: {
+        fullName: customerUser.fullName,
+        phone: customerUser.phone,
+        address: '123 Nguyễn Thị Minh Khai, Phường Bến Thành, Quận 1, TP.HCM'
+      },
+      items: [
+        {
+          _id: cusShipItemId,
+          productId: pMap['iphone-16-pro-max']._id,
+          productSkuId: p6Sku1Id,
+          productName: pMap['iphone-16-pro-max'].name,
+          sku: ip16Sku.sku,
+          quantity: 1,
+          unitPrice: ip16Sku.salePrice,
+          costPrice: ip16Sku.costPrice,
+          subtotal: ip16Sku.salePrice,
+          serialsAssigned: ['IP16PM-CUS-SHIPPING-01']
+        }
+      ],
+      totalAmount: ip16Sku.salePrice,
+      paymentMethod: PAYMENT_METHODS.VNPAY,
+      paymentStatus: PAYMENT_STATUS.PAID,
+      orderStatus: ORDER_STATUS.SHIPPING,
+      createdAt: daysAgo(1)
+    },
+    {
+      orderCode: 'ORD-B2C-CUS-PARTRET-01',
+      orderType: ORDER_TYPES.B2C_ONLINE,
+      fulfillmentMethod: FULFILLMENT_METHODS.DELIVERY,
+      branchId: branchQ1._id,
+      staffId: staffQ1User._id,
+      customerId: customerUser._id,
+      customerInfo: {
+        fullName: customerUser.fullName,
+        phone: customerUser.phone,
+        address: '45 Võ Văn Ngân, Phường Linh Chiểu, TP. Thủ Đức, TP.HCM'
+      },
+      items: [
+        {
+          _id: cusPartRetItem1Id,
+          productId: pMap['iphone-16-pro-max']._id,
+          productSkuId: p6Sku1Id,
+          productName: pMap['iphone-16-pro-max'].name,
+          sku: ip16Sku.sku,
+          quantity: 1,
+          unitPrice: ip16Sku.salePrice,
+          costPrice: ip16Sku.costPrice,
+          subtotal: ip16Sku.salePrice,
+          serialsAssigned: ['IP16PM-CUS-PARTRET-01']
+        },
+        {
+          _id: cusPartRetItem2Id,
+          productId: pMap['chuot-logitech-g502-hero']._id,
+          productSkuId: p21Sku1Id,
+          productName: pMap['chuot-logitech-g502-hero'].name,
+          sku: g502Sku.sku,
+          quantity: 1,
+          unitPrice: g502Sku.salePrice,
+          costPrice: g502Sku.costPrice,
+          subtotal: g502Sku.salePrice,
+          returnedQuantity: 1,
+          serialsAssigned: []
+        }
+      ],
+      totalAmount: ip16Sku.salePrice + g502Sku.salePrice,
+      refundedAmount: g502Sku.salePrice,
+      paymentMethod: PAYMENT_METHODS.VNPAY,
+      paymentStatus: PAYMENT_STATUS.PAID,
+      orderStatus: ORDER_STATUS.PARTIALLY_RETURNED,
+      completedAt: daysAgo(4),
+      createdAt: daysAgo(4)
+    },
+    {
+      orderCode: 'ORD-B2C-CUS-RET-01',
+      orderType: ORDER_TYPES.B2C_ONLINE,
+      fulfillmentMethod: FULFILLMENT_METHODS.CLICK_COLLECT,
+      branchId: branchQ1._id,
+      staffId: staff2Q1User._id,
+      customerId: customerUser._id,
+      customerInfo: {
+        fullName: customerUser.fullName,
+        phone: customerUser.phone,
+        address: 'Nhận tại cửa hàng Quận 1'
+      },
+      items: [
+        {
+          _id: cusRetItemId,
+          productId: pMap['iphone-16-pro-max']._id,
+          productSkuId: p6Sku1Id,
+          productName: pMap['iphone-16-pro-max'].name,
+          sku: ip16Sku.sku,
+          quantity: 1,
+          unitPrice: ip16Sku.salePrice,
+          costPrice: ip16Sku.costPrice,
+          subtotal: ip16Sku.salePrice,
+          returnedQuantity: 1,
+          serialsAssigned: ['IP16PM-CUS-RET-01']
+        }
+      ],
+      totalAmount: ip16Sku.salePrice,
+      refundedAmount: ip16Sku.salePrice,
+      paymentMethod: PAYMENT_METHODS.CASH,
+      paymentStatus: PAYMENT_STATUS.REFUNDED,
+      orderStatus: ORDER_STATUS.RETURNED,
+      completedAt: daysAgo(6),
+      createdAt: daysAgo(6)
+    }
+  ]);
+
+  await Serial.create([
+    {
+      serialNumber: 'IP16PM-CUS-UNREVIEWED-01',
+      productId: pMap['iphone-16-pro-max']._id,
+      productSkuId: p6Sku1Id,
+      branchId: branchQ1._id,
+      orderId: cusUnrevOrder._id,
+      orderItemId: cusUnrevItemId,
+      status: SERIAL_STATUS.SOLD,
+      soldAt: daysAgo(2)
+    },
+    {
+      serialNumber: 'IP16PM-CUS-SHIPPING-01',
+      productId: pMap['iphone-16-pro-max']._id,
+      productSkuId: p6Sku1Id,
+      branchId: branchQ1._id,
+      orderId: cusShipOrder._id,
+      orderItemId: cusShipItemId,
+      status: SERIAL_STATUS.SOLD,
+      soldAt: daysAgo(1)
+    },
+    {
+      serialNumber: 'IP16PM-CUS-PARTRET-01',
+      productId: pMap['iphone-16-pro-max']._id,
+      productSkuId: p6Sku1Id,
+      branchId: branchQ1._id,
+      orderId: cusPartRetOrder._id,
+      orderItemId: cusPartRetItem1Id,
+      status: SERIAL_STATUS.SOLD,
+      soldAt: daysAgo(4)
+    },
+    {
+      serialNumber: 'IP16PM-CUS-RET-01',
+      productId: pMap['iphone-16-pro-max']._id,
+      productSkuId: p6Sku1Id,
+      branchId: branchQ1._id,
+      orderId: cusRetOrder._id,
+      orderItemId: cusRetItemId,
+      status: SERIAL_STATUS.DEFECTIVE,
+      soldAt: daysAgo(5)
+    }
+  ]);
+
+  await OrderReview.create({
+    orderId: posOmniOrder._id,
+    orderCode: posOmniOrder.orderCode,
+    branchId: branchQ1._id,
+    staffId: staffQ1User._id,
+    customerId: customerUser._id,
+    rating: 4,
+    tags: ['Máy nguyên seal', 'Chi nhánh sạch đẹp'],
+    comment: 'iPhone 16 Pro Max nguyên seal, nhận máy nhanh tại Showroom Q1.'
+  });
+
+  // ----------------------------------------------------
+  // 8. Dữ liệu bổ sung bao phủ luồng SUPER_ADMIN (Nhóm 1.1, 1.2 & 2.1)
+  // ----------------------------------------------------
+  const inactiveVendor = await Vendor.create({
+    vendorCode: 'NCC-INACTIVE',
+    name: 'Công ty Phân Phối Cũ (Ngừng hợp tác)',
+    taxCode: '0309998888',
+    contactName: 'Nguyễn Văn Cũ',
+    phone: '02838889999',
+    email: 'old@vendor.vn',
+    address: 'Quận 10, TP.HCM',
+    paymentTermDays: 15,
+    totalPurchased: g502Sku.costPrice * 5,
+    totalPaid: 0,
+    outstandingDebt: g502Sku.costPrice * 5,
+    notes: 'Nhà cung cấp mẫu ở trạng thái Ngừng hợp tác (isActive: false)',
+    isActive: false
+  });
+
+  await PurchaseOrder.create([
+    {
+      poCode: 'PO-HQ-OVERDUE-01',
+      vendorId: inactiveVendor._id,
+      warehouseBranchId: branchHQ._id,
+      items: [
+        {
+          productId: pMap['chuot-logitech-g502-hero']._id,
+          productSkuId: p21Sku1Id,
+          sku: g502Sku.sku,
+          productName: pMap['chuot-logitech-g502-hero'].name,
+          isSerialManaged: false,
+          orderedQty: 5,
+          receivedQty: 5,
+          unitCost: g502Sku.costPrice,
+          subtotal: g502Sku.costPrice * 5,
+          serials: []
+        }
+      ],
+      totalAmount: g502Sku.costPrice * 5,
+      receivedTotalAmount: g502Sku.costPrice * 5,
+      paidAmount: 0,
+      status: PO_STATUS.RECEIVED,
+      paymentStatus: PO_PAYMENT_STATUS.UNPAID,
+      createdBy: { userId: adminUser._id, fullName: adminUser.fullName },
+      receivedBy: { userId: adminUser._id, fullName: adminUser.fullName },
+      receivedAt: daysAgo(35),
+      createdAt: daysAgo(36),
+      notes: 'Phiếu nhập mẫu quá hạn thanh toán (>30 ngày) để test badge Quá hạn & trả nợ'
+    },
+    {
+      poCode: 'PO-HQ-DRAFT-01',
+      vendorId: vendorFpt._id,
+      warehouseBranchId: branchHQ._id,
+      items: [
+        {
+          productId: pMap['iphone-16-pro-max']._id,
+          productSkuId: p6Sku1Id,
+          sku: ip16Sku.sku,
+          productName: pMap['iphone-16-pro-max'].name,
+          isSerialManaged: true,
+          orderedQty: 2,
+          receivedQty: 0,
+          unitCost: ip16Sku.costPrice,
+          subtotal: ip16Sku.costPrice * 2,
+          serials: []
+        }
+      ],
+      totalAmount: ip16Sku.costPrice * 2,
+      receivedTotalAmount: 0,
+      paidAmount: 0,
+      status: PO_STATUS.DRAFT,
+      paymentStatus: PO_PAYMENT_STATUS.UNPAID,
+      createdBy: { userId: adminUser._id, fullName: adminUser.fullName },
+      notes: 'Phiếu nháp mẫu để test Nhận hàng / Sinh mã Serial mẫu / Hủy PO'
+    }
+  ]);
+
+  void inactiveVendor;
+  await Branch.create({
+    branchCode: 'BR-Q7',
+    name: 'Chi nhánh Quận 7 - Phú Mỹ Hưng (Tạm ngưng)',
+    address: '101 Tôn Dật Tiên, Phường Tân Phú, Quận 7, TP.HCM',
+    phone: '02837750003',
+    location: {
+      type: 'Point',
+      coordinates: [106.7219, 10.7295]
+    },
+    isHeadquarter: false,
+    isWarehouse: false,
+    region: BRANCH_REGIONS.HCM,
+    monthlyRevenueTarget: 200000000,
+    bankInfo: {
+      bankBin: '970422',
+      bankName: 'MB Bank (MB)',
+      accountNumber: '0909007007',
+      accountName: 'CONG TY TECHONE CHI NHANH Q7'
+    },
+    isActive: false
+  });
+
+  await User.create({
+    fullName: 'Phạm Tạm Khóa (Test RBAC)',
+    email: 'locked.staff@techstore.com',
+    phone: '0909000099',
+    passwordHash: '123456',
+    role: USER_ROLES.STAFF,
+    branchId: branchTDuc._id,
+    monthlyKpiTarget: 80000000,
+    commissionRate: 0.5,
+    isActive: false
+  });
+
+  const emptyCat = await Category.create({
+    name: 'Cáp sạc & Adapter (Test xóa)',
+    slug: 'cap-sac-adapter-test',
+    parentId: null,
+    attributeKeys: ['cong_suat'],
+    isActive: true
+  });
+
+  await Product.create({
+    name: 'Cáp USB-C Thunderbolt 4 (Ngừng KD)',
+    slug: 'cap-usbc-thunderbolt-4-hidden',
+    brand: 'Belkin',
+    unit: 'Sợi',
+    categoryId: pMap['chuot-logitech-g502-hero'].categoryId,
+    description: 'Sản phẩm mẫu ở trạng thái Đã ẩn (isActive: false) để test AdminProductsPage.',
+    isSerialManaged: false,
+    isActive: false,
+    images: [],
+    attributes: [],
+    options: [],
+    skus: [
+      {
+        sku: 'CAB-TB4-HIDDEN',
+        price: 890000,
+        salePrice: 890000,
+        costPrice: 450000,
+        images: [],
+        optionValues: [],
+        isDefault: true,
+        isActive: true
+      }
+    ]
+  });
+
+  void emptyCat;
   void shiftCashOrder;
   void partialReturnOrder;
 }

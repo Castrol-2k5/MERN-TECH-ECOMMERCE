@@ -28,7 +28,9 @@ const VOUCHER_CATEGORIES = {
     'Văn phòng phẩm / Tiếp khách',
     'Chi phí vận chuyển / Gửi hàng lẻ',
     'Mua vật tư vệ sinh / Tạp vụ',
-    'Chi phí phát sinh khác'
+    'Chi phí phát sinh khác',
+    'Nộp tiền ngân hàng',
+    'Điều chuyển tiền mặt'
   ],
   IN: [
     'Thu tiền bồi thường / Đền bù',
@@ -443,6 +445,13 @@ export const ShiftControlModal = ({
                           </option>
                         ))}
                       </select>
+                      {voucherType === 'OUT' && (
+                        <p className="mt-1 text-[10px] text-slate-500">
+                          {['Nộp tiền ngân hàng', 'Điều chuyển tiền mặt'].includes(voucherCategory)
+                            ? 'Dòng tiền này không được tính vào OPEX.'
+                            : 'Khoản chi này được tính vào OPEX; không nhập lại cùng khoản ở phiếu OPEX.'}
+                        </p>
+                      )}
                     </div>
                     <div>
                       <label className="block text-[11px] font-bold text-slate-300 mb-1">Số tiền (Tối thiểu 1.000 ₫)</label>

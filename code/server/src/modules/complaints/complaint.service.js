@@ -94,12 +94,28 @@ export class ComplaintService {
     if (query.severity && query.severity !== 'ALL') {
       filter.severity = query.severity;
     }
+    if (query.requestType && query.requestType !== 'ALL') {
+      filter.requestType = query.requestType;
+    }
+    if (query.search && String(query.search).trim()) {
+      const escaped = String(query.search)
+        .trim()
+        .replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      const rx = new RegExp(escaped, 'i');
+      filter.$or = [
+        { complaintCode: rx },
+        { orderCode: rx },
+        { serialNumber: rx },
+        { 'customerInfo.fullName': rx },
+        { 'customerInfo.phone': rx }
+      ];
+    }
 
     return Complaint.find(filter)
       .populate('branchId', 'name branchCode')
       .populate('assignedManagerId', 'fullName')
       .sort({ createdAt: -1 })
-      .limit(50)
+      .limit(200)
       .lean();
   }
 
@@ -157,7 +173,7 @@ export class ComplaintService {
    */
   static async getWarrantyWatchlist(targetBranchId) {
     const filter = {
-      status: { $ne: WARRANTY_STATUS.RETURNED }
+      status: { $nin: [WARRANTY_STATUS.RETURNED, WARRANTY_STATUS.CANCELLED] }
     };
     if (targetBranchId) {
       filter.branchId = targetBranchId;

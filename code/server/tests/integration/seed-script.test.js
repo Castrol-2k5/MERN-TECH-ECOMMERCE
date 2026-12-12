@@ -71,11 +71,12 @@ describe('Seed Script Smoke Test: Full 3-Tier Expansion Data', () => {
     ]);
 
     expect(cmdRes.status).toBe(200);
-    expect(cmdRes.body.data.alerts.length).toBeGreaterThanOrEqual(4);
+    expect(cmdRes.body.data.queues.length).toBeGreaterThanOrEqual(1);
+    expect(cmdRes.body.data.summary.pendingHqActions).toBeGreaterThanOrEqual(1);
 
     expect(vendorsRes.status).toBe(200);
     expect(vendorsRes.body.data.vendors.length).toBe(2);
-    expect(vendorsRes.body.data.totalOutstandingDebt).toBe(100000000);
+    expect(vendorsRes.body.data.totalOutstandingDebt).toBe(167850000);
 
     expect(replenishRes.status).toBe(200);
     expect(replenishRes.body.data.suggestions.length).toBeGreaterThanOrEqual(1);
@@ -111,7 +112,7 @@ describe('Seed Script Smoke Test: Full 3-Tier Expansion Data', () => {
 
     // Kiểm tra dữ liệu Customer Omnichannel (Gói 1 - Gói 4)
     const [cusOrdersRes, cusCartRes, cusReviewsRes, cusSupportRes, branchKpiRes, recsRes] = await Promise.all([
-      request(app).get('/api/v1/orders/my-orders').set('Authorization', `Bearer ${cusToken}`),
+      request(app).get('/api/v1/orders/my-orders?limit=50').set('Authorization', `Bearer ${cusToken}`),
       request(app).get('/api/v1/cart').set('Authorization', `Bearer ${cusToken}`),
       request(app).get('/api/v1/reviews/my-reviews').set('Authorization', `Bearer ${cusToken}`),
       request(app).get('/api/v1/complaints/my-requests').set('Authorization', `Bearer ${cusToken}`),

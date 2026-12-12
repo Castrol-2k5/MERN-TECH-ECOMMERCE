@@ -33,6 +33,7 @@ import { setCredentials } from '../../store/slices/authSlice.js';
 export const ProfilePage = () => {
   const dispatch = useDispatch();
   const authUser = useSelector((state) => state.auth?.user);
+  const accessToken = useSelector((state) => state.auth?.accessToken);
 
   const [activeTab, setActiveTab] = useState('PROFILE'); // 'PROFILE' | 'ADDRESSES' | 'WARRANTY'
   const [loading, setLoading] = useState(true);
@@ -134,6 +135,7 @@ export const ProfilePage = () => {
         if (!ignore && Array.isArray(orders)) {
           const deviceList = [];
           for (const order of orders) {
+            if (order.orderStatus === 'CANCELLED' || order.orderStatus === 'RETURNED') continue;
             // Include completed orders or orders with serials assigned
             if (Array.isArray(order.items)) {
               for (const item of order.items) {
@@ -144,10 +146,13 @@ export const ProfilePage = () => {
                   : [];
                 if (serials.length > 0) {
                   for (const sn of serials) {
+                    const isActivated =
+                      order.orderStatus === 'COMPLETED' || order.orderStatus === 'PARTIALLY_RETURNED';
                     const purchaseDate = new Date(order.completedAt || order.createdAt || Date.now());
+                    const warrantyMonths = Number(item.warrantyMonths) > 0 ? Number(item.warrantyMonths) : 12;
                     const expiryDate = new Date(purchaseDate);
-                    expiryDate.setMonth(expiryDate.getMonth() + 12); // Standard 12-month warranty
-                    const isExpired = Date.now() > expiryDate.getTime();
+                    expiryDate.setMonth(expiryDate.getMonth() + warrantyMonths);
+                    const isExpired = isActivated && Date.now() > expiryDate.getTime();
 
                     deviceList.push({
                       id: `${order._id}-${sn}`,
@@ -158,6 +163,7 @@ export const ProfilePage = () => {
                       orderId: order._id,
                       purchaseDate: purchaseDate.toLocaleDateString('vi-VN'),
                       expiryDate: expiryDate.toLocaleDateString('vi-VN'),
+                      isActivated,
                       isExpired,
                       branchName: order.branchId?.name || 'Showroom TechOne'
                     });
@@ -197,7 +203,7 @@ export const ProfilePage = () => {
       });
       setSuccessMsg('Đã cập nhật thông tin cá nhân thành công!');
       if (updated) {
-        dispatch(setCredentials({ user: updated, token: localStorage.getItem('token') }));
+        dispatch(setCredentials({ user: updated, accessToken }));
       }
       setTimeout(() => setSuccessMsg(''), 3500);
     } catch (err) {
@@ -274,7 +280,7 @@ export const ProfilePage = () => {
       setEditingAddressIndex(null);
       setSuccessMsg('Đã cập nhật sổ địa chỉ thành công!');
       if (updatedUser) {
-        dispatch(setCredentials({ user: updatedUser, token: localStorage.getItem('token') }));
+        dispatch(setCredentials({ user: updatedUser, accessToken }));
       }
       setTimeout(() => setSuccessMsg(''), 3500);
     } catch (err) {
@@ -296,7 +302,7 @@ export const ProfilePage = () => {
       setAddresses(updatedList);
       setSuccessMsg(`Đã đặt "${addresses[index].label}" làm địa chỉ mặc định!`);
       if (updatedUser) {
-        dispatch(setCredentials({ user: updatedUser, token: localStorage.getItem('token') }));
+        dispatch(setCredentials({ user: updatedUser, accessToken }));
       }
       setTimeout(() => setSuccessMsg(''), 3500);
     } catch (err) {
@@ -319,7 +325,7 @@ export const ProfilePage = () => {
       setAddresses(updatedList);
       setSuccessMsg('Đã xóa địa chỉ thành công!');
       if (updatedUser) {
-        dispatch(setCredentials({ user: updatedUser, token: localStorage.getItem('token') }));
+        dispatch(setCredentials({ user: updatedUser, accessToken }));
       }
       setTimeout(() => setSuccessMsg(''), 3500);
     } catch (err) {
@@ -830,12 +836,18 @@ export const ProfilePage = () => {
                             <h4 className="font-bold text-xs text-slate-900">{device.productName}</h4>
                             <span
                               className={`text-[10px] font-bold px-2 py-0.5 rounded-full border ${
-                                device.isExpired
+                                !device.isActivated
+                                  ? 'bg-amber-50 text-amber-700 border-amber-200'
+                                  : device.isExpired
                                   ? 'bg-slate-100 text-slate-600 border-slate-200'
                                   : 'bg-emerald-50 text-emerald-700 border-emerald-200'
                               }`}
                             >
-                              {device.isExpired ? 'Hết hạn bảo hành' : 'Bảo hành chính hãng'}
+                              {!device.isActivated
+                                ? 'Chờ bàn giao — kích hoạt khi nhận máy'
+                                : device.isExpired
+                                ? 'Hết hạn bảo hành'
+                                : 'Bảo hành chính hãng'}
                             </span>
                           </div>
 
@@ -851,28 +863,37 @@ export const ProfilePage = () => {
 
                           <div className="flex items-center gap-1.5 text-[11px] text-slate-400 pt-0.5">
                             <Calendar className="w-3.5 h-3.5 text-slate-400" />
-                            <span>Kích hoạt: {device.purchaseDate} — Hạn bảo hành: <strong className="text-slate-700">{device.expiryDate}</strong></span>
+                            {device.isActivated ? (
+                              <span>
+                                Kích hoạt: {device.purchaseDate} — Hạn bảo hành:{' '}
+                                <strong className="text-slate-700">{device.expiryDate}</strong>
+                              </span>
+                            ) : (
+                              <span>Tự động kích hoạt bảo hành 12 tháng ngay khi hoàn tất bàn giao máy</span>
+                            )}
                           </div>
                         </div>
                       </div>
 
                       <div className="flex flex-wrap items-center gap-2 shrink-0 self-end sm:self-auto">
-                        <button
-                          type="button"
-                          onClick={() =>
-                            setSupportModal({
-                              open: true,
-                              orderCode: device.orderCode,
-                              serialNumber: device.serialNumber,
-                              deviceName: device.productName,
-                              requestType: 'WARRANTY_REQUEST'
-                            })
-                          }
-                          className="px-3 py-1.5 rounded-xl bg-amber-50 hover:bg-amber-100 border border-amber-200 text-amber-800 text-xs font-bold flex items-center gap-1.5 transition-colors cursor-pointer"
-                        >
-                          <Wrench className="w-3.5 h-3.5 text-amber-600" />
-                          <span>Yêu cầu BH / Hỗ trợ</span>
-                        </button>
+                        {device.isActivated && (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setSupportModal({
+                                open: true,
+                                orderCode: device.orderCode,
+                                serialNumber: device.serialNumber,
+                                deviceName: device.productName,
+                                requestType: 'WARRANTY_REQUEST'
+                              })
+                            }
+                            className="px-3 py-1.5 rounded-xl bg-amber-50 hover:bg-amber-100 border border-amber-200 text-amber-800 text-xs font-bold flex items-center gap-1.5 transition-colors cursor-pointer"
+                          >
+                            <Wrench className="w-3.5 h-3.5 text-amber-600" />
+                            <span>Yêu cầu BH / Hỗ trợ</span>
+                          </button>
+                        )}
                         <Link
                           to={`/warranty-check?serial=${encodeURIComponent(device.serialNumber)}`}
                           className="px-3 py-1.5 rounded-xl border border-slate-200 hover:border-blue-500 hover:bg-blue-50/50 text-slate-700 hover:text-blue-600 text-xs font-semibold flex items-center gap-1.5 transition-colors"
