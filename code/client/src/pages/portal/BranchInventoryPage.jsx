@@ -40,9 +40,10 @@ export const BranchInventoryPage = () => {
   };
   const [branches, setBranches] = useState([]);
   const [selectedBranchId, setSelectedBranchId] = useState('');
+  const [transferBranchScope, setTransferBranchScope] = useState('ALL');
   const [items, setItems] = useState([]);
   const [loading, setLoading] = useState(true);
-  const [search, setSearch] = useState('');
+  const [, setSearch] = useState('');
   const [category, setCategory] = useState('TẤT CẢ');
   const [status, setStatus] = useState('ALL');
 
@@ -203,10 +204,24 @@ export const BranchInventoryPage = () => {
             {branches.length > 0 && (
               authUser?.role === 'SUPER_ADMIN' ? (
                 <select
-                  value={selectedBranchId}
-                  onChange={(e) => setSelectedBranchId(e.target.value)}
+                  value={activeHubTab === 'transfers' ? transferBranchScope : selectedBranchId}
+                  onChange={(e) => {
+                    const val = e.target.value;
+                    if (activeHubTab === 'transfers') {
+                      setTransferBranchScope(val);
+                      if (val !== 'ALL') {
+                        setSelectedBranchId(val);
+                      }
+                    } else {
+                      setSelectedBranchId(val);
+                      setTransferBranchScope(val);
+                    }
+                  }}
                   className="bg-slate-800 text-slate-200 border border-slate-700 rounded-lg px-2.5 py-1 text-xs font-bold cursor-pointer hover:bg-slate-700 transition-colors"
                 >
+                  {activeHubTab === 'transfers' && (
+                    <option value="ALL">Tất cả chi nhánh (Toàn chuỗi)</option>
+                  )}
                   {branches.map((b) => (
                     <option key={b._id} value={b._id}>
                       {b.branchName || b.name}
@@ -277,7 +292,14 @@ export const BranchInventoryPage = () => {
         })}
       </div>
 
-      {activeHubTab === 'transfers' && <StockTransferPage embedded />}
+      {activeHubTab === 'transfers' && (
+        <StockTransferPage
+          embedded
+          externalBranchId={
+            authUser?.role === 'SUPER_ADMIN' ? transferBranchScope : authUser?.branchId
+          }
+        />
+      )}
       {activeHubTab === 'requests' && <BranchStocktakePage embedded forcedTab="REQUESTS" />}
       {activeHubTab === 'stocktakes' && <BranchStocktakePage embedded forcedTab="STOCKTAKE" />}
       {activeHubTab === 'rma' && <BranchStocktakePage embedded forcedTab="RMA" />}

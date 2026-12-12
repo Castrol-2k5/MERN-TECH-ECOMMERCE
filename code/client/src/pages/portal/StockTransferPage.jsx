@@ -15,7 +15,10 @@ import {
   AlertTriangle,
   ChevronDown,
   ChevronRight,
-  ShieldCheck
+  ShieldCheck,
+  Search,
+  Clock,
+  Globe
 } from 'lucide-react';
 import axiosClient from '../../services/axiosClient.js';
 import inventoryService from '../../features/inventory/services/inventoryService.js';
@@ -23,11 +26,13 @@ import { categoryService } from '../../features/categories/services/categoryServ
 import usePosAudio from '../../features/pos/hooks/usePosAudio.js';
 import DataTablePagination from '../../components/common/DataTablePagination';
 
-export const StockTransferPage = ({ embedded = false }) => {
+export const StockTransferPage = ({ embedded = false, externalBranchId = null }) => {
   const authUser = useSelector((state) => state.auth?.user);
   const { playSuccessBeep, playErrorBeep } = usePosAudio();
   const [activeTab, setActiveTab] = useState(authUser?.role === 'STAFF' ? 'inbound' : 'outbound');
   const [selectedBranchFilter, setSelectedBranchFilter] = useState('ALL');
+  const [searchQuery, setSearchQuery] = useState('');
+  const [statusFilter, setStatusFilter] = useState('ALL');
   const [currentPage, setCurrentPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
   const [transfers, setTransfers] = useState([]);
@@ -94,6 +99,14 @@ export const StockTransferPage = ({ embedded = false }) => {
   const [dispatchError, setDispatchError] = useState('');
 
   const [refreshTrigger, setRefreshTrigger] = useState(0);
+
+  const effectiveBranchFilter =
+    authUser?.role === 'SUPER_ADMIN'
+      ? embedded && externalBranchId
+        ? externalBranchId
+        : selectedBranchFilter
+      : authUser?.branchId || 'ALL';
+  const isChainWideView = authUser?.role === 'SUPER_ADMIN' && effectiveBranchFilter === 'ALL';
 
   const parseSerialText = (text) =>
     Array.from(
@@ -177,9 +190,9 @@ export const StockTransferPage = ({ embedded = false }) => {
     const fetchInitialData = async () => {
       try {
         setError('');
-        const queryParams = new URLSearchParams({ type: activeTab });
-        if (selectedBranchFilter && selectedBranchFilter !== 'ALL') {
-          queryParams.append('branchId', selectedBranchFilter);
+        const queryParams = new URLSearchParams({ type: isChainWideView ? 'all' : activeTab });
+        if (authUser?.role === 'SUPER_ADMIN' && effectiveBranchFilter && effectiveBranchFilter !== 'ALL') {
+          queryParams.append('branchId', effectiveBranchFilter);
         }
 
         const [transfersRes, branchesRes, categoriesList] = await Promise.all([
@@ -190,7 +203,7 @@ export const StockTransferPage = ({ embedded = false }) => {
 
         if (!ignore) {
           setTransfers(transfersRes.data?.transfers || []);
-          const rawBranchList = branchesRes.data?.branches || [];
+          const rawBranchList = (branchesRes.data?.branches || []).filter((b) => b.isActive !== false);
           const branchList = [...rawBranchList].sort((a, b) => {
             const aHq = Boolean(a.isHeadquarter || a.branchCode === 'BR-HQ');
             const bHq = Boolean(b.isHeadquarter || b.branchCode === 'BR-HQ');
@@ -201,25 +214,35 @@ export const StockTransferPage = ({ embedded = false }) => {
 
           if (branchList.length > 0) {
             const hqBranch = branchList.find((b) => b.isHeadquarter || b.branchCode === 'BR-HQ');
-            const resolvedSource =
-              sourceBranchId && branchList.some((b) => String(b._id) === String(sourceBranchId))
-                ? sourceBranchId
-                : authUser?.branchId || hqBranch?._id || branchList[0]._id;
-            setSourceBranchId(resolvedSource);
+            const preferredSource =
+              !isChainWideView &&
+              effectiveBranchFilter !== 'ALL' &&
+              branchList.some((b) => String(b._id) === String(effectiveBranchFilter))
+                ? effectiveBranchFilter
+                : null;
+            setSourceBranchId((prevSource) => {
+              const resolvedSource =
+                preferredSource ||
+                (prevSource && branchList.some((b) => String(b._id) === String(prevSource))
+                  ? prevSource
+                  : authUser?.branchId || hqBranch?._id || branchList[0]._id);
 
-            setDestinationBranchId((prevDest) => {
-              if (
-                prevDest &&
-                String(prevDest) !== String(resolvedSource) &&
-                branchList.some((b) => String(b._id) === String(prevDest))
-              ) {
-                return prevDest;
-              }
-              const firstDest =
-                branchList.find((b) => String(b._id) !== String(resolvedSource) && !b.isHeadquarter)?._id ||
-                branchList.find((b) => String(b._id) !== String(resolvedSource))?._id ||
-                '';
-              return firstDest;
+              setDestinationBranchId((prevDest) => {
+                if (
+                  prevDest &&
+                  String(prevDest) !== String(resolvedSource) &&
+                  branchList.some((b) => String(b._id) === String(prevDest))
+                ) {
+                  return prevDest;
+                }
+                const firstDest =
+                  branchList.find((b) => String(b._id) !== String(resolvedSource) && !b.isHeadquarter)?._id ||
+                  branchList.find((b) => String(b._id) !== String(resolvedSource))?._id ||
+                  '';
+                return firstDest;
+              });
+
+              return resolvedSource;
             });
           }
         }
@@ -238,7 +261,7 @@ export const StockTransferPage = ({ embedded = false }) => {
     return () => {
       ignore = true;
     };
-  }, [activeTab, selectedBranchFilter, refreshTrigger, authUser?.branchId, sourceBranchId]);
+  }, [activeTab, effectiveBranchFilter, isChainWideView, refreshTrigger, authUser?.branchId, authUser?.role]);
 
   // Load real in-stock inventory of sourceBranchId when Create Modal opens or sourceBranchId changes
   useEffect(() => {
@@ -497,7 +520,34 @@ export const StockTransferPage = ({ embedded = false }) => {
   };
 
   // Receive Verification Flow
-  const paginatedTransfers = transfers.slice((currentPage - 1) * pageSize, currentPage * pageSize);
+  const filteredTransfers = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    return transfers.filter((t) => {
+      if (statusFilter === 'DISCREPANCY') {
+        if (!(t.hasDiscrepancy && !t.discrepancyResolved)) return false;
+      } else if (statusFilter !== 'ALL' && t.status !== statusFilter) {
+        return false;
+      }
+      if (!q) return true;
+      const itemsList =
+        Array.isArray(t.items) && t.items.length > 0
+          ? t.items
+          : [{ productName: t.productName, sku: t.sku }];
+      const matchItem = itemsList.some(
+        (it) =>
+          String(it.productName || '').toLowerCase().includes(q) ||
+          String(it.sku || '').toLowerCase().includes(q)
+      );
+      return (
+        String(t.transferCode || '').toLowerCase().includes(q) ||
+        String(t.sourceBranchId?.name || '').toLowerCase().includes(q) ||
+        String(t.destinationBranchId?.name || '').toLowerCase().includes(q) ||
+        matchItem
+      );
+    });
+  }, [transfers, statusFilter, searchQuery]);
+
+  const paginatedTransfers = filteredTransfers.slice((currentPage - 1) * pageSize, currentPage * pageSize);
 
   const getTransferItems = (transfer) => {
     if (Array.isArray(transfer?.items) && transfer.items.length > 0) {
@@ -668,8 +718,11 @@ export const StockTransferPage = ({ embedded = false }) => {
 
   // KPIs
   const totalCount = transfers.length;
+  const pendingPickCount = transfers.filter((t) => t.status === 'PENDING_PICK').length;
   const inTransitCount = transfers.filter((t) => t.status === 'IN_TRANSIT').length;
   const completedCount = transfers.filter((t) => t.status === 'COMPLETED').length;
+  const activeBranchName =
+    branches.find((b) => String(b._id) === String(effectiveBranchFilter))?.name || '';
 
   return (
     <div className={embedded ? 'space-y-5' : 'space-y-6 max-w-7xl mx-auto'}>
@@ -705,6 +758,9 @@ export const StockTransferPage = ({ embedded = false }) => {
             setSelectedSkuId('');
             setDraftQty(1);
             setDraftSerials([]);
+            if (!isChainWideView && effectiveBranchFilter !== 'ALL') {
+              setSourceBranchId(effectiveBranchFilter);
+            }
           }}
           className={`${authUser?.role === 'STAFF' ? 'hidden ' : ''}inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-xs font-bold transition-all shadow-lg shadow-blue-600/30 cursor-pointer`}
         >
@@ -728,13 +784,21 @@ export const StockTransferPage = ({ embedded = false }) => {
       )}
 
       {/* KPI Cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
         <div className="bg-slate-900/90 border border-slate-800 rounded-2xl p-5 shadow-xs">
           <div className="flex items-center justify-between">
             <span className="text-xs font-bold uppercase text-slate-400">Tổng phiếu</span>
             <Layers className="w-4 h-4 text-slate-500" />
           </div>
           <p className="text-2xl font-black text-white mt-2">{totalCount}</p>
+        </div>
+
+        <div className="bg-slate-900/90 border border-cyan-500/30 rounded-2xl p-5 shadow-xs">
+          <div className="flex items-center justify-between">
+            <span className="text-xs font-bold uppercase text-cyan-400">Chờ soạn &amp; quét xuất</span>
+            <Clock className="w-4 h-4 text-cyan-400" />
+          </div>
+          <p className="text-2xl font-black text-cyan-300 mt-2">{pendingPickCount}</p>
         </div>
 
         <div className="bg-slate-900/90 border border-slate-800 rounded-2xl p-5 shadow-xs">
@@ -754,63 +818,110 @@ export const StockTransferPage = ({ embedded = false }) => {
         </div>
       </div>
 
-      {/* Tabs Filter */}
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-800">
+      {/* Tabs & Search / Status Filters */}
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-800 pb-2">
         <div className="flex items-center gap-2">
-          <button
-            onClick={() => {
-              setActiveTab('outbound');
-              setCurrentPage(1);
-              setExpandedTransferId(null);
-            }}
-            className={`px-4 py-2.5 rounded-t-xl text-xs font-bold flex items-center gap-2 transition-all cursor-pointer ${
-              activeTab === 'outbound'
-                ? 'bg-slate-800 text-white border-b-2 border-blue-500'
-                : 'text-slate-400 hover:text-white'
-            }`}
-          >
-            <Truck className="w-3.5 h-3.5" />
-            <span>Yêu cầu chuyển đi (Outbound)</span>
-          </button>
+          {isChainWideView ? (
+            <div className="px-4 py-2 rounded-xl text-xs font-bold flex items-center gap-2 bg-slate-800 text-cyan-300 border border-cyan-500/30">
+              <Globe className="w-3.5 h-3.5" />
+              <span>Toàn chuỗi (Tất cả phiếu điều chuyển)</span>
+            </div>
+          ) : (
+            <>
+              <button
+                onClick={() => {
+                  setActiveTab('outbound');
+                  setCurrentPage(1);
+                  setExpandedTransferId(null);
+                }}
+                className={`px-4 py-2.5 rounded-t-xl text-xs font-bold flex items-center gap-2 transition-all cursor-pointer ${
+                  activeTab === 'outbound'
+                    ? 'bg-slate-800 text-white border-b-2 border-blue-500'
+                    : 'text-slate-400 hover:text-white'
+                }`}
+              >
+                <Truck className="w-3.5 h-3.5" />
+                <span>
+                  {activeBranchName ? `Chuyển đi từ ${activeBranchName}` : 'Yêu cầu chuyển đi (Outbound)'}
+                </span>
+              </button>
 
-          <button
-            onClick={() => {
-              setActiveTab('inbound');
-              setCurrentPage(1);
-              setExpandedTransferId(null);
-            }}
-            className={`px-4 py-2.5 rounded-t-xl text-xs font-bold flex items-center gap-2 transition-all cursor-pointer ${
-              activeTab === 'inbound'
-                ? 'bg-slate-800 text-white border-b-2 border-blue-500'
-                : 'text-slate-400 hover:text-white'
-            }`}
-          >
-            <CheckCircle2 className="w-3.5 h-3.5" />
-            <span>Tiếp nhận chuyển đến (Inbound)</span>
-          </button>
+              <button
+                onClick={() => {
+                  setActiveTab('inbound');
+                  setCurrentPage(1);
+                  setExpandedTransferId(null);
+                }}
+                className={`px-4 py-2.5 rounded-t-xl text-xs font-bold flex items-center gap-2 transition-all cursor-pointer ${
+                  activeTab === 'inbound'
+                    ? 'bg-slate-800 text-white border-b-2 border-blue-500'
+                    : 'text-slate-400 hover:text-white'
+                }`}
+              >
+                <CheckCircle2 className="w-3.5 h-3.5" />
+                <span>
+                  {activeBranchName ? `Chuyển đến ${activeBranchName}` : 'Tiếp nhận chuyển đến (Inbound)'}
+                </span>
+              </button>
+            </>
+          )}
         </div>
 
-        {authUser?.role === 'SUPER_ADMIN' && branches.length > 0 && (
-          <div className="flex items-center gap-2 pb-1.5">
-            <span className="text-xs text-slate-400">Lọc chi nhánh:</span>
-            <select
-              value={selectedBranchFilter}
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="relative">
+            <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+            <input
+              type="text"
+              value={searchQuery}
               onChange={(e) => {
-                setSelectedBranchFilter(e.target.value);
+                setSearchQuery(e.target.value);
                 setCurrentPage(1);
                 setExpandedTransferId(null);
               }}
-              className="bg-slate-900 border border-slate-700 rounded-xl px-3 py-1.5 text-xs text-slate-200 font-semibold cursor-pointer"
-            >
-              <option value="ALL">Tất cả chi nhánh</option>
-              {branches.map((b) => (
-                <option key={b._id} value={b._id}>
-                  {b.name}
-                </option>
-              ))}
-            </select>
+              placeholder="Tìm mã phiếu, SKU, tên SP..."
+              className="bg-slate-900 border border-slate-700 rounded-xl pl-8 pr-3 py-1.5 text-xs text-slate-200 placeholder:text-slate-500 focus:outline-none focus:border-blue-500 w-52"
+            />
           </div>
-        )}
+
+          <select
+            value={statusFilter}
+            onChange={(e) => {
+              setStatusFilter(e.target.value);
+              setCurrentPage(1);
+              setExpandedTransferId(null);
+            }}
+            className="bg-slate-900 border border-slate-700 rounded-xl px-3 py-1.5 text-xs text-slate-200 font-semibold cursor-pointer"
+          >
+            <option value="ALL">Mọi trạng thái</option>
+            <option value="PENDING_PICK">Chờ soạn &amp; quét xuất</option>
+            <option value="IN_TRANSIT">Đang trên đường</option>
+            <option value="COMPLETED">Đã nhập kho</option>
+            <option value="CANCELLED">Đã hủy</option>
+            <option value="DISCREPANCY">Có sai lệch chưa xử lý</option>
+          </select>
+
+          {!embedded && authUser?.role === 'SUPER_ADMIN' && branches.length > 0 && (
+            <div className="flex items-center gap-2">
+              <span className="text-xs text-slate-400">Chi nhánh:</span>
+              <select
+                value={selectedBranchFilter}
+                onChange={(e) => {
+                  setSelectedBranchFilter(e.target.value);
+                  setCurrentPage(1);
+                  setExpandedTransferId(null);
+                }}
+                className="bg-slate-900 border border-slate-700 rounded-xl px-3 py-1.5 text-xs text-slate-200 font-semibold cursor-pointer"
+              >
+                <option value="ALL">Tất cả chi nhánh</option>
+                {branches.map((b) => (
+                  <option key={b._id} value={b._id}>
+                    {b.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
+        </div>
       </div>
 
       {/* Transfers List Table */}
@@ -820,7 +931,7 @@ export const StockTransferPage = ({ embedded = false }) => {
             <Loader2 className="w-6 h-6 animate-spin text-blue-500" />
             <span>Đang tải danh sách điều chuyển...</span>
           </div>
-        ) : transfers.length === 0 ? (
+        ) : filteredTransfers.length === 0 ? (
           <div className="p-12 text-center text-slate-500 text-xs">
             Không có phiếu điều chuyển nào trong mục này.
           </div>
@@ -851,11 +962,19 @@ export const StockTransferPage = ({ embedded = false }) => {
                         (authUser?.role === 'BRANCH_MANAGER' &&
                           String(authUser?.branchId) === String(item.sourceBranchId?._id || item.sourceBranchId)));
                     const canCancelOutbound =
-                      activeTab === 'outbound' &&
+                      (isChainWideView || activeTab === 'outbound') &&
                       (item.status === 'IN_TRANSIT' || item.status === 'PENDING_PICK') &&
                       (authUser?.role === 'SUPER_ADMIN' ||
                         (authUser?.role === 'BRANCH_MANAGER' &&
                           String(authUser?.branchId) === String(item.sourceBranchId?._id || item.sourceBranchId)));
+                    const canReceiveInbound =
+                      (isChainWideView || activeTab === 'inbound') &&
+                      item.status === 'IN_TRANSIT' &&
+                      ((authUser?.branchId &&
+                        String(authUser.branchId) ===
+                          String(item.destinationBranchId?._id || item.destinationBranchId)) ||
+                        (authUser?.role === 'SUPER_ADMIN' &&
+                          Boolean(item.destinationBranchId?.isHeadquarter)));
                     const canResolveDiscrepancy =
                       item.status === 'COMPLETED' &&
                       item.hasDiscrepancy &&
@@ -950,8 +1069,8 @@ export const StockTransferPage = ({ embedded = false }) => {
                             {new Date(item.createdAt).toLocaleDateString('vi-VN')}
                           </td>
                           <td className="py-3.5 px-4 text-right" onClick={(e) => e.stopPropagation()}>
-                            {canDispatchPending || canCancelOutbound ? (
-                              <div className="flex items-center justify-end gap-1.5">
+                            {canDispatchPending || canCancelOutbound || canReceiveInbound ? (
+                              <div className="flex items-center justify-end gap-1.5 flex-wrap">
                                 {canDispatchPending && (
                                   <button
                                     type="button"
@@ -960,6 +1079,15 @@ export const StockTransferPage = ({ embedded = false }) => {
                                   >
                                     <Barcode className="w-3.5 h-3.5" />
                                     <span>Soạn &amp; Quét xuất</span>
+                                  </button>
+                                )}
+                                {canReceiveInbound && (
+                                  <button
+                                    type="button"
+                                    onClick={() => handleOpenReceiveModal(item)}
+                                    className="px-3 py-1.5 rounded-xl bg-blue-600 hover:bg-blue-500 text-white font-bold text-[11px] transition-colors cursor-pointer"
+                                  >
+                                    Xác nhận nhập kho
                                   </button>
                                 )}
                                 {canCancelOutbound && (
@@ -977,24 +1105,10 @@ export const StockTransferPage = ({ embedded = false }) => {
                                   </button>
                                 )}
                               </div>
-                            ) : activeTab === 'inbound' && item.status === 'IN_TRANSIT' ? (
-                              (authUser?.branchId &&
-                                String(authUser.branchId) ===
-                                  String(item.destinationBranchId?._id || item.destinationBranchId)) ||
-                              (authUser?.role === 'SUPER_ADMIN' &&
-                                Boolean(item.destinationBranchId?.isHeadquarter)) ? (
-                                <button
-                                  type="button"
-                                  onClick={() => handleOpenReceiveModal(item)}
-                                  className="px-3 py-1.5 rounded-xl bg-blue-600 hover:bg-blue-500 text-white font-bold text-[11px] transition-colors cursor-pointer"
-                                >
-                                  Xác nhận nhập kho
-                                </button>
-                              ) : (
-                                <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-slate-800/80 border border-slate-700 text-[11px] text-amber-300 font-semibold">
-                                  Chờ CN đích nhận hàng
-                                </span>
-                              )
+                            ) : (isChainWideView || activeTab === 'inbound') && item.status === 'IN_TRANSIT' ? (
+                              <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-slate-800/80 border border-slate-700 text-[11px] text-amber-300 font-semibold">
+                                Chờ CN đích nhận hàng
+                              </span>
                             ) : canResolveDiscrepancy ? (
                               <button
                                 type="button"
@@ -1266,7 +1380,7 @@ export const StockTransferPage = ({ embedded = false }) => {
             <DataTablePagination
               currentPage={currentPage}
               pageSize={pageSize}
-              totalItems={transfers.length}
+              totalItems={filteredTransfers.length}
               onPageChange={setCurrentPage}
               onPageSizeChange={(newSize) => {
                 setPageSize(newSize);
