@@ -33,6 +33,8 @@ import { branchService } from '../../features/branches/services/branchService.js
 import { cartService } from '../../features/cart/services/cartService.js';
 import { orderService } from '../../features/orders/services/orderService.js';
 import { toB2cCheckoutPayload } from '../../features/orders/services/orderAdapter.js';
+import inventoryService from '../../features/inventory/services/inventoryService.js';
+import { userService } from '../../features/users/services/userService.js';
 
 const getSavedBranchId = () => {
   try {
@@ -66,38 +68,42 @@ export const CheckoutPage = () => {
   const [branches, setBranches] = useState([]);
   const [selectedBranchId, setSelectedBranchId] = useState(urlBranchId);
   const [activeMapBranch, setActiveMapBranch] = useState(null);
+  const [branchStockInfo, setBranchStockInfo] = useState({});
+  const [stockLoading, setStockLoading] = useState(false);
+  const [autoSwitchedNotice, setAutoSwitchedNotice] = useState('');
+  const [savedAddresses, setSavedAddresses] = useState(
+    Array.isArray(authUser?.addresses) ? authUser.addresses : []
+  );
+  const [selectedAddressIdx, setSelectedAddressIdx] = useState(null);
 
   // Geolocation auto-detection
   const { userCoords, loading: geoLoading, requestLocation } = useUserLocation(true);
 
-  // Compute distance and sort branches
+  // Compute distance, real stock & sort branches
   const sortedBranches = useMemo(() => {
+    const hasStockMap = Object.keys(branchStockInfo).length > 0;
     const list = branches.map((b) => {
       const coords = extractBranchCoordinates(b);
       const distanceKm =
         userCoords && coords
           ? calculateDistanceKm(userCoords.lat, userCoords.lng, coords.lat, coords.lng)
           : null;
-      return { ...b, coords, distanceKm };
+      const stockData = branchStockInfo[String(b._id)];
+      const hasEnoughStock = hasStockMap ? Boolean(stockData?.hasEnoughStock) : true;
+      const missingSkus = stockData?.missingSkus || [];
+      return { ...b, coords, distanceKm, hasEnoughStock, missingSkus };
     });
 
-    if (userCoords) {
-      return list.sort((a, b) => {
-        if (a.distanceKm !== null && b.distanceKm !== null) {
-          return a.distanceKm - b.distanceKm;
-        }
-        return 0;
-      });
-    }
-    return list;
-  }, [branches, userCoords]);
-
-  // If user enters Click & Collect and no specific branch is selected yet, pick nearest
-  useEffect(() => {
-    if (deliveryType === 'CLICK_COLLECT' && !selectedBranchId && sortedBranches.length > 0) {
-      setSelectedBranchId(sortedBranches[0]._id);
-    }
-  }, [deliveryType, selectedBranchId, sortedBranches]);
+    return list.sort((a, b) => {
+      if (a.hasEnoughStock !== b.hasEnoughStock) {
+        return Number(b.hasEnoughStock) - Number(a.hasEnoughStock);
+      }
+      if (userCoords && a.distanceKm !== null && b.distanceKm !== null) {
+        return a.distanceKm - b.distanceKm;
+      }
+      return 0;
+    });
+  }, [branches, userCoords, branchStockInfo]);
 
   // Customer form inputs
   const [fullName, setFullName] = useState(authUser?.fullName || '');
@@ -110,6 +116,120 @@ export const CheckoutPage = () => {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [branchStockWarning, setBranchStockWarning] = useState('');
+
+  // Load saved addresses from customer profile
+  useEffect(() => {
+    if (!authUser) return;
+    let ignore = false;
+    userService
+      .getMyProfile()
+      .then((profile) => {
+        if (ignore || !profile) return;
+        const list = Array.isArray(profile.addresses) ? profile.addresses : [];
+        setSavedAddresses(list);
+        if (list.length > 0) {
+          const defIdx = list.findIndex((a) => a.isDefault);
+          const idx = defIdx >= 0 ? defIdx : 0;
+          setSelectedAddressIdx(idx);
+          const chosen = list[idx];
+          if (chosen) {
+            if (chosen.recipientName) setFullName((prev) => prev || chosen.recipientName);
+            if (chosen.phone) setPhone((prev) => prev || chosen.phone);
+            if (chosen.address) setAddress((prev) => prev || chosen.address);
+          }
+        }
+      })
+      .catch(() => {});
+    return () => {
+      ignore = true;
+    };
+  }, [authUser]);
+
+  // Load real multi-SKU stock across branches for Click & Collect
+  useEffect(() => {
+    if (branches.length === 0 || items.length === 0) return;
+    let ignore = false;
+
+    const requiredBySku = new Map();
+    for (const it of items) {
+      const skuId = it.productSkuId || it.skuId;
+      if (!skuId) continue;
+      const key = String(skuId);
+      const prev = requiredBySku.get(key) || { skuId: key, label: it.productName || it.sku || 'Sản phẩm', quantity: 0 };
+      prev.quantity += Number(it.quantity || 1);
+      requiredBySku.set(key, prev);
+    }
+
+    const entries = Array.from(requiredBySku.values());
+    if (entries.length === 0) return;
+
+    Promise.resolve().then(() => {
+      if (!ignore) setStockLoading(true);
+    });
+
+    Promise.all(
+      entries.map((entry) => inventoryService.getBranchesWithSkuStock(entry.skuId).catch(() => []))
+    )
+      .then((stockLists) => {
+        if (ignore) return;
+        const skuMaps = entries.map((entry, idx) => ({
+          ...entry,
+          map: new Map((stockLists[idx] || []).map((s) => [String(s.branchId), Number(s.quantity || 0)]))
+        }));
+
+        const nextInfo = {};
+        for (const b of branches) {
+          const bKey = String(b._id);
+          let hasEnoughStock = true;
+          const missingSkus = [];
+          for (const entry of skuMaps) {
+            const avail = entry.map.get(bKey) || 0;
+            if (avail < entry.quantity) {
+              hasEnoughStock = false;
+              missingSkus.push(`${entry.label} (cần ${entry.quantity}, còn ${avail})`);
+            }
+          }
+          nextInfo[bKey] = { hasEnoughStock, missingSkus };
+        }
+        setBranchStockInfo(nextInfo);
+      })
+      .finally(() => {
+        if (!ignore) setStockLoading(false);
+      });
+
+    return () => {
+      ignore = true;
+    };
+  }, [branches, items]);
+
+  // Sync CLICK_COLLECT branch: keep Header branch if in stock, else switch to nearest in-stock branch with notice
+  useEffect(() => {
+    if (deliveryType !== 'CLICK_COLLECT' || stockLoading || sortedBranches.length === 0) return;
+    if (Object.keys(branchStockInfo).length === 0) return;
+
+    const currentObj = sortedBranches.find((b) => String(b._id) === String(selectedBranchId));
+    if (currentObj && currentObj.hasEnoughStock) {
+      return;
+    }
+
+    const fallback = sortedBranches.find((b) => b.hasEnoughStock);
+    if (!fallback) return;
+
+    let cancelled = false;
+    Promise.resolve().then(() => {
+      if (cancelled) return;
+      const oldName = currentObj?.name || currentObj?.branchName;
+      setSelectedBranchId(fallback._id);
+      if (oldName && String(fallback._id) !== String(currentObj?._id)) {
+        setAutoSwitchedNotice(
+          `Showroom "${oldName}" đang chọn trên Header hiện không đủ hàng. Hệ thống đã tự động chuyển sang showroom gần nhất còn hàng: "${fallback.name || fallback.branchName}".`
+        );
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [deliveryType, stockLoading, sortedBranches, branchStockInfo, selectedBranchId]);
 
   useEffect(() => {
     let ignore = false;
@@ -139,7 +259,7 @@ export const CheckoutPage = () => {
   // Kiểm tra tồn kho thực tế khi chọn nhận tại cửa hàng (CLICK_COLLECT)
   useEffect(() => {
     if (deliveryType !== 'CLICK_COLLECT' || !selectedBranchId || items.length === 0) {
-      setBranchStockWarning('');
+      Promise.resolve().then(() => setBranchStockWarning(''));
       return;
     }
     let cancelled = false;
@@ -439,15 +559,39 @@ export const CheckoutPage = () => {
                     )}
                   </div>
 
+                  {autoSwitchedNotice && (
+                    <div className="p-3 rounded-2xl bg-amber-50 border border-amber-200 text-amber-800 text-xs flex items-start justify-between gap-2">
+                      <div className="flex items-start gap-2">
+                        <AlertCircle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+                        <span>{autoSwitchedNotice}</span>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setAutoSwitchedNotice('')}
+                        className="text-amber-600 hover:text-amber-800 font-bold text-xs cursor-pointer"
+                      >
+                        ✕
+                      </button>
+                    </div>
+                  )}
+
                   <div className="space-y-2.5">
-                    {sortedBranches.map((b) => (
+                    {sortedBranches.map((b) => {
+                      const isAvailable = b.hasEnoughStock !== false;
+                      return (
                       <div
                         key={b._id}
-                        onClick={() => handleSelectBranch(b._id)}
-                        className={`p-4 rounded-2xl border flex flex-col sm:flex-row sm:items-start justify-between gap-3 cursor-pointer transition-all ${
-                          selectedBranchId === b._id
-                            ? 'border-blue-600 bg-blue-50/40 text-blue-950 font-medium ring-1 ring-blue-600/20 shadow-xs'
-                            : 'border-slate-200 text-slate-700 hover:border-slate-300 hover:bg-slate-50/50'
+                        onClick={() => {
+                          if (!isAvailable) return;
+                          setAutoSwitchedNotice('');
+                          handleSelectBranch(b._id);
+                        }}
+                        className={`p-4 rounded-2xl border flex flex-col sm:flex-row sm:items-start justify-between gap-3 transition-all ${
+                          !isAvailable
+                            ? 'border-slate-200 bg-slate-50/70 text-slate-400 opacity-70 cursor-not-allowed'
+                            : selectedBranchId === b._id
+                              ? 'border-blue-600 bg-blue-50/40 text-blue-950 font-medium ring-1 ring-blue-600/20 shadow-xs cursor-pointer'
+                              : 'border-slate-200 text-slate-700 hover:border-slate-300 hover:bg-slate-50/50 cursor-pointer'
                         }`}
                       >
                         <div className="flex items-start gap-3 flex-1 min-w-0">
@@ -455,9 +599,14 @@ export const CheckoutPage = () => {
                             type="radio"
                             name="branchSelection"
                             value={b._id}
+                            disabled={!isAvailable}
                             checked={selectedBranchId === b._id}
-                            onChange={() => handleSelectBranch(b._id)}
-                            className="mt-1 text-blue-600 cursor-pointer"
+                            onChange={() => {
+                              if (!isAvailable) return;
+                              setAutoSwitchedNotice('');
+                              handleSelectBranch(b._id);
+                            }}
+                            className="mt-1 text-blue-600 cursor-pointer disabled:cursor-not-allowed"
                           />
                           <div className="flex-1 text-xs space-y-1">
                             <div className="font-bold flex flex-wrap items-center gap-2">
@@ -468,10 +617,22 @@ export const CheckoutPage = () => {
                                   {formatDistance(b.distanceKm)}
                                 </span>
                               )}
-                              <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-600 border border-emerald-200">
-                                Có sẵn hàng
-                              </span>
+                              {isAvailable ? (
+                                <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-600 border border-emerald-200">
+                                  Có sẵn hàng
+                                </span>
+                              ) : (
+                                <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-rose-50 text-rose-600 border border-rose-200">
+                                  Hết hàng / Không đủ máy
+                                </span>
+                              )}
                             </div>
+
+                            {!isAvailable && b.missingSkus?.length > 0 && (
+                              <p className="text-[11px] text-rose-600 font-medium">
+                                Thiếu: {b.missingSkus.join(', ')}
+                              </p>
+                            )}
 
                             {/* Full Address - Fully Visible */}
                             <div className="text-[11px] text-slate-600 flex items-start gap-1.5 leading-relaxed">
@@ -521,7 +682,8 @@ export const CheckoutPage = () => {
                           </a>
                         </div>
                       </div>
-                    ))}
+                      );
+                    })}
                   </div>
                 </div>
               )}
@@ -572,19 +734,85 @@ export const CheckoutPage = () => {
 
               {/* Địa chỉ giao hàng khi chọn Giao tận nơi */}
               {deliveryType === 'DELIVERY' && (
-                <div>
-                  <label className="block text-xs font-bold text-slate-700 mb-1.5 flex items-center gap-1.5">
-                    <MapPin className="w-3.5 h-3.5 text-slate-400" />
-                    <span>Địa chỉ nhận hàng chi tiết <span className="text-red-500">*</span></span>
-                  </label>
-                  <input
-                    type="text"
-                    value={address}
-                    onChange={(e) => setAddress(e.target.value)}
-                    placeholder="Số nhà, tên đường, Phường/Xã, Quận/Huyện, Tỉnh/Thành phố"
-                    required={deliveryType === 'DELIVERY'}
-                    className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-xs focus:outline-none focus:border-blue-500 transition-colors"
-                  />
+                <div className="space-y-3">
+                  {savedAddresses.length > 0 && (
+                    <div className="space-y-2">
+                      <div className="flex items-center justify-between">
+                        <span className="text-xs font-bold text-slate-700">
+                          Chọn từ Sổ địa chỉ đã lưu:
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setSelectedAddressIdx(null);
+                            setAddress('');
+                          }}
+                          className="text-[11px] font-semibold text-blue-600 hover:underline cursor-pointer"
+                        >
+                          + Nhập địa chỉ khác
+                        </button>
+                      </div>
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                        {savedAddresses.map((addr, idx) => {
+                          const isPicked = selectedAddressIdx === idx;
+                          return (
+                            <button
+                              key={`${addr.label || 'addr'}-${idx}`}
+                              type="button"
+                              onClick={() => {
+                                setSelectedAddressIdx(idx);
+                                if (addr.recipientName) setFullName(addr.recipientName);
+                                if (addr.phone) setPhone(addr.phone);
+                                if (addr.address) setAddress(addr.address);
+                              }}
+                              className={`p-3 rounded-xl border text-left transition-all cursor-pointer ${
+                                isPicked
+                                  ? 'border-blue-600 bg-blue-50/50 ring-1 ring-blue-600/20'
+                                  : 'border-slate-200 hover:border-slate-300 bg-slate-50/40'
+                              }`}
+                            >
+                              <div className="flex items-center justify-between gap-1 mb-1">
+                                <span className="text-[11px] font-bold text-slate-900">
+                                  {addr.label || `Địa chỉ ${idx + 1}`}
+                                </span>
+                                {addr.isDefault && (
+                                  <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-700 border border-emerald-200">
+                                    Mặc định
+                                  </span>
+                                )}
+                              </div>
+                              {(addr.recipientName || addr.phone) && (
+                                <p className="text-[11px] text-slate-600 font-medium">
+                                  {addr.recipientName || fullName} • {addr.phone || phone}
+                                </p>
+                              )}
+                              <p className="text-[11px] text-slate-500 line-clamp-2 mt-0.5">
+                                {addr.address}
+                              </p>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  )}
+
+                  <div>
+                    <label className="block text-xs font-bold text-slate-700 mb-1.5 flex items-center gap-1.5">
+                      <MapPin className="w-3.5 h-3.5 text-slate-400" />
+                      <span>Địa chỉ nhận hàng chi tiết <span className="text-red-500">*</span></span>
+                    </label>
+                    <input
+                      type="text"
+                      value={address}
+                      onChange={(e) => {
+                        setSelectedAddressIdx(null);
+                        setAddress(e.target.value);
+                      }}
+                      placeholder="Số nhà, tên đường, Phường/Xã, Quận/Huyện, Tỉnh/Thành phố"
+                      required={deliveryType === 'DELIVERY'}
+                      className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-xs focus:outline-none focus:border-blue-500 transition-colors"
+                    />
+                  </div>
                 </div>
               )}
 
@@ -795,6 +1023,13 @@ export const CheckoutPage = () => {
           </div>
         </div>
       </form>
+
+      <BranchMapModal
+        isOpen={Boolean(activeMapBranch)}
+        onClose={() => setActiveMapBranch(null)}
+        branch={activeMapBranch}
+        userCoords={userCoords}
+      />
     </div>
   );
 };

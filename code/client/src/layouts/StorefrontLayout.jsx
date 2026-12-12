@@ -110,6 +110,9 @@ export const StorefrontLayout = () => {
   const hasMoved = useRef(false);
   const syncedUserIdRef = useRef(null);
   const lastCartSnapshotRef = useRef('');
+  const userPickedBranchRef = useRef(
+    typeof window !== 'undefined' && Boolean(localStorage.getItem('techone_selected_branch'))
+  );
 
   const toCartSnapshot = (list = []) =>
     JSON.stringify(
@@ -313,7 +316,30 @@ export const StorefrontLayout = () => {
     return () => window.removeEventListener('techone-branch-changed', onBranchChanged);
   }, []);
 
+  useEffect(() => {
+    if (userPickedBranchRef.current || !userCoords || sortedBranches.length === 0) return;
+    const nearest = sortedBranches[0];
+    if (!nearest || nearest.distanceKm === null) return;
+    if (String(selectedBranch?._id) === String(nearest._id)) return;
+
+    let cancelled = false;
+    Promise.resolve().then(() => {
+      if (cancelled) return;
+      setSelectedBranch(nearest);
+      try {
+        localStorage.setItem('techone_selected_branch', JSON.stringify(nearest));
+        window.dispatchEvent(new CustomEvent('techone-branch-changed', { detail: nearest }));
+      } catch {
+        // ignore
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [userCoords, sortedBranches, selectedBranch?._id]);
+
   const handleSelectBranch = (branch) => {
+    userPickedBranchRef.current = true;
     setSelectedBranch(branch);
     setIsBranchDropdownOpen(false);
     try {
