@@ -1,6 +1,5 @@
 import { useState, useEffect, useCallback } from 'react';
 import { useSelector } from 'react-redux';
-import { useNavigate } from 'react-router-dom';
 import {
   BarChart3,
   Calendar,
@@ -50,11 +49,9 @@ const resolvePeriod = ({ type, month, quarter, year, startMonth, endMonth }) => 
 };
 
 export const AdminAnalyticsPage = () => {
-  const navigate = useNavigate();
   const authUser = useSelector((state) => state.auth?.user);
   const isSuperAdmin = authUser?.role === 'SUPER_ADMIN';
 
-  const [activeTab, setActiveTab] = useState('OVERVIEW');
   const [selectedBranch, setSelectedBranch] = useState('ALL');
   const [periodType, setPeriodType] = useState('MONTH');
   const [periodMonth, setPeriodMonth] = useState(currentMonthKey);
@@ -241,30 +238,6 @@ export const AdminAnalyticsPage = () => {
             So sánh doanh thu, lợi nhuận và chỉ số vận hành theo chi nhánh
           </p>
         </div>
-
-        <div className="flex items-center gap-2">
-          {isSuperAdmin && (
-            <div className="flex items-center gap-1 bg-slate-900 p-1 rounded-xl border border-slate-800">
-              <button
-                type="button"
-                onClick={() => setActiveTab('OVERVIEW')}
-                className={`px-3 py-1.5 rounded-lg text-xs font-bold cursor-pointer ${
-                  activeTab === 'OVERVIEW' ? 'bg-blue-600 text-white' : 'text-slate-400 hover:text-white'
-                }`}
-              >
-                Hiệu Quả Chi Nhánh
-              </button>
-              <button
-                type="button"
-                onClick={() => navigate('/portal/hq/supply-chain', { state: { activeTab: 'DEMAND' } })}
-                className="px-3 py-1.5 rounded-lg text-xs font-bold text-slate-400 hover:text-white cursor-pointer"
-              >
-                Kế Hoạch Nhập Hàng
-              </button>
-            </div>
-          )}
-
-        </div>
       </div>
 
       {errorMsg && (
@@ -273,8 +246,7 @@ export const AdminAnalyticsPage = () => {
         </div>
       )}
 
-      {activeTab === 'OVERVIEW' && (
-        <>
+      <>
           {/* Filter Bar */}
           <div className="p-3 bg-slate-900 border border-slate-800 rounded-2xl flex flex-wrap items-center gap-2.5 text-xs">
             <div className="flex items-center gap-2 bg-slate-950 px-3 py-1.5 rounded-xl border border-slate-700">
@@ -399,8 +371,7 @@ export const AdminAnalyticsPage = () => {
             onSelectRow={setSelectedPnlBranch}
           />
           <p className="text-[11px] text-slate-500">P&L dùng OPEX đã duyệt và phiếu OUT POS được phân loại là chi phí; không ghi lại cùng khoản chi ở cả hai nguồn.</p>
-        </>
-      )}
+      </>
 
       {selectedPnlBranch && (
         <PnlBranchDetailDrawer
