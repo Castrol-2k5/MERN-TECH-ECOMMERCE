@@ -71,13 +71,13 @@ export const OrderDispatchPage = () => {
           : activeTab === 'PACKING'
             ? 'PROCESSING,PACKING'
             : activeTab === 'READY'
-              ? 'READY_FOR_SHIPPING,READY_FOR_PICKUP'
+              ? 'READY_FOR_SHIPPING,READY_FOR_PICKUP,SHIPPING'
               : undefined;
 
       const [res, branchList] = await Promise.all([
         orderService.getBranchOrdersPaginated({
           orderType: 'B2C_ONLINE',
-          excludeStatuses: 'CANCELLED,RETURNED',
+          excludeStatuses: 'COMPLETED,CANCELLED,RETURNED',
           includeSummary: 'true',
           page: currentPage,
           limit: pageSize,
@@ -98,7 +98,7 @@ export const OrderDispatchPage = () => {
       setTotalItems(Number(res.meta?.total || 0));
 
       const mapped = (res.orders || [])
-        .filter((o) => !['CANCELLED', 'RETURNED'].includes(o.orderStatus))
+        .filter((o) => !['COMPLETED', 'CANCELLED', 'RETURNED'].includes(o.orderStatus))
         .map((o) => {
           const rawItems = Array.isArray(o.items) ? o.items : [];
           const totalQty = rawItems.reduce((sum, it) => sum + Number(it.quantity || 1), 0) || 1;
@@ -312,11 +312,7 @@ export const OrderDispatchPage = () => {
     if (!window.confirm(`Xác nhận đã giao / bàn giao thành công đơn ${order.orderCode}?`)) return;
     try {
       await orderService.completeOrder(order._id);
-      setOrders((prev) =>
-        prev.map((o) =>
-          o._id === order._id ? { ...o, status: 'COMPLETED', slaRemaining: 'Đã kết thúc' } : o
-        )
-      );
+      await fetchLiveOrders();
       setToastMsg({
         type: 'success',
         message: `Đã hoàn tất đơn hàng ${order.orderCode} thành công!`

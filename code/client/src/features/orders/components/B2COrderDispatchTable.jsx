@@ -64,7 +64,7 @@ export const B2COrderDispatchTable = ({
     summary?.packingCount ?? orders.filter((o) => o.status === 'PROCESSING' || o.status === 'PACKING').length;
   const readyCount =
     summary?.readyCount ??
-    orders.filter((o) => o.status === 'READY_FOR_SHIPPING' || o.status === 'READY_FOR_PICKUP').length;
+    orders.filter((o) => ['READY_FOR_SHIPPING', 'READY_FOR_PICKUP', 'SHIPPING'].includes(o.status)).length;
   const needSerialCount =
     summary?.needSerialCount ??
     orders.filter(
@@ -85,7 +85,7 @@ export const B2COrderDispatchTable = ({
           (activeTab === 'PENDING' && o.status === 'PENDING') ||
           (activeTab === 'PACKING' && (o.status === 'PROCESSING' || o.status === 'PACKING')) ||
           (activeTab === 'READY' &&
-            (o.status === 'READY_FOR_SHIPPING' || o.status === 'READY_FOR_PICKUP'));
+            ['READY_FOR_SHIPPING', 'READY_FOR_PICKUP', 'SHIPPING'].includes(o.status));
 
         const matchSearch =
           o.orderCode.toLowerCase().includes(searchTerm.toLowerCase()) ||

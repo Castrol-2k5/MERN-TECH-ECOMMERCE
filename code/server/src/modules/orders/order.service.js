@@ -717,13 +717,19 @@ export class OrderService {
 
     let summary = null;
     if (query.includeSummary === 'true') {
+      const summaryExcluded = query.excludeStatuses
+        ? String(query.excludeStatuses)
+            .split(',')
+            .map((s) => s.trim())
+            .filter(Boolean)
+        : [ORDER_STATUS.CANCELLED, ORDER_STATUS.RETURNED];
       const summaryBase = {
         ...(targetBranchId ? { branchId: targetBranchId } : {}),
         ...(query.orderType ? { orderType: query.orderType } : {}),
         ...(query.fulfillmentMethod && query.fulfillmentMethod !== 'ALL'
           ? { fulfillmentMethod: query.fulfillmentMethod }
           : {}),
-        orderStatus: { $nin: [ORDER_STATUS.CANCELLED, ORDER_STATUS.RETURNED] }
+        orderStatus: { $nin: summaryExcluded }
       };
       const slaCutoff = new Date(Date.now() - 2 * 60 * 60 * 1000);
       const [
@@ -745,7 +751,7 @@ export class OrderService {
         }),
         Order.countDocuments({
           ...summaryBase,
-          orderStatus: { $in: [ORDER_STATUS.READY_FOR_SHIPPING, ORDER_STATUS.READY_FOR_PICKUP] }
+          orderStatus: { $in: [ORDER_STATUS.READY_FOR_SHIPPING, ORDER_STATUS.READY_FOR_PICKUP, ORDER_STATUS.SHIPPING] }
         }),
         Order.countDocuments({
           ...summaryBase,
