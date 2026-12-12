@@ -499,14 +499,37 @@ export class OrderService {
     if (targetBranchId) {
       filter.branchId = targetBranchId;
     }
-    if (query.orderStatus) {
-      filter.orderStatus = query.orderStatus;
+    if (query.orderStatus && query.orderStatus !== 'ALL') {
+      const statuses = String(query.orderStatus)
+        .split(',')
+        .map((s) => s.trim())
+        .filter(Boolean);
+      if (statuses.length > 1) {
+        filter.orderStatus = { $in: statuses };
+      } else if (statuses.length === 1) {
+        filter.orderStatus = statuses[0];
+      }
+    } else if (query.excludeStatuses) {
+      const excluded = String(query.excludeStatuses)
+        .split(',')
+        .map((s) => s.trim())
+        .filter(Boolean);
+      if (excluded.length > 0) {
+        filter.orderStatus = { $nin: excluded };
+      }
     }
     if (query.orderType) {
       filter.orderType = query.orderType;
     }
-    if (query.fulfillmentMethod) {
+    if (query.fulfillmentMethod && query.fulfillmentMethod !== 'ALL') {
       filter.fulfillmentMethod = query.fulfillmentMethod;
+    }
+    if (query.slaFilter === 'OVERDUE') {
+      const slaCutoff = new Date(Date.now() - 2 * 60 * 60 * 1000);
+      filter.createdAt = { $lte: slaCutoff };
+      if (!query.orderStatus || query.orderStatus === 'ALL') {
+        filter.orderStatus = { $in: [ORDER_STATUS.PENDING, ORDER_STATUS.PROCESSING, ORDER_STATUS.PACKING] };
+      }
     }
     if (query.search && String(query.search).trim()) {
       const q = String(query.search).trim();
@@ -527,12 +550,70 @@ export class OrderService {
       .limit(limit)
       .lean();
 
+    let summary = null;
+    if (query.includeSummary === 'true') {
+      const summaryBase = {
+        ...(targetBranchId ? { branchId: targetBranchId } : {}),
+        ...(query.orderType ? { orderType: query.orderType } : {}),
+        orderStatus: { $nin: [ORDER_STATUS.CANCELLED, ORDER_STATUS.RETURNED] }
+      };
+      const slaCutoff = new Date(Date.now() - 2 * 60 * 60 * 1000);
+      const [
+        totalAll,
+        pendingCount,
+        packingCount,
+        readyCount,
+        needSerialCount,
+        clickCollectReadyCount,
+        overdueSlaCount
+      ] = await Promise.all([
+        Order.countDocuments(summaryBase),
+        Order.countDocuments({ ...summaryBase, orderStatus: ORDER_STATUS.PENDING }),
+        Order.countDocuments({
+          ...summaryBase,
+          orderStatus: { $in: [ORDER_STATUS.PROCESSING, ORDER_STATUS.PACKING] }
+        }),
+        Order.countDocuments({
+          ...summaryBase,
+          orderStatus: { $in: [ORDER_STATUS.READY_FOR_SHIPPING, ORDER_STATUS.READY_FOR_PICKUP] }
+        }),
+        Order.countDocuments({
+          ...summaryBase,
+          orderStatus: { $in: [ORDER_STATUS.PENDING, ORDER_STATUS.PROCESSING, ORDER_STATUS.PACKING] },
+          $or: [
+            { 'items.serialsAssigned': { $exists: false } },
+            { 'items.serialsAssigned': { $size: 0 } }
+          ]
+        }),
+        Order.countDocuments({
+          ...summaryBase,
+          fulfillmentMethod: FULFILLMENT_METHODS.CLICK_COLLECT,
+          orderStatus: { $ne: ORDER_STATUS.COMPLETED }
+        }),
+        Order.countDocuments({
+          ...summaryBase,
+          orderStatus: { $in: [ORDER_STATUS.PENDING, ORDER_STATUS.PROCESSING, ORDER_STATUS.PACKING] },
+          createdAt: { $lte: slaCutoff }
+        })
+      ]);
+      summary = {
+        totalAll,
+        pendingCount,
+        packingCount,
+        readyCount,
+        needSerialCount,
+        clickCollectReadyCount,
+        overdueSlaCount
+      };
+    }
+
     return {
       orders,
       total,
       page,
       limit,
-      totalPages: Math.ceil(total / limit)
+      totalPages: Math.max(1, Math.ceil(total / limit)),
+      ...(summary ? { summary } : {})
     };
   }
 
@@ -742,6 +823,13 @@ export class OrderService {
     if (![ORDER_STATUS.PENDING, ORDER_STATUS.PROCESSING].includes(order.orderStatus)) {
       throw new AppError('Chỉ có thể điều phối đơn hàng đang ở trạng thái PENDING hoặc PROCESSING.', 400, 'INVALID_ORDER_STATUS');
     }
+    if (order.fulfillmentMethod === FULFILLMENT_METHODS.CLICK_COLLECT) {
+      throw new AppError(
+        'Đơn nhận tại cửa hàng (Click & Collect) do khách hàng tự chọn chi nhánh nên không thể điều phối sang chi nhánh khác.',
+        400,
+        'CLICK_COLLECT_ALLOCATION_FORBIDDEN'
+      );
+    }
 
     const branch = await Branch.findById(branchId).lean();
     if (!branch || !branch.isActive) {
@@ -760,25 +848,31 @@ export class OrderService {
             productSkuId: item.productSkuId
           }).lean();
 
-          if (targetInv) {
-            const updateRes = await BranchInventory.updateOne(
-              {
-                branchId: newBranchId,
-                productSkuId: item.productSkuId,
-                quantity: { $gte: item.quantity }
-              },
-              { $inc: { quantity: -item.quantity } }
+          if (!targetInv) {
+            throw new AppError(
+              `Sản phẩm '${item.productName}' (${item.sku}) chưa có tồn kho tại chi nhánh điều phối mới.`,
+              409,
+              'PRODUCT_OUT_OF_STOCK'
             );
-
-            if (updateRes.modifiedCount === 0) {
-              throw new AppError(
-                `Sản phẩm '${item.productName}' (${item.sku}) không đủ tồn kho tại chi nhánh điều phối mới.`,
-                409,
-                'PRODUCT_OUT_OF_STOCK'
-              );
-            }
-            deductedNew.push({ branchId: newBranchId, productSkuId: item.productSkuId, quantity: item.quantity });
           }
+
+          const updateRes = await BranchInventory.updateOne(
+            {
+              branchId: newBranchId,
+              productSkuId: item.productSkuId,
+              quantity: { $gte: item.quantity }
+            },
+            { $inc: { quantity: -item.quantity } }
+          );
+
+          if (updateRes.modifiedCount === 0) {
+            throw new AppError(
+              `Sản phẩm '${item.productName}' (${item.sku}) không đủ tồn kho tại chi nhánh điều phối mới.`,
+              409,
+              'PRODUCT_OUT_OF_STOCK'
+            );
+          }
+          deductedNew.push({ branchId: newBranchId, productSkuId: item.productSkuId, quantity: item.quantity });
         }
 
         // Hoàn trả tồn kho cho chi nhánh cũ (nếu có bản ghi BranchInventory tại chi nhánh cũ)

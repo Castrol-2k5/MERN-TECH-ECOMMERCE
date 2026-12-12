@@ -44,6 +44,20 @@ export const orderService = {
     }
   },
 
+  getBranchOrdersPaginated: async (params = {}) => {
+    const cleanParams = Object.fromEntries(
+      Object.entries(params).filter(([, v]) => v !== undefined && v !== null && v !== '' && v !== 'ALL')
+    );
+    const queryString = new URLSearchParams(cleanParams).toString();
+    const endpoint = `/orders/branch${queryString ? `?${queryString}` : ''}`;
+    const response = await axiosClient.get(endpoint);
+    return {
+      orders: response?.data?.orders || [],
+      summary: response?.data?.summary || null,
+      meta: response?.meta || { page: 1, limit: 10, total: 0, totalPages: 1 }
+    };
+  },
+
   getOrderById: async (orderId, params = {}) => {
     const orders = await orderService.getBranchOrders({ limit: 200, ...params });
     return (orders || []).find((o) => String(o._id) === String(orderId)) || null;

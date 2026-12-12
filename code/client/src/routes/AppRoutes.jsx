@@ -76,7 +76,6 @@ export const AppRoutes = () => {
           <Route path="my-performance" element={<MyPerformancePage />} />
           <Route path="manager/approvals" element={<ManagerApprovalsPage />} />
           <Route path="branch/roster" element={<BranchRosterPage />} />
-          <Route path="admin/orders-dispatch" element={<OrderDispatchPage />} />
 
           {/* Branch Manager & Super Admin Operations */}
           <Route element={<RoleProtectedRoute allowedRoles={['BRANCH_MANAGER', 'SUPER_ADMIN']} />}>
@@ -91,6 +90,7 @@ export const AppRoutes = () => {
 
           {/* HQ Administration & Operations (SUPER_ADMIN Only) */}
           <Route element={<RoleProtectedRoute allowedRoles={['SUPER_ADMIN']} />}>
+            <Route path="admin/orders-dispatch" element={<OrderDispatchPage />} />
             <Route path="hq/command-center" element={<HqCommandCenterPage />} />
             <Route path="hq/procurement" element={<HqProcurementPage />} />
             <Route path="hq/supply-chain" element={<HqSupplyChainPage />} />

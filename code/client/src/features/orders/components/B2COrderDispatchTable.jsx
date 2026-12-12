@@ -1,55 +1,97 @@
 import { useState } from 'react';
-import { 
-  Package, 
-  Clock, 
-  MapPin, 
-  Send, 
-  Search, 
+import {
+  Package,
+  Clock,
+  MapPin,
+  Send,
+  Search,
   QrCode,
   Truck,
   Printer,
-  CheckCircle2
+  CheckCircle2,
+  Loader2
 } from 'lucide-react';
+import DataTablePagination from '../../../components/common/DataTablePagination';
 
 export const B2COrderDispatchTable = ({
   orders = [],
+  summary = null,
+  loading = false,
+  branches = [],
   userRole = 'SUPER_ADMIN',
+  activeTab: controlledTab,
+  onTabChange,
+  searchTerm: controlledSearch,
+  onSearchChange,
+  branchFilter = 'ALL',
+  onBranchFilterChange,
+  slaFilter = 'ALL',
+  onSlaFilterChange,
+  currentPage = 1,
+  pageSize = 10,
+  totalItems,
+  onPageChange,
+  onPageSizeChange,
   onSelectOrder,
   onOpenAllocationModal,
   onOpenSerialDrawer,
   onOpenPickPackModal,
   onCompleteOrder
 }) => {
-  const [activeTab, setActiveTab] = useState('ALL'); // 'ALL' | 'PENDING' | 'PACKING' | 'READY'
-  const [searchTerm, setSearchTerm] = useState('');
+  const [localTab, setLocalTab] = useState('ALL');
+  const [localSearch, setLocalSearch] = useState('');
+  const activeTab = controlledTab ?? localTab;
+  const searchTerm = controlledSearch ?? localSearch;
+
+  const handleTabChange = (tab) => {
+    if (onTabChange) onTabChange(tab);
+    else setLocalTab(tab);
+  };
+
+  const handleSearchChange = (val) => {
+    if (onSearchChange) onSearchChange(val);
+    else setLocalSearch(val);
+  };
 
   const formatVnd = (num) =>
     new Intl.NumberFormat('vi-VN', { style: 'currency', currency: 'VND' }).format(num || 0);
 
-  const pendingCount = orders.filter((o) => o.status === 'PENDING').length;
-  const packingCount = orders.filter((o) => o.status === 'PROCESSING' || o.status === 'PACKING').length;
-  const readyCount = orders.filter((o) => o.status === 'READY_FOR_SHIPPING' || o.status === 'READY_FOR_PICKUP').length;
-  const needSerialCount = orders.filter(
-    (o) => ['PENDING', 'PROCESSING', 'PACKING'].includes(o.status) && (!o.serials || o.serials.length === 0)
-  ).length;
-  const clickCollectReadyCount = orders.filter(
-    (o) => o.fulfillmentMethod === 'CLICK_COLLECT' && !['COMPLETED', 'CANCELLED', 'RETURNED'].includes(o.status)
-  ).length;
+  const totalAll = summary?.totalAll ?? orders.length;
+  const pendingCount = summary?.pendingCount ?? orders.filter((o) => o.status === 'PENDING').length;
+  const packingCount =
+    summary?.packingCount ?? orders.filter((o) => o.status === 'PROCESSING' || o.status === 'PACKING').length;
+  const readyCount =
+    summary?.readyCount ??
+    orders.filter((o) => o.status === 'READY_FOR_SHIPPING' || o.status === 'READY_FOR_PICKUP').length;
+  const needSerialCount =
+    summary?.needSerialCount ??
+    orders.filter(
+      (o) => ['PENDING', 'PROCESSING', 'PACKING'].includes(o.status) && (!o.serials || o.serials.length === 0)
+    ).length;
+  const clickCollectReadyCount =
+    summary?.clickCollectReadyCount ??
+    orders.filter(
+      (o) => o.fulfillmentMethod === 'CLICK_COLLECT' && !['COMPLETED', 'CANCELLED', 'RETURNED'].includes(o.status)
+    ).length;
 
-  const filteredOrders = orders.filter((o) => {
-    const matchTab =
-      activeTab === 'ALL' ||
-      (activeTab === 'PENDING' && o.status === 'PENDING') ||
-      (activeTab === 'PACKING' && (o.status === 'PROCESSING' || o.status === 'PACKING')) ||
-      (activeTab === 'READY' && o.status === 'READY_FOR_SHIPPING');
+  const isServerDriven = Boolean(onTabChange || onPageChange);
+  const filteredOrders = isServerDriven
+    ? orders
+    : orders.filter((o) => {
+        const matchTab =
+          activeTab === 'ALL' ||
+          (activeTab === 'PENDING' && o.status === 'PENDING') ||
+          (activeTab === 'PACKING' && (o.status === 'PROCESSING' || o.status === 'PACKING')) ||
+          (activeTab === 'READY' &&
+            (o.status === 'READY_FOR_SHIPPING' || o.status === 'READY_FOR_PICKUP'));
 
-    const matchSearch =
-      o.orderCode.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      o.customerName?.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      o.phone?.includes(searchTerm);
+        const matchSearch =
+          o.orderCode.toLowerCase().includes(searchTerm.toLowerCase()) ||
+          o.customerName?.toLowerCase().includes(searchTerm.toLowerCase()) ||
+          o.phone?.includes(searchTerm);
 
-    return matchTab && matchSearch;
-  });
+        return matchTab && matchSearch;
+      });
 
   return (
     <div className="space-y-4 text-slate-100">
@@ -96,18 +138,18 @@ export const B2COrderDispatchTable = ({
           <div className="flex items-center gap-1 overflow-x-auto no-scrollbar">
             <button
               type="button"
-              onClick={() => setActiveTab('ALL')}
+              onClick={() => handleTabChange('ALL')}
               className={`px-3 py-1.5 rounded-xl text-xs font-semibold transition-all cursor-pointer ${
                 activeTab === 'ALL'
                   ? 'bg-blue-600 text-white shadow-md shadow-blue-500/20'
                   : 'bg-slate-800 text-slate-400 hover:text-white'
               }`}
             >
-              Tất cả ({orders.length})
+              Tất cả ({totalAll})
             </button>
             <button
               type="button"
-              onClick={() => setActiveTab('PENDING')}
+              onClick={() => handleTabChange('PENDING')}
               className={`px-3 py-1.5 rounded-xl text-xs font-semibold transition-all cursor-pointer ${
                 activeTab === 'PENDING'
                   ? 'bg-amber-600 text-white shadow-md shadow-amber-500/20'
@@ -118,7 +160,7 @@ export const B2COrderDispatchTable = ({
             </button>
             <button
               type="button"
-              onClick={() => setActiveTab('PACKING')}
+              onClick={() => handleTabChange('PACKING')}
               className={`px-3 py-1.5 rounded-xl text-xs font-semibold transition-all cursor-pointer ${
                 activeTab === 'PACKING'
                   ? 'bg-blue-600 text-white shadow-md shadow-blue-500/20'
@@ -129,7 +171,7 @@ export const B2COrderDispatchTable = ({
             </button>
             <button
               type="button"
-              onClick={() => setActiveTab('READY')}
+              onClick={() => handleTabChange('READY')}
               className={`px-3 py-1.5 rounded-xl text-xs font-semibold transition-all cursor-pointer ${
                 activeTab === 'READY'
                   ? 'bg-emerald-600 text-white shadow-md shadow-emerald-500/20'
@@ -140,15 +182,45 @@ export const B2COrderDispatchTable = ({
             </button>
           </div>
 
-          <div className="relative max-w-xs w-full">
-            <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-2.5 pointer-events-none" />
-            <input
-              type="text"
-              value={searchTerm}
-              onChange={(e) => setSearchTerm(e.target.value)}
-              placeholder="Tìm mã đơn, tên khách..."
-              className="w-full pl-8 pr-3 py-1.5 bg-slate-950 border border-slate-700 rounded-xl text-xs text-slate-200 focus:outline-none focus:border-blue-500"
-            />
+          <div className="flex flex-wrap items-center gap-2">
+            {onBranchFilterChange && branches.length > 0 && (
+              <select
+                value={branchFilter}
+                onChange={(e) => onBranchFilterChange(e.target.value)}
+                className="px-2.5 py-1.5 bg-slate-950 border border-slate-700 rounded-xl text-xs text-slate-200 font-semibold cursor-pointer"
+              >
+                <option value="ALL">Tất cả chi nhánh</option>
+                {branches.map((b) => (
+                  <option key={b._id} value={b._id}>
+                    {b.name || b.branchName}
+                  </option>
+                ))}
+              </select>
+            )}
+
+            {onSlaFilterChange && (
+              <select
+                value={slaFilter}
+                onChange={(e) => onSlaFilterChange(e.target.value)}
+                className="px-2.5 py-1.5 bg-slate-950 border border-slate-700 rounded-xl text-xs text-slate-200 font-semibold cursor-pointer"
+              >
+                <option value="ALL">Mọi SLA</option>
+                <option value="OVERDUE">
+                  Quá hạn SLA ({summary?.overdueSlaCount ?? 0})
+                </option>
+              </select>
+            )}
+
+            <div className="relative w-56">
+              <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-2.5 pointer-events-none" />
+              <input
+                type="text"
+                value={searchTerm}
+                onChange={(e) => handleSearchChange(e.target.value)}
+                placeholder="Tìm mã đơn, tên khách, SĐT..."
+                className="w-full pl-8 pr-3 py-1.5 bg-slate-950 border border-slate-700 rounded-xl text-xs text-slate-200 focus:outline-none focus:border-blue-500"
+              />
+            </div>
           </div>
         </div>
 
@@ -168,7 +240,16 @@ export const B2COrderDispatchTable = ({
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-800/60 font-medium">
-              {filteredOrders.length === 0 ? (
+              {loading ? (
+                <tr>
+                  <td colSpan="8" className="py-12 text-center text-slate-400">
+                    <div className="inline-flex items-center gap-2">
+                      <Loader2 className="w-4 h-4 animate-spin text-blue-400" />
+                      <span>Đang tải danh sách đơn hàng B2C...</span>
+                    </div>
+                  </td>
+                </tr>
+              ) : filteredOrders.length === 0 ? (
                 <tr>
                   <td colSpan="8" className="py-10 text-center text-slate-500">
                     Không có đơn hàng B2C nào trong danh mục này
@@ -176,7 +257,11 @@ export const B2COrderDispatchTable = ({
                 </tr>
               ) : (
                 filteredOrders.map((order) => {
-                  const isUrgent = order.slaRemaining?.startsWith('00:1') || order.slaRemaining?.startsWith('00:0');
+                  const isOverdue = order.slaRemaining === 'Quá hạn SLA';
+                  const isUrgent =
+                    isOverdue ||
+                    order.slaRemaining?.startsWith('00:1') ||
+                    order.slaRemaining?.startsWith('00:0');
 
                   return (
                     <tr
@@ -238,11 +323,28 @@ export const B2COrderDispatchTable = ({
                             Sẵn sàng giao
                           </span>
                         )}
+                        {order.status === 'READY_FOR_PICKUP' && (
+                          <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-cyan-500/20 text-cyan-300 border border-cyan-500/30">
+                            Chờ khách nhận
+                          </span>
+                        )}
+                        {order.status === 'SHIPPING' && (
+                          <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-indigo-500/20 text-indigo-300 border border-indigo-500/30">
+                            Đang giao hàng
+                          </span>
+                        )}
+                        {order.status === 'COMPLETED' && (
+                          <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-950 text-emerald-300 border border-emerald-500/30">
+                            Hoàn tất
+                          </span>
+                        )}
                       </td>
 
                       <td className="py-3 px-4 text-right">
                         <div className="flex items-center justify-end gap-1.5">
-                          {userRole === 'SUPER_ADMIN' && (order.status === 'PENDING' || order.status === 'PROCESSING') && (
+                          {userRole === 'SUPER_ADMIN' &&
+                            order.fulfillmentMethod !== 'CLICK_COLLECT' &&
+                            (order.status === 'PENDING' || order.status === 'PROCESSING') && (
                             <button
                               type="button"
                               onClick={(e) => {
@@ -310,6 +412,18 @@ export const B2COrderDispatchTable = ({
             </tbody>
           </table>
         </div>
+
+        {onPageChange && (
+          <DataTablePagination
+            currentPage={currentPage}
+            pageSize={pageSize}
+            totalItems={totalItems ?? filteredOrders.length}
+            onPageChange={onPageChange}
+            onPageSizeChange={onPageSizeChange}
+            variant="dark"
+            itemLabel="đơn hàng B2C"
+          />
+        )}
       </div>
     </div>
   );

@@ -30,8 +30,17 @@ function computeSlaRemaining(order) {
 export const OrderDispatchPage = () => {
   const authUser = useSelector((state) => state.auth?.user);
   const [orders, setOrders] = useState([]);
+  const [summary, setSummary] = useState(null);
   const [branches, setBranches] = useState([]);
   const [candidateBranches, setCandidateBranches] = useState([]);
+  const [activeTab, setActiveTab] = useState('ALL');
+  const [searchTerm, setSearchTerm] = useState('');
+  const [branchFilter, setBranchFilter] = useState('ALL');
+  const [slaFilter, setSlaFilter] = useState('ALL');
+  const [currentPage, setCurrentPage] = useState(1);
+  const [pageSize, setPageSize] = useState(10);
+  const [totalItems, setTotalItems] = useState(0);
+  const [loading, setLoading] = useState(true);
   const [allocationOrder, setAllocationOrder] = useState(null);
   const [serialAssignOrder, setSerialAssignOrder] = useState(null);
   const [pickPackOrder, setPickPackOrder] = useState(null);
@@ -39,15 +48,39 @@ export const OrderDispatchPage = () => {
 
   const fetchLiveOrders = useCallback(async () => {
     try {
-      const [liveList, branchList] = await Promise.all([
-        orderService.getBranchOrders({ orderType: 'B2C_ONLINE', limit: 100 }),
+      setLoading(true);
+      const statusParam =
+        activeTab === 'PENDING'
+          ? 'PENDING'
+          : activeTab === 'PACKING'
+            ? 'PROCESSING,PACKING'
+            : activeTab === 'READY'
+              ? 'READY_FOR_SHIPPING,READY_FOR_PICKUP'
+              : undefined;
+
+      const [res, branchList] = await Promise.all([
+        orderService.getBranchOrdersPaginated({
+          orderType: 'B2C_ONLINE',
+          excludeStatuses: 'CANCELLED,RETURNED',
+          includeSummary: 'true',
+          page: currentPage,
+          limit: pageSize,
+          ...(branchFilter !== 'ALL' ? { branchId: branchFilter } : {}),
+          ...(statusParam ? { orderStatus: statusParam } : {}),
+          ...(slaFilter === 'OVERDUE' ? { slaFilter: 'OVERDUE' } : {}),
+          ...(searchTerm.trim() ? { search: searchTerm.trim() } : {})
+        }),
         branchService.getBranches()
       ]);
 
-      const retailBranches = (branchList || []).filter((b) => !b.isHeadquarter && b.branchCode !== 'BR-HQ');
-      setBranches(retailBranches.length > 0 ? retailBranches : branchList || []);
+      const retailBranches = (branchList || []).filter(
+        (b) => b.isActive !== false && !b.isHeadquarter && b.branchCode !== 'BR-HQ'
+      );
+      setBranches(retailBranches.length > 0 ? retailBranches : (branchList || []).filter((b) => b.isActive !== false));
+      setSummary(res.summary || null);
+      setTotalItems(Number(res.meta?.total || 0));
 
-      const mapped = (liveList || [])
+      const mapped = (res.orders || [])
         .filter((o) => !['CANCELLED', 'RETURNED'].includes(o.orderStatus))
         .map((o) => {
           const rawItems = Array.isArray(o.items) ? o.items : [];
@@ -89,31 +122,76 @@ export const OrderDispatchPage = () => {
       setOrders(mapped);
     } catch (err) {
       setOrders([]);
+      setTotalItems(0);
       setToastMsg({
         type: 'error',
         message: 'Không thể tải danh sách đơn hàng B2C: ' + (err.response?.data?.message || err.message)
       });
+    } finally {
+      setLoading(false);
     }
-  }, []);
+  }, [activeTab, branchFilter, currentPage, pageSize, searchTerm, slaFilter]);
 
   useEffect(() => {
     if (!allocationOrder) return;
     let ignore = false;
 
     const loadStockForOrder = async () => {
-      const skuId = allocationOrder.productSkuId;
-      if (!skuId) {
+      const rawItems = Array.isArray(allocationOrder.items) && allocationOrder.items.length > 0
+        ? allocationOrder.items
+        : allocationOrder.productSkuId
+          ? [{ productSkuId: allocationOrder.productSkuId, quantity: allocationOrder.quantity || 1, sku: allocationOrder.sku }]
+          : [];
+
+      const requiredBySku = new Map();
+      for (const it of rawItems) {
+        if (!it.productSkuId) continue;
+        const key = String(it.productSkuId);
+        const prev = requiredBySku.get(key) || { skuId: key, sku: it.sku || '', quantity: 0 };
+        prev.quantity += Number(it.quantity || 1);
+        requiredBySku.set(key, prev);
+      }
+
+      const skuEntries = Array.from(requiredBySku.values());
+      if (skuEntries.length === 0) {
         setCandidateBranches(branches);
         return;
       }
+
       try {
-        const stockList = await inventoryService.getBranchesWithSkuStock(skuId);
+        const stockLists = await Promise.all(
+          skuEntries.map((entry) =>
+            inventoryService.getBranchesWithSkuStock(entry.skuId).catch(() => [])
+          )
+        );
         if (!ignore) {
-          const stockMap = new Map(stockList.map((s) => [String(s.branchId), s.quantity]));
-          const enriched = branches.map((b) => ({
-            ...b,
-            stockAvailable: stockMap.has(String(b._id)) ? stockMap.get(String(b._id)) : 0
+          const skuStockMaps = skuEntries.map((entry, idx) => ({
+            ...entry,
+            map: new Map((stockLists[idx] || []).map((s) => [String(s.branchId), Number(s.quantity || 0)]))
           }));
+
+          const enriched = branches.map((b) => {
+            const bKey = String(b._id);
+            let minAvailable = Infinity;
+            let hasEnoughStock = true;
+            const missingSkus = [];
+
+            for (const entry of skuStockMaps) {
+              const qty = entry.map.get(bKey) || 0;
+              if (qty < minAvailable) minAvailable = qty;
+              if (qty < entry.quantity) {
+                hasEnoughStock = false;
+                missingSkus.push(`${entry.sku || 'SKU'} (cần ${entry.quantity}, còn ${qty})`);
+              }
+            }
+
+            return {
+              ...b,
+              stockAvailable: minAvailable === Infinity ? 0 : minAvailable,
+              hasEnoughStock,
+              missingSkus
+            };
+          });
           setCandidateBranches(enriched);
         }
       } catch {
@@ -122,31 +200,7 @@ export const OrderDispatchPage = () => {
     };
 
     loadStockForOrder();
-    const handleCompleteDelivery = async (order) => {
-    if (!order?._id) return;
-    if (!window.confirm(`Xác nhận đã giao / bàn giao thành công đơn ${order.orderCode}?`)) return;
-    try {
-      await orderService.completeOrder(order._id);
-      setOrders((prev) =>
-        prev.map((o) =>
-          o._id === order._id ? { ...o, status: 'COMPLETED', slaRemaining: 'Đã kết thúc' } : o
-        )
-      );
-      setToastMsg({
-        type: 'success',
-        message: `Đã hoàn tất đơn hàng ${order.orderCode} thành công!`
-      });
-    } catch (err) {
-      setToastMsg({
-        type: 'error',
-        message: 'Lỗi xác nhận giao hàng: ' + (err.response?.data?.error?.message || err.response?.data?.message || err.message)
-      });
-    } finally {
-      setTimeout(() => setToastMsg(null), 3500);
-    }
-  };
-
-  return () => {
+    return () => {
       ignore = true;
     };
   }, [allocationOrder, branches]);
@@ -159,31 +213,7 @@ export const OrderDispatchPage = () => {
       }
     };
     init();
-    const handleCompleteDelivery = async (order) => {
-    if (!order?._id) return;
-    if (!window.confirm(`Xác nhận đã giao / bàn giao thành công đơn ${order.orderCode}?`)) return;
-    try {
-      await orderService.completeOrder(order._id);
-      setOrders((prev) =>
-        prev.map((o) =>
-          o._id === order._id ? { ...o, status: 'COMPLETED', slaRemaining: 'Đã kết thúc' } : o
-        )
-      );
-      setToastMsg({
-        type: 'success',
-        message: `Đã hoàn tất đơn hàng ${order.orderCode} thành công!`
-      });
-    } catch (err) {
-      setToastMsg({
-        type: 'error',
-        message: 'Lỗi xác nhận giao hàng: ' + (err.response?.data?.error?.message || err.response?.data?.message || err.message)
-      });
-    } finally {
-      setTimeout(() => setToastMsg(null), 3500);
-    }
-  };
-
-  return () => {
+    return () => {
       isMounted = false;
     };
   }, [fetchLiveOrders]);
@@ -194,14 +224,8 @@ export const OrderDispatchPage = () => {
       if (target?._id) {
         await orderService.allocateOrder(target._id, branch._id || branch.id);
       }
-      setOrders((prev) =>
-        prev.map((o) =>
-          o.orderCode === orderCode
-            ? { ...o, status: 'PROCESSING', assignedBranchName: branch.name }
-            : o
-        )
-      );
       setAllocationOrder(null);
+      await fetchLiveOrders();
       setToastMsg({
         type: 'success',
         message: `Đã điều phối đơn hàng ${orderCode} sang ${branch.name} thành công!`
@@ -322,6 +346,37 @@ export const OrderDispatchPage = () => {
 
       <B2COrderDispatchTable
         orders={orders}
+        summary={summary}
+        loading={loading}
+        branches={branches}
+        activeTab={activeTab}
+        onTabChange={(tab) => {
+          setActiveTab(tab);
+          setCurrentPage(1);
+        }}
+        searchTerm={searchTerm}
+        onSearchChange={(val) => {
+          setSearchTerm(val);
+          setCurrentPage(1);
+        }}
+        branchFilter={branchFilter}
+        onBranchFilterChange={(val) => {
+          setBranchFilter(val);
+          setCurrentPage(1);
+        }}
+        slaFilter={slaFilter}
+        onSlaFilterChange={(val) => {
+          setSlaFilter(val);
+          setCurrentPage(1);
+        }}
+        currentPage={currentPage}
+        pageSize={pageSize}
+        totalItems={totalItems}
+        onPageChange={setCurrentPage}
+        onPageSizeChange={(newSize) => {
+          setPageSize(newSize);
+          setCurrentPage(1);
+        }}
         userRole={authUser?.role}
         onOpenAllocationModal={(order) => setAllocationOrder(order)}
         onOpenSerialDrawer={(order) => setSerialAssignOrder(order)}
