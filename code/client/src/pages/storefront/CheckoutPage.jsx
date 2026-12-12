@@ -30,8 +30,23 @@ import {
 } from 'lucide-react';
 import { clearCart } from '../../store/slices/cartSlice.js';
 import { branchService } from '../../features/branches/services/branchService.js';
+import { cartService } from '../../features/cart/services/cartService.js';
 import { orderService } from '../../features/orders/services/orderService.js';
 import { toB2cCheckoutPayload } from '../../features/orders/services/orderAdapter.js';
+
+const getSavedBranchId = () => {
+  try {
+    const raw = localStorage.getItem('techone_selected_branch') || '';
+    if (!raw) return '';
+    if (raw.startsWith('{')) {
+      const parsed = JSON.parse(raw);
+      return parsed?._id || '';
+    }
+    return raw;
+  } catch {
+    return '';
+  }
+};
 
 export const CheckoutPage = () => {
   const dispatch = useDispatch();
@@ -39,7 +54,7 @@ export const CheckoutPage = () => {
   const [searchParams] = useSearchParams();
 
   const urlMode = searchParams.get('mode');
-  const urlBranchId = searchParams.get('branchId') || localStorage.getItem('techone_selected_branch') || '';
+  const urlBranchId = searchParams.get('branchId') || getSavedBranchId();
 
   const { items, totalAmount, totalQuantity } = useSelector((state) => state.cart);
   const authUser = useSelector((state) => state.auth?.user);
@@ -94,16 +109,20 @@ export const CheckoutPage = () => {
   // UI state
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
+  const [branchStockWarning, setBranchStockWarning] = useState('');
 
   useEffect(() => {
     let ignore = false;
     const fetchBranches = async () => {
       try {
         const list = await branchService.getBranches();
-        if (!ignore && list && list.length > 0) {
-          setBranches(list);
-          const found = list.find((b) => b._id === urlBranchId);
-          const activeId = found ? found._id : list[0]._id;
+        const retailBranches = (Array.isArray(list) ? list : []).filter(
+          (b) => !b.isHeadquarter && b.branchCode !== 'BR-HQ' && b.isActive !== false
+        );
+        if (!ignore && retailBranches.length > 0) {
+          setBranches(retailBranches);
+          const found = retailBranches.find((b) => b._id === urlBranchId);
+          const activeId = found ? found._id : retailBranches[0]._id;
           setSelectedBranchId(activeId);
         }
       } catch (err) {
@@ -117,9 +136,47 @@ export const CheckoutPage = () => {
     };
   }, [urlBranchId]);
 
+  // Kiểm tra tồn kho thực tế khi chọn nhận tại cửa hàng (CLICK_COLLECT)
+  useEffect(() => {
+    if (deliveryType !== 'CLICK_COLLECT' || !selectedBranchId || items.length === 0) {
+      setBranchStockWarning('');
+      return;
+    }
+    let cancelled = false;
+    cartService
+      .previewCart(items, selectedBranchId)
+      .then((preview) => {
+        if (cancelled) return;
+        if (preview?.hasStockIssue) {
+          const outItems = (preview.items || [])
+            .filter((it) => !it.isActive || Number(it.availableStock || 0) < Number(it.quantity || 1))
+            .map((it) => `${it.productName || it.sku} (còn ${it.availableStock || 0})`);
+          setBranchStockWarning(
+            `Showroom đang chọn không đủ tồn kho cho: ${outItems.join(', ')}. Vui lòng chọn showroom khác hoặc chuyển sang Giao tận nơi.`
+          );
+        } else {
+          setBranchStockWarning('');
+        }
+      })
+      .catch(() => {
+        if (!cancelled) setBranchStockWarning('');
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [deliveryType, selectedBranchId, items]);
+
   const handleSelectBranch = (branchId) => {
     setSelectedBranchId(branchId);
-    localStorage.setItem('techone_selected_branch', branchId);
+    const branchObj = branches.find((b) => b._id === branchId);
+    try {
+      localStorage.setItem('techone_selected_branch', branchObj ? JSON.stringify(branchObj) : branchId);
+      if (branchObj) {
+        window.dispatchEvent(new CustomEvent('techone-branch-changed', { detail: branchObj }));
+      }
+    } catch {
+      // ignore
+    }
   };
 
   const formatPrice = (val) => {
@@ -205,8 +262,9 @@ export const CheckoutPage = () => {
       });
     } catch (err) {
       setError(
-        err.response?.data?.message ||
-          err.message ||
+        err?.response?.data?.error?.message ||
+          err?.response?.data?.message ||
+          err?.message ||
           'Không thể hoàn tất đặt hàng. Vui lòng kiểm tra lại kết nối hoặc tồn kho chi nhánh.'
       );
     } finally {
@@ -265,10 +323,10 @@ export const CheckoutPage = () => {
       </div>
 
       {/* Error Alert */}
-      {error && (
+      {(error || branchStockWarning) && (
         <div className="mb-6 p-4 rounded-2xl bg-red-50 border border-red-200 flex items-start gap-3 text-xs text-red-700">
           <AlertCircle className="w-5 h-5 shrink-0 text-red-500 mt-0.5" />
-          <div className="flex-1 font-medium">{error}</div>
+          <div className="flex-1 font-medium">{error || branchStockWarning}</div>
         </div>
       )}
 

@@ -111,7 +111,7 @@ describe('Seed Script Smoke Test: Full 3-Tier Expansion Data', () => {
 
     // Kiểm tra dữ liệu Customer Omnichannel (Gói 1 - Gói 4)
     const [cusOrdersRes, cusCartRes, cusReviewsRes, cusSupportRes, branchKpiRes, recsRes] = await Promise.all([
-      request(app).get('/api/v1/orders/my-orders').set('Authorization', `Bearer ${cusToken}`),
+      request(app).get('/api/v1/orders/my-orders?limit=50').set('Authorization', `Bearer ${cusToken}`),
       request(app).get('/api/v1/cart').set('Authorization', `Bearer ${cusToken}`),
       request(app).get('/api/v1/reviews/my-reviews').set('Authorization', `Bearer ${cusToken}`),
       request(app).get('/api/v1/complaints/my-requests').set('Authorization', `Bearer ${cusToken}`),

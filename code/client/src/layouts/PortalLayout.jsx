@@ -20,11 +20,12 @@ import {
   Coins,
   CreditCard,
   Users,
-  ClipboardCheck,
   AlertTriangle,
   Calendar,
   BellRing,
-  ChevronDown
+  ChevronDown,
+  KeyRound,
+  CheckCircle2
 } from 'lucide-react';
 import { logout } from '../store/slices/authSlice.js';
 import { clearCart } from '../store/slices/posCartSlice.js';
@@ -33,11 +34,19 @@ import ErrorBoundary from '../components/common/ErrorBoundary.jsx';
 import OrderAlertBell from '../features/orders/components/OrderAlertBell.jsx';
 import ApprovalAlertBell from '../features/approvals/components/ApprovalAlertBell.jsx';
 import posShiftService from '../features/pos/services/posShiftService.js';
+import { userService } from '../features/users/services/userService.js';
 
 export const PortalLayout = () => {
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [branchMonitorOpen, setBranchMonitorOpen] = useState(false);
   const [loggingOut, setLoggingOut] = useState(false);
+  const [pwdModalOpen, setPwdModalOpen] = useState(false);
+  const [currentPassword, setCurrentPassword] = useState('');
+  const [newPassword, setNewPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
+  const [pwdLoading, setPwdLoading] = useState(false);
+  const [pwdError, setPwdError] = useState('');
+  const [pwdSuccess, setPwdSuccess] = useState('');
   const location = useLocation();
   const navigate = useNavigate();
   const dispatch = useDispatch();
@@ -127,7 +136,7 @@ export const PortalLayout = () => {
     {
       to: '/portal/inventory',
       label: 'Kho Chi Nhánh',
-      badge: 'Quầy kệ',
+      badge: '5-in-1',
       icon: Layers,
       roles: ['BRANCH_MANAGER', 'SUPER_ADMIN']
     },
@@ -151,13 +160,6 @@ export const PortalLayout = () => {
       badge: 'SLA',
       icon: Truck,
       roles: ['SUPER_ADMIN']
-    },
-    {
-      to: '/portal/branch/transfers',
-      label: 'Điều Chuyển Kho',
-      badge: 'P-20',
-      icon: ArrowLeftRight,
-      roles: ['BRANCH_MANAGER', 'SUPER_ADMIN']
     },
     {
       to: '/portal/shifts',
@@ -223,13 +225,6 @@ export const PortalLayout = () => {
       label: 'Chiến Lược Chi Nhánh',
       badge: 'BI+',
       icon: BarChart3,
-      roles: ['BRANCH_MANAGER', 'SUPER_ADMIN']
-    },
-    {
-      to: '/portal/branch/stocktaking',
-      label: 'Kiểm Kho & RMA',
-      badge: 'IMEI',
-      icon: ClipboardCheck,
       roles: ['BRANCH_MANAGER', 'SUPER_ADMIN']
     },
     {
@@ -301,7 +296,7 @@ export const PortalLayout = () => {
   const superAdminSupplyLinks = [
     { to: '/portal/hq/procurement', label: 'Kho Tổng & NCC', badge: 'PO / Công nợ', icon: Truck },
     { to: '/portal/hq/supply-chain', label: 'Chuỗi Cung Ứng Min/Max', badge: 'Auto / 30d', icon: ArrowLeftRight },
-    { to: '/portal/branch/transfers', label: 'Điều Chuyển Kho', badge: 'P-20', icon: ArrowLeftRight },
+    { to: '/portal/inventory?tab=transfers', label: 'Điều Chuyển Kho', badge: 'P-20', icon: ArrowLeftRight },
     { to: '/portal/admin/orders-dispatch', label: 'Điều Phối Đơn B2C', badge: 'SLA', icon: Truck }
   ];
 
@@ -312,7 +307,7 @@ export const PortalLayout = () => {
   ];
 
   const superAdminBranchMonitorLinks = [
-    { to: '/portal/inventory', label: 'Kho Chi Nhánh', badge: 'Quầy kệ', icon: Layers },
+    { to: '/portal/inventory', label: 'Kho Chi Nhánh', badge: '5-in-1', icon: Layers },
     { to: '/portal/branch/orders', label: 'Đơn Hàng Chi Nhánh', badge: 'POS & B2C', icon: ShoppingBag },
     { to: '/portal/shifts', label: 'Két Tiền & Ca Thu Ngân', badge: 'Kiểm quỹ', icon: Coins },
     { to: '/portal/branch/staff', label: 'Nhân Sự & KPI Đội Ngũ', badge: 'Team', icon: Users },
@@ -497,6 +492,21 @@ export const PortalLayout = () => {
             <div className="flex items-center gap-1">
               <button
                 type="button"
+                onClick={() => {
+                  setPwdModalOpen(true);
+                  setCurrentPassword('');
+                  setNewPassword('');
+                  setConfirmPassword('');
+                  setPwdError('');
+                  setPwdSuccess('');
+                }}
+                title="Đổi mật khẩu nhanh"
+                className="p-1.5 text-slate-500 hover:text-cyan-400 transition-colors cursor-pointer"
+              >
+                <KeyRound className="w-4 h-4" />
+              </button>
+              <button
+                type="button"
                 onClick={handleLogoutAllDevices}
                 disabled={loggingOut}
                 title="Đăng xuất khỏi mọi thiết bị (Global Logout)"
@@ -555,6 +565,123 @@ export const PortalLayout = () => {
           </ErrorBoundary>
         </main>
       </div>
+
+      {/* Modal Đổi mật khẩu nhanh trong Portal */}
+      {pwdModalOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-sm">
+          <div className="bg-slate-900 border border-slate-700 rounded-2xl w-full max-w-sm shadow-2xl overflow-hidden text-xs">
+            <div className="px-5 py-4 border-b border-slate-800 flex items-center justify-between bg-slate-950/60">
+              <div className="flex items-center gap-2 font-bold text-sm text-white">
+                <KeyRound className="w-4 h-4 text-cyan-400" />
+                <span>Đổi mật khẩu tài khoản</span>
+              </div>
+              <button
+                type="button"
+                onClick={() => setPwdModalOpen(false)}
+                className="text-slate-400 hover:text-white cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <form
+              onSubmit={async (e) => {
+                e.preventDefault();
+                setPwdError('');
+                setPwdSuccess('');
+                if (newPassword.length < 6) {
+                  setPwdError('Mật khẩu mới phải có ít nhất 6 ký tự.');
+                  return;
+                }
+                if (newPassword !== confirmPassword) {
+                  setPwdError('Xác nhận mật khẩu mới không khớp.');
+                  return;
+                }
+                setPwdLoading(true);
+                try {
+                  await userService.changePassword({ currentPassword, newPassword });
+                  setPwdSuccess('Đổi mật khẩu thành công!');
+                  setCurrentPassword('');
+                  setNewPassword('');
+                  setConfirmPassword('');
+                  setTimeout(() => setPwdModalOpen(false), 1200);
+                } catch (err) {
+                  setPwdError(
+                    err?.response?.data?.error?.message ||
+                      err?.response?.data?.message ||
+                      err?.message ||
+                      'Đổi mật khẩu thất bại.'
+                  );
+                } finally {
+                  setPwdLoading(false);
+                }
+              }}
+              className="p-5 space-y-3"
+            >
+              <div>
+                <label className="text-slate-400 block mb-1">Mật khẩu hiện tại</label>
+                <input
+                  type="password"
+                  required
+                  value={currentPassword}
+                  onChange={(e) => setCurrentPassword(e.target.value)}
+                  className="w-full px-3 py-2 bg-slate-950 border border-slate-700 rounded-xl text-slate-100 focus:outline-none focus:border-cyan-500"
+                />
+              </div>
+              <div>
+                <label className="text-slate-400 block mb-1">Mật khẩu mới (tối thiểu 6 ký tự)</label>
+                <input
+                  type="password"
+                  required
+                  minLength={6}
+                  value={newPassword}
+                  onChange={(e) => setNewPassword(e.target.value)}
+                  className="w-full px-3 py-2 bg-slate-950 border border-slate-700 rounded-xl text-slate-100 focus:outline-none focus:border-cyan-500"
+                />
+              </div>
+              <div>
+                <label className="text-slate-400 block mb-1">Xác nhận mật khẩu mới</label>
+                <input
+                  type="password"
+                  required
+                  minLength={6}
+                  value={confirmPassword}
+                  onChange={(e) => setConfirmPassword(e.target.value)}
+                  className="w-full px-3 py-2 bg-slate-950 border border-slate-700 rounded-xl text-slate-100 focus:outline-none focus:border-cyan-500"
+                />
+              </div>
+
+              {pwdError && (
+                <div className="p-2.5 rounded-xl bg-rose-500/10 border border-rose-500/30 text-rose-300 text-[11px]">
+                  {pwdError}
+                </div>
+              )}
+              {pwdSuccess && (
+                <div className="p-2.5 rounded-xl bg-emerald-500/10 border border-emerald-500/30 text-emerald-300 text-[11px] flex items-center gap-1.5">
+                  <CheckCircle2 className="w-3.5 h-3.5" />
+                  <span>{pwdSuccess}</span>
+                </div>
+              )}
+
+              <div className="flex justify-end gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setPwdModalOpen(false)}
+                  className="px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 font-semibold cursor-pointer"
+                >
+                  Đóng
+                </button>
+                <button
+                  type="submit"
+                  disabled={pwdLoading}
+                  className="px-4 py-2 rounded-xl bg-cyan-600 hover:bg-cyan-500 text-white font-bold cursor-pointer disabled:opacity-50"
+                >
+                  {pwdLoading ? 'Đang lưu...' : 'Cập nhật mật khẩu'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

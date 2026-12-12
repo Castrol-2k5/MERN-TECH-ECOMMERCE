@@ -9,6 +9,7 @@ export const StockAdjustModal = ({ isOpen, onClose, item, onSubmit }) => {
   const [reason, setReason] = useState('Kiểm kê định kỳ phát hiện thừa/thiếu');
   const [note, setNote] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [errorMsg, setErrorMsg] = useState('');
 
   if (!isOpen || !item) return null;
 
@@ -29,6 +30,7 @@ export const StockAdjustModal = ({ isOpen, onClose, item, onSubmit }) => {
     if (delta <= 0) return;
 
     setIsSubmitting(true);
+    setErrorMsg('');
     try {
       await onSubmit({
         branchId: item.branchId || authUser?.branchId,
@@ -38,8 +40,8 @@ export const StockAdjustModal = ({ isOpen, onClose, item, onSubmit }) => {
         reason: `${reason}${note ? ` - ${note}` : ''}`
       });
       onClose();
-    } catch {
-      // ignore
+    } catch (err) {
+      setErrorMsg(err?.response?.data?.message || err?.message || 'Không thể điều chỉnh tồn kho.');
     } finally {
       setIsSubmitting(false);
     }
@@ -168,6 +170,13 @@ export const StockAdjustModal = ({ isOpen, onClose, item, onSubmit }) => {
               <span>
                 Sản phẩm này có quản lý theo mã định danh Serial/IMEI. Nếu nhập lô máy mới kèm mã IMEI, vui lòng sử dụng chức năng <strong>Nhập Lô Serial / IMEI</strong> để đồng bộ cả danh sách Serial lẫn số lượng tồn kho.
               </span>
+            </div>
+          )}
+
+          {errorMsg && (
+            <div className="p-3 bg-rose-950/60 border border-rose-500/40 rounded-xl text-xs text-rose-300 flex items-start gap-2">
+              <AlertCircle className="w-4 h-4 shrink-0 text-rose-400 mt-0.5" />
+              <span>{errorMsg}</span>
             </div>
           )}
 

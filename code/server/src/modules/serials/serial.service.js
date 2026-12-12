@@ -281,6 +281,7 @@ export class SerialService {
       Serial.countDocuments(filter),
       Serial.find(filter)
         .populate('productId', 'name slug images brand')
+        .populate('orderId', 'orderCode status createdAt')
         .sort({ createdAt: -1 })
         .skip(skip)
         .limit(limit)

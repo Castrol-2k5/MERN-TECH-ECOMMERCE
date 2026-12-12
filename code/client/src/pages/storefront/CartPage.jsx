@@ -55,11 +55,14 @@ export const CartPage = () => {
     const loadBranches = async () => {
       try {
         const list = await branchService.getBranches();
-        if (!ignore && list && list.length > 0) {
-          setBranches(list);
-          if (!selectedBranchId || !list.some((b) => b._id === selectedBranchId)) {
-            setSelectedBranchId(list[0]._id);
-            localStorage.setItem('techone_selected_branch', list[0]._id);
+        const retailBranches = (Array.isArray(list) ? list : []).filter(
+          (b) => !b.isHeadquarter && b.branchCode !== 'BR-HQ' && b.isActive !== false
+        );
+        if (!ignore && retailBranches.length > 0) {
+          setBranches(retailBranches);
+          if (!selectedBranchId || !retailBranches.some((b) => b._id === selectedBranchId)) {
+            setSelectedBranchId(retailBranches[0]._id);
+            localStorage.setItem('techone_selected_branch', JSON.stringify(retailBranches[0]));
           }
         }
       } catch (err) {
@@ -118,8 +121,15 @@ export const CartPage = () => {
   const handleBranchChange = (e) => {
     const newId = e.target.value;
     setSelectedBranchId(newId);
-    localStorage.setItem('techone_selected_branch', newId);
-    window.dispatchEvent(new CustomEvent('techone_branch_changed', { detail: { branchId: newId } }));
+    const branchObj = branches.find((b) => b._id === newId);
+    try {
+      localStorage.setItem('techone_selected_branch', branchObj ? JSON.stringify(branchObj) : newId);
+      if (branchObj) {
+        window.dispatchEvent(new CustomEvent('techone-branch-changed', { detail: branchObj }));
+      }
+    } catch {
+      // ignore
+    }
 
     if (isAuthenticated && authUser?.role === 'CUSTOMER') {
       cartService.syncCart(items, newId).catch(() => {});

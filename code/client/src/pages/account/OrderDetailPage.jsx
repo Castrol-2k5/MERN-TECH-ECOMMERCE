@@ -135,20 +135,30 @@ export const OrderDetailPage = () => {
       case 'PROCESSING':
         return 2;
       case 'READY_FOR_SHIPPING':
+      case 'READY_FOR_PICKUP':
       case 'SHIPPING':
         return 3;
       case 'COMPLETED':
+      case 'PARTIALLY_RETURNED':
+      case 'RETURNED':
         return 4;
       default:
         return 1;
     }
   };
 
+  const isClickAndCollect =
+    order?.orderType === 'CLICK_COLLECT' || order?.fulfillmentMethod === 'CLICK_COLLECT';
+
   const steps = [
     { step: 1, label: 'Đã đặt hàng', desc: 'Đơn hàng đã được tiếp nhận' },
     { step: 2, label: 'Xác nhận & Phân bổ', desc: 'Chi nhánh đã kiểm tra và chuẩn bị máy' },
-    { step: 3, label: 'Đang vận chuyển', desc: 'Kiện hàng đang trên đường giao' },
-    { step: 4, label: 'Giao thành công', desc: 'Hoàn tất đơn hàng & kích hoạt bảo hành' }
+    isClickAndCollect
+      ? { step: 3, label: 'Sẵn sàng nhận tại quầy', desc: 'Chi nhánh đã chuẩn bị xong, mời bạn đến nhận máy' }
+      : { step: 3, label: 'Đang vận chuyển', desc: 'Kiện hàng đang trên đường giao' },
+    isClickAndCollect
+      ? { step: 4, label: 'Đã nhận máy', desc: 'Hoàn tất đơn hàng & kích hoạt bảo hành' }
+      : { step: 4, label: 'Giao thành công', desc: 'Hoàn tất đơn hàng & kích hoạt bảo hành' }
   ];
 
   if (loading) {
@@ -225,10 +235,16 @@ export const OrderDetailPage = () => {
             className={`px-3 py-1 rounded-full text-xs font-black ${
               order.orderStatus === 'COMPLETED'
                 ? 'bg-emerald-100 text-emerald-800'
-                : order.orderStatus === 'READY_FOR_SHIPPING'
+                : order.orderStatus === 'READY_FOR_PICKUP'
+                ? 'bg-purple-100 text-purple-800'
+                : order.orderStatus === 'READY_FOR_SHIPPING' || order.orderStatus === 'SHIPPING'
                 ? 'bg-indigo-100 text-indigo-800'
                 : order.orderStatus === 'PROCESSING' || order.orderStatus === 'CONFIRMED'
                 ? 'bg-blue-100 text-blue-800'
+                : order.orderStatus === 'PARTIALLY_RETURNED'
+                ? 'bg-orange-100 text-orange-800'
+                : order.orderStatus === 'RETURNED'
+                ? 'bg-rose-100 text-rose-800'
                 : order.orderStatus === 'CANCELLED'
                 ? 'bg-red-100 text-red-800'
                 : 'bg-amber-100 text-amber-800'
@@ -236,12 +252,18 @@ export const OrderDetailPage = () => {
           >
             {order.orderStatus === 'COMPLETED'
               ? 'ĐÃ HOÀN TẤT'
-              : order.orderStatus === 'READY_FOR_SHIPPING'
+              : order.orderStatus === 'READY_FOR_PICKUP'
+              ? 'SẴN SÀNG NHẬN TẠI QUẦY'
+              : order.orderStatus === 'READY_FOR_SHIPPING' || order.orderStatus === 'SHIPPING'
               ? 'ĐANG VẬN CHUYỂN'
               : order.orderStatus === 'CONFIRMED'
               ? 'ĐÃ XÁC NHẬN'
               : order.orderStatus === 'PROCESSING'
               ? 'ĐANG XỬ LÝ'
+              : order.orderStatus === 'PARTIALLY_RETURNED'
+              ? 'HOÀN TRẢ MỘT PHẦN'
+              : order.orderStatus === 'RETURNED'
+              ? 'ĐÃ HOÀN TRẢ'
               : order.orderStatus === 'CANCELLED'
               ? 'ĐÃ HỦY'
               : 'CHỜ THANH TOÁN'}

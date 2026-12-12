@@ -1,5 +1,6 @@
 import { useState, useCallback, useEffect } from 'react';
 import { useSelector } from 'react-redux';
+import { useSearchParams } from 'react-router-dom';
 import {
   Wrench,
   ShieldCheck,
@@ -17,7 +18,8 @@ import {
   Ban,
   Edit3,
   RotateCcw,
-  Send
+  Send,
+  Download
 } from 'lucide-react';
 import warrantyService from '../../features/warranty/services/warrantyService';
 import usePosAudio from '../../features/pos/hooks/usePosAudio';
@@ -89,11 +91,13 @@ export const WarrantyReceptionPage = () => {
     setToast({ type, title, message });
   }, [playSuccessBeep, playErrorBeep]);
 
-  const [activeTab, setActiveTab] = useState('RECEPTION'); // 'RECEPTION' | 'ONLINE_QUEUE' | 'TICKETS'
+  const [searchParams] = useSearchParams();
+  const initialSearch = searchParams.get('search') || '';
+  const [activeTab, setActiveTab] = useState(initialSearch ? 'TICKETS' : 'RECEPTION'); // 'RECEPTION' | 'ONLINE_QUEUE' | 'TICKETS'
   const [tickets, setTickets] = useState([]);
   const [isLoadingTickets, setIsLoadingTickets] = useState(false);
   const [statusFilter, setStatusFilter] = useState('ALL');
-  const [searchCode, setSearchCode] = useState('');
+  const [searchCode, setSearchCode] = useState(initialSearch);
 
   const [onlineRequests, setOnlineRequests] = useState([]);
   const [isLoadingOnline, setIsLoadingOnline] = useState(false);
@@ -109,6 +113,46 @@ export const WarrantyReceptionPage = () => {
   const [dismissingRequest, setDismissingRequest] = useState(null);
   const [detailTicket, setDetailTicket] = useState(null);
   const [isActionLoading, setIsActionLoading] = useState(false);
+
+  const handleExportWarrantyCsv = () => {
+    if (!tickets || tickets.length === 0) return;
+    const headers = [
+      'Mã phiếu RMA',
+      'Ngày tiếp nhận',
+      'Serial/IMEI',
+      'Tên thiết bị',
+      'Khách hàng',
+      'SĐT',
+      'Tình trạng BH',
+      'Miễn phí BH',
+      'Chi phí sửa chữa',
+      'Trạng thái',
+      'Mô tả lỗi'
+    ];
+    const rows = tickets.map((t) => [
+      t.ticketCode,
+      new Date(t.createdAt).toLocaleString('vi-VN'),
+      t.serialNumber || '',
+      `"${String(t.productName || '').replace(/"/g, '""')}"`,
+      `"${String(t.customerInfo?.fullName || '').replace(/"/g, '""')}"`,
+      t.customerInfo?.phone || '',
+      t.isSerialExpired ? 'Hết hạn BH' : 'Còn hạn BH',
+      t.diagnosis?.isUnderWarranty ? 'Có' : 'Không',
+      t.diagnosis?.totalCost || 0,
+      t.status,
+      `"${String(t.issueDescription || '').replace(/"/g, '""')}"`
+    ]);
+    const csv = '\uFEFF' + [headers.join(','), ...rows.map((r) => r.join(','))].join('\n');
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `phieu-bao-hanh-${new Date().toISOString().slice(0, 10)}.csv`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+  };
 
   // Form states for dialogs
   const [sendTechCenterName, setSendTechCenterName] = useState('Phòng Kỹ thuật Chi nhánh');
@@ -789,18 +833,30 @@ export const WarrantyReceptionPage = () => {
               <select
                 value={statusFilter}
                 onChange={(e) => setStatusFilter(e.target.value)}
-                className="px-3 py-1.5 bg-slate-950 border border-slate-700 rounded-xl text-xs font-semibold text-slate-200 focus:outline-none focus:border-blue-500"
+                className="px-3 py-1.5 bg-slate-900 border border-slate-700 rounded-xl text-xs font-semibold text-slate-100 [color-scheme:dark] focus:outline-none focus:border-blue-500"
               >
-                <option value="ALL">Mọi trạng thái</option>
-                <option value="RECEIVED">RECEIVED - Chờ thẩm định</option>
-                <option value="DIAGNOSING">DIAGNOSING - Đang kiểm tra</option>
-                <option value="QUOTATION_PENDING">QUOTATION_PENDING - Chờ khách duyệt</option>
-                <option value="REPAIRING">REPAIRING - Đang sửa chữa</option>
-                <option value="REPAIR_REJECTED">REPAIR_REJECTED - Khách từ chối</option>
-                <option value="READY_FOR_PICKUP">READY_FOR_PICKUP - Đã xong chờ trả</option>
-                <option value="RETURNED">RETURNED - Đã bàn giao hoàn tất</option>
-                <option value="CANCELLED">CANCELLED - Khách rút máy (0₫)</option>
+                <option value="ALL" className="bg-slate-900 text-slate-100">Mọi trạng thái</option>
+                <option value="RECEIVED" className="bg-slate-900 text-slate-100">RECEIVED - Chờ thẩm định</option>
+                <option value="DIAGNOSING" className="bg-slate-900 text-slate-100">DIAGNOSING - Đang kiểm tra</option>
+                <option value="QUOTATION_PENDING" className="bg-slate-900 text-slate-100">QUOTATION_PENDING - Chờ khách duyệt</option>
+                <option value="REPAIRING" className="bg-slate-900 text-slate-100">REPAIRING - Đang sửa chữa</option>
+                <option value="REPAIR_REJECTED" className="bg-slate-900 text-slate-100">REPAIR_REJECTED - Khách từ chối</option>
+                <option value="READY_FOR_PICKUP" className="bg-slate-900 text-slate-100">READY_FOR_PICKUP - Đã xong chờ trả</option>
+                <option value="RETURNED" className="bg-slate-900 text-slate-100">RETURNED - Đã bàn giao hoàn tất</option>
+                <option value="CANCELLED" className="bg-slate-900 text-slate-100">CANCELLED - Khách rút máy (0₫)</option>
               </select>
+
+              {isManagerOrAdmin && (
+                <button
+                  type="button"
+                  disabled={!tickets || tickets.length === 0}
+                  onClick={handleExportWarrantyCsv}
+                  className="px-3 py-1.5 bg-slate-900 hover:bg-slate-800 border border-slate-700 text-slate-200 rounded-xl text-xs font-semibold transition-colors flex items-center gap-1.5 cursor-pointer disabled:opacity-40"
+                >
+                  <Download className="w-3.5 h-3.5 text-cyan-400" />
+                  Xuất CSV
+                </button>
+              )}
 
               <button
                 type="button"
