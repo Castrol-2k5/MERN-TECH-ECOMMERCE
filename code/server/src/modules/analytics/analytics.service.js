@@ -2,14 +2,15 @@ import mongoose from 'mongoose';
 import { Order, ORDER_STATUS, PAYMENT_STATUS } from '../orders/order.model.js';
 import { Branch } from '../branches/branch.model.js';
 
-const ACTIVE_REVENUE_STATUSES = [
-  ORDER_STATUS.COMPLETED,
-  ORDER_STATUS.PARTIALLY_RETURNED,
-  ORDER_STATUS.PROCESSING,
-  ORDER_STATUS.READY_FOR_PICKUP,
-  ORDER_STATUS.READY_FOR_SHIPPING,
-  ORDER_STATUS.SHIPPING
-];
+const ANALYTICS_REVENUE_MATCH = {
+  $or: [
+    { orderStatus: { $in: [ORDER_STATUS.COMPLETED, ORDER_STATUS.PARTIALLY_RETURNED] } },
+    {
+      paymentStatus: PAYMENT_STATUS.PAID,
+      orderStatus: { $nin: [ORDER_STATUS.CANCELLED, ORDER_STATUS.RETURNED] }
+    }
+  ]
+};
 
 const RETURN_ELIGIBLE_STATUSES = [ORDER_STATUS.COMPLETED, ORDER_STATUS.PARTIALLY_RETURNED, ORDER_STATUS.RETURNED];
 
@@ -97,8 +98,7 @@ export class AnalyticsService {
 
     const revenueFilter = {
       ...matchFilter,
-      paymentStatus: PAYMENT_STATUS.PAID,
-      orderStatus: { $in: ACTIVE_REVENUE_STATUSES }
+      ...ANALYTICS_REVENUE_MATCH
     };
     const filterSpanDays = startDate && endDate
       ? (new Date(endDate).getTime() - new Date(startDate).getTime()) / (24 * 60 * 60 * 1000)
@@ -108,15 +108,13 @@ export class AnalyticsService {
     const currentWindowRevenueFilter = {
       ...(branchId && branchId !== 'ALL' ? { branchId: new mongoose.Types.ObjectId(branchId) } : {}),
       createdAt: { $gte: currStart, $lte: currEnd },
-      paymentStatus: PAYMENT_STATUS.PAID,
-      orderStatus: { $in: ACTIVE_REVENUE_STATUSES }
+      ...ANALYTICS_REVENUE_MATCH
     };
 
     const previousWindowRevenueFilter = {
       ...(branchId && branchId !== 'ALL' ? { branchId: new mongoose.Types.ObjectId(branchId) } : {}),
       createdAt: { $gte: prevStart, $lte: prevEnd },
-      paymentStatus: PAYMENT_STATUS.PAID,
-      orderStatus: { $in: ACTIVE_REVENUE_STATUSES }
+      ...ANALYTICS_REVENUE_MATCH
     };
 
     const [

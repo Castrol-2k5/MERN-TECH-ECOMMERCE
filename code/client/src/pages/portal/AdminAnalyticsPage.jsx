@@ -56,17 +56,17 @@ export const AdminAnalyticsPage = () => {
 
   const [activeTab, setActiveTab] = useState('OVERVIEW');
   const [selectedBranch, setSelectedBranch] = useState('ALL');
-  const [periodType, setPeriodType] = useState('ALL');
+  const [periodType, setPeriodType] = useState('MONTH');
   const [periodMonth, setPeriodMonth] = useState(currentMonthKey);
   const [periodQuarter, setPeriodQuarter] = useState(String(Math.floor(new Date().getMonth() / 3) + 1));
   const [periodYear, setPeriodYear] = useState(String(new Date().getFullYear()));
   const [customStartMonth, setCustomStartMonth] = useState(currentMonthKey);
   const [customEndMonth, setCustomEndMonth] = useState(currentMonthKey);
-  const [appliedPeriodLabel, setAppliedPeriodLabel] = useState('Toàn bộ lịch sử');
-  const [appliedPeriod, setAppliedPeriod] = useState({ label: 'Toàn bộ lịch sử' });
+  const [appliedPeriodLabel, setAppliedPeriodLabel] = useState(currentMonthKey);
+  const [appliedPeriod, setAppliedPeriod] = useState(() => monthRange(currentMonthKey()) || { label: 'Tháng hiện tại' });
   const [branches, setBranches] = useState([]);
   const [analyticsData, setAnalyticsData] = useState(emptyAnalyticsOverview);
-  const [isLoading, setIsLoading] = useState(false);
+  const [isLoading, setIsLoading] = useState(true);
   const [errorMsg, setErrorMsg] = useState('');
 
   const [pnlData, setPnlData] = useState(null);
@@ -115,30 +115,36 @@ export const AdminAnalyticsPage = () => {
 
   useEffect(() => {
     let ignore = false;
-    Promise.all([
-      analyticsService.getOverview({ branchId: 'ALL' }),
-      hqService.getConsolidatedPnl({ branchId: 'ALL' })
-    ]).then(([overview, pnl]) => {
-      if (!ignore) {
-        setAnalyticsData(overview);
-        setPnlData(pnl);
-      }
-    }).catch((err) => {
-      if (!ignore) setErrorMsg(err.response?.data?.message || err.message || 'Không thể tải dữ liệu phân tích.');
+    const period = resolvePeriod({
+      type: periodType,
+      month: periodMonth,
+      quarter: periodQuarter,
+      year: periodYear,
+      startMonth: customStartMonth,
+      endMonth: customEndMonth
     });
-    return () => { ignore = true; };
-  }, []);
-
-  const handleApplyFilters = () => {
-    const period = resolvePeriod({ type: periodType, month: periodMonth, quarter: periodQuarter, year: periodYear, startMonth: customStartMonth, endMonth: customEndMonth });
     if (!period) {
-      setErrorMsg('Tháng bắt đầu phải nhỏ hơn hoặc bằng tháng kết thúc.');
-      return;
+      Promise.resolve().then(() => {
+        if (!ignore) setErrorMsg('Tháng bắt đầu phải nhỏ hơn hoặc bằng tháng kết thúc.');
+      });
+      return () => {
+        ignore = true;
+      };
     }
-    loadReports({ branchId: selectedBranch, period });
-  };
+    Promise.resolve().then(() => {
+      if (!ignore) {
+        loadReports({ branchId: selectedBranch, period });
+      }
+    });
+    return () => {
+      ignore = true;
+    };
+  }, [periodType, periodMonth, periodQuarter, periodYear, customStartMonth, customEndMonth, selectedBranch, loadReports]);
 
   const hqBranch = branches.find((branch) => branch.isHeadquarter || branch.branchCode === 'BR-HQ');
+  const retailBranches = branches.filter(
+    (branch) => branch.isActive !== false && !branch.isHeadquarter && branch.branchCode !== 'BR-HQ'
+  );
 
   const updateHqOpexItem = (index, field, value) => {
     setHqOpexForm((current) => ({
@@ -190,7 +196,9 @@ export const AdminAnalyticsPage = () => {
   };
 
   const operationalRowsByBranch = new Map((analyticsData.branchPerformance || []).map((row) => [String(row.branchId), row]));
-  const branchPerformanceRows = (pnlData?.branchPnl || []).map((row) => {
+  const branchPerformanceRows = (pnlData?.branchPnl || [])
+    .filter((row) => !row.isHeadquarter && row.branchCode !== 'BR-HQ')
+    .map((row) => {
     const operational = operationalRowsByBranch.get(String(row.branchId)) || {};
     return {
       ...row,
@@ -304,24 +312,15 @@ export const AdminAnalyticsPage = () => {
                 className="rounded-md bg-slate-950 px-2 py-1 text-xs text-slate-200 focus:outline-none cursor-pointer [color-scheme:dark]"
               >
                 <option value="ALL" className="bg-slate-900">
-                  Chi nhánh: Toàn chuỗi ({branches.length > 0 ? `${branches.length} điểm` : 'Tất cả'})
+                  Chi nhánh: Toàn chuỗi ({retailBranches.length > 0 ? `${retailBranches.length} điểm` : 'Tất cả'})
                 </option>
-                {branches.map((b) => (
+                {retailBranches.map((b) => (
                   <option key={b._id} value={b._id} className="bg-slate-900">
                     {b.branchName || b.name}
                   </option>
                 ))}
               </select>
             </div>
-
-            <button
-              type="button"
-              onClick={handleApplyFilters}
-              disabled={isLoading}
-              className="px-4 py-1.5 bg-blue-600 hover:bg-blue-500 text-white rounded-xl text-xs font-semibold transition-colors cursor-pointer"
-            >
-              {isLoading ? 'Đang tải...' : 'Áp dụng'}
-            </button>
           </div>
 
           {isSuperAdmin && (

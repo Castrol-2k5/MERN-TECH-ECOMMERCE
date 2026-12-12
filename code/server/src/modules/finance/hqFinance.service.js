@@ -16,14 +16,15 @@ import { AuditLogService } from '../audit/auditLog.service.js';
 import { AUDIT_ACTIONS } from '../audit/auditLog.model.js';
 import { AppError } from '../../utils/appError.js';
 
-const PNL_ORDER_STATUSES = [
-  ORDER_STATUS.COMPLETED,
-  ORDER_STATUS.PARTIALLY_RETURNED,
-  ORDER_STATUS.PROCESSING,
-  ORDER_STATUS.READY_FOR_PICKUP,
-  ORDER_STATUS.READY_FOR_SHIPPING,
-  ORDER_STATUS.SHIPPING
-];
+const PNL_REVENUE_MATCH = {
+  $or: [
+    { orderStatus: { $in: [ORDER_STATUS.COMPLETED, ORDER_STATUS.PARTIALLY_RETURNED] } },
+    {
+      paymentStatus: PAYMENT_STATUS.PAID,
+      orderStatus: { $nin: [ORDER_STATUS.CANCELLED, ORDER_STATUS.RETURNED] }
+    }
+  ]
+};
 
 export class HqFinanceService {
   static generateExpenseCode() {
@@ -306,8 +307,7 @@ export class HqFinanceService {
 
     const orderFilter = {
       ...(start || end ? { createdAt: { ...(start ? { $gte: start } : {}), ...(end ? { $lte: end } : {}) } } : {}),
-      paymentStatus: PAYMENT_STATUS.PAID,
-      orderStatus: { $in: PNL_ORDER_STATUSES },
+      ...PNL_REVENUE_MATCH,
       ...(branchId && branchId !== 'ALL' && mongoose.Types.ObjectId.isValid(branchId)
         ? { branchId: new mongoose.Types.ObjectId(branchId) }
         : {})
@@ -509,8 +509,7 @@ export class HqFinanceService {
     };
     const orderFilter = {
       ...(Object.keys(dateFilter).length ? { createdAt: dateFilter } : {}),
-      paymentStatus: PAYMENT_STATUS.PAID,
-      orderStatus: { $in: PNL_ORDER_STATUSES },
+      ...PNL_REVENUE_MATCH,
       branchId: branchObjectId
     };
 
