@@ -390,15 +390,49 @@ export class OrderService {
 
       const retailBranches = activeBranches.filter((b) => !b.isHeadquarter && b.branchCode !== 'BR-HQ');
       const hqBranches = activeBranches.filter((b) => b.isHeadquarter || b.branchCode === 'BR-HQ');
-      const preferredBranch = branchId
-        ? retailBranches.find((b) => b._id.toString() === branchId.toString())
-        : null;
+      const hasShippingCoords =
+        typeof shippingAddress?.lat === 'number' &&
+        typeof shippingAddress?.lng === 'number' &&
+        Number.isFinite(shippingAddress.lat) &&
+        Number.isFinite(shippingAddress.lng);
 
-      const orderedCandidates = [
-        ...(preferredBranch ? [preferredBranch] : []),
-        ...retailBranches.filter((b) => !preferredBranch || b._id.toString() !== preferredBranch._id.toString()),
-        ...hqBranches
-      ];
+      const calcHaversineKm = (lat1, lng1, lat2, lng2) => {
+        const toRad = (deg) => (deg * Math.PI) / 180;
+        const R = 6371;
+        const dLat = toRad(lat2 - lat1);
+        const dLng = toRad(lng2 - lng1);
+        const a =
+          Math.sin(dLat / 2) ** 2 +
+          Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLng / 2) ** 2;
+        return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+      };
+
+      let orderedRetail;
+      if (hasShippingCoords) {
+        orderedRetail = [...retailBranches].sort((a, b) => {
+          const aCoords = a.location?.coordinates;
+          const bCoords = b.location?.coordinates;
+          const aDist =
+            Array.isArray(aCoords) && aCoords.length >= 2
+              ? calcHaversineKm(shippingAddress.lat, shippingAddress.lng, Number(aCoords[1]), Number(aCoords[0]))
+              : Infinity;
+          const bDist =
+            Array.isArray(bCoords) && bCoords.length >= 2
+              ? calcHaversineKm(shippingAddress.lat, shippingAddress.lng, Number(bCoords[1]), Number(bCoords[0]))
+              : Infinity;
+          return aDist - bDist;
+        });
+      } else {
+        const preferredBranch = branchId
+          ? retailBranches.find((b) => b._id.toString() === branchId.toString())
+          : null;
+        orderedRetail = [
+          ...(preferredBranch ? [preferredBranch] : []),
+          ...retailBranches.filter((b) => !preferredBranch || b._id.toString() !== preferredBranch._id.toString())
+        ];
+      }
+
+      const orderedCandidates = [...orderedRetail, ...hqBranches];
 
       const skuObjectIds = Array.from(requiredBySku.keys()).map((id) => new mongoose.Types.ObjectId(id));
       const invRows = await BranchInventory.find({
@@ -464,7 +498,9 @@ export class OrderService {
       customerInfo: {
         fullName: shippingAddress.fullName,
         phone: shippingAddress.phone,
-        address: shippingAddress.address
+        address: shippingAddress.address,
+        lat: typeof shippingAddress?.lat === 'number' ? shippingAddress.lat : null,
+        lng: typeof shippingAddress?.lng === 'number' ? shippingAddress.lng : null
       },
       items: enrichedItems,
       totalAmount: calculatedTotal,
@@ -472,6 +508,33 @@ export class OrderService {
       paymentStatus: PAYMENT_STATUS.PENDING,
       orderStatus: ORDER_STATUS.PENDING
     });
+
+    // Cache tọa độ geocode vào Sổ địa chỉ của khách hàng (nếu khớp địa chỉ chưa có tọa độ)
+    const customerUserId = currentUser?.id || currentUser?._id;
+    if (
+      customerUserId &&
+      typeof shippingAddress?.lat === 'number' &&
+      typeof shippingAddress?.lng === 'number' &&
+      shippingAddress?.address
+    ) {
+      User.updateOne(
+        {
+          _id: customerUserId,
+          addresses: {
+            $elemMatch: {
+              address: shippingAddress.address.trim(),
+              $or: [{ lat: null }, { lat: { $exists: false } }]
+            }
+          }
+        },
+        {
+          $set: {
+            'addresses.$.lat': shippingAddress.lat,
+            'addresses.$.lng': shippingAddress.lng
+          }
+        }
+      ).catch(() => {});
+    }
 
     return order;
   }
@@ -610,21 +673,37 @@ export class OrderService {
     if (query.fulfillmentMethod && query.fulfillmentMethod !== 'ALL') {
       filter.fulfillmentMethod = query.fulfillmentMethod;
     }
+    const andConditions = [];
     if (query.slaFilter === 'OVERDUE') {
       const slaCutoff = new Date(Date.now() - 2 * 60 * 60 * 1000);
       filter.createdAt = { $lte: slaCutoff };
       if (!query.orderStatus || query.orderStatus === 'ALL') {
         filter.orderStatus = { $in: [ORDER_STATUS.PENDING, ORDER_STATUS.PROCESSING, ORDER_STATUS.PACKING] };
       }
+    } else if (query.slaFilter === 'NO_COORDS') {
+      filter.fulfillmentMethod = FULFILLMENT_METHODS.DELIVERY;
+      if (!query.orderStatus || query.orderStatus === 'ALL') {
+        filter.orderStatus = { $in: [ORDER_STATUS.PENDING, ORDER_STATUS.PROCESSING] };
+      }
+      andConditions.push({
+        $or: [{ 'customerInfo.lat': null }, { 'customerInfo.lat': { $exists: false } }]
+      });
     }
     if (query.search && String(query.search).trim()) {
       const q = String(query.search).trim();
       const regex = new RegExp(q.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i');
-      filter.$or = [
-        { orderCode: regex },
-        { 'customerInfo.fullName': regex },
-        { 'customerInfo.phone': regex }
-      ];
+      andConditions.push({
+        $or: [
+          { orderCode: regex },
+          { 'customerInfo.fullName': regex },
+          { 'customerInfo.phone': regex }
+        ]
+      });
+    }
+    if (andConditions.length === 1) {
+      filter.$or = andConditions[0].$or;
+    } else if (andConditions.length > 1) {
+      filter.$and = andConditions;
     }
 
     const total = await Order.countDocuments(filter);
@@ -641,6 +720,9 @@ export class OrderService {
       const summaryBase = {
         ...(targetBranchId ? { branchId: targetBranchId } : {}),
         ...(query.orderType ? { orderType: query.orderType } : {}),
+        ...(query.fulfillmentMethod && query.fulfillmentMethod !== 'ALL'
+          ? { fulfillmentMethod: query.fulfillmentMethod }
+          : {}),
         orderStatus: { $nin: [ORDER_STATUS.CANCELLED, ORDER_STATUS.RETURNED] }
       };
       const slaCutoff = new Date(Date.now() - 2 * 60 * 60 * 1000);
@@ -651,7 +733,9 @@ export class OrderService {
         readyCount,
         needSerialCount,
         clickCollectReadyCount,
-        overdueSlaCount
+        overdueSlaCount,
+        unlocatedCount,
+        branchLoadAgg
       ] = await Promise.all([
         Order.countDocuments(summaryBase),
         Order.countDocuments({ ...summaryBase, orderStatus: ORDER_STATUS.PENDING }),
@@ -680,8 +764,27 @@ export class OrderService {
           ...summaryBase,
           orderStatus: { $in: [ORDER_STATUS.PENDING, ORDER_STATUS.PROCESSING, ORDER_STATUS.PACKING] },
           createdAt: { $lte: slaCutoff }
-        })
+        }),
+        Order.countDocuments({
+          ...summaryBase,
+          fulfillmentMethod: FULFILLMENT_METHODS.DELIVERY,
+          orderStatus: { $in: [ORDER_STATUS.PENDING, ORDER_STATUS.PROCESSING] },
+          $or: [{ 'customerInfo.lat': null }, { 'customerInfo.lat': { $exists: false } }]
+        }),
+        Order.aggregate([
+          {
+            $match: {
+              orderType: ORDER_TYPES.B2C_ONLINE,
+              orderStatus: { $in: [ORDER_STATUS.PENDING, ORDER_STATUS.PROCESSING, ORDER_STATUS.PACKING] }
+            }
+          },
+          { $group: { _id: '$branchId', count: { $sum: 1 } } }
+        ])
       ]);
+      const branchLoads = {};
+      for (const row of branchLoadAgg || []) {
+        if (row?._id) branchLoads[String(row._id)] = Number(row.count || 0);
+      }
       summary = {
         totalAll,
         pendingCount,
@@ -689,7 +792,9 @@ export class OrderService {
         readyCount,
         needSerialCount,
         clickCollectReadyCount,
-        overdueSlaCount
+        overdueSlaCount,
+        unlocatedCount,
+        branchLoads
       };
     }
 

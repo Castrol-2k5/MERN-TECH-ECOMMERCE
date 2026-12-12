@@ -1,6 +1,19 @@
 import { useState, useEffect, useCallback } from 'react';
 import { useSelector } from 'react-redux';
-import { Truck, RefreshCw, CheckCircle2, AlertCircle } from 'lucide-react';
+import {
+  Truck,
+  RefreshCw,
+  CheckCircle2,
+  AlertCircle,
+  X,
+  MapPin,
+  Phone,
+  User,
+  Package,
+  CreditCard,
+  Send,
+  Printer
+} from 'lucide-react';
 import B2COrderDispatchTable from '../../features/orders/components/B2COrderDispatchTable';
 import BranchAllocationModal from '../../features/orders/components/BranchAllocationModal';
 import OrderSerialAssignDrawer from '../../features/orders/components/OrderSerialAssignDrawer';
@@ -8,6 +21,7 @@ import PickPackSlipModal from '../../features/orders/components/PickPackSlipModa
 import { orderService } from '../../features/orders/services/orderService.js';
 import branchService from '../../features/branches/services/branchService.js';
 import inventoryService from '../../features/inventory/services/inventoryService.js';
+import { extractBranchCoordinates, calculateDistanceKm } from '../../features/branches/utils/geoUtils.js';
 
 function computeSlaRemaining(order) {
   if (['COMPLETED', 'CANCELLED', 'RETURNED'].includes(order.orderStatus)) {
@@ -36,11 +50,13 @@ export const OrderDispatchPage = () => {
   const [activeTab, setActiveTab] = useState('ALL');
   const [searchTerm, setSearchTerm] = useState('');
   const [branchFilter, setBranchFilter] = useState('ALL');
+  const [fulfillmentFilter, setFulfillmentFilter] = useState('DELIVERY');
   const [slaFilter, setSlaFilter] = useState('ALL');
   const [currentPage, setCurrentPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
   const [totalItems, setTotalItems] = useState(0);
   const [loading, setLoading] = useState(true);
+  const [selectedOrder, setSelectedOrder] = useState(null);
   const [allocationOrder, setAllocationOrder] = useState(null);
   const [serialAssignOrder, setSerialAssignOrder] = useState(null);
   const [pickPackOrder, setPickPackOrder] = useState(null);
@@ -66,8 +82,9 @@ export const OrderDispatchPage = () => {
           page: currentPage,
           limit: pageSize,
           ...(branchFilter !== 'ALL' ? { branchId: branchFilter } : {}),
+          ...(fulfillmentFilter !== 'ALL' ? { fulfillmentMethod: fulfillmentFilter } : {}),
           ...(statusParam ? { orderStatus: statusParam } : {}),
-          ...(slaFilter === 'OVERDUE' ? { slaFilter: 'OVERDUE' } : {}),
+          ...(slaFilter === 'OVERDUE' || slaFilter === 'NO_COORDS' ? { slaFilter } : {}),
           ...(searchTerm.trim() ? { search: searchTerm.trim() } : {})
         }),
         branchService.getBranches()
@@ -98,6 +115,13 @@ export const OrderDispatchPage = () => {
             customerName: o.shippingAddress?.fullName || o.customerInfo?.fullName || 'Khách Hàng',
             phone: o.shippingAddress?.phone || o.customerInfo?.phone || '',
             shippingAddress: o.shippingAddress?.address || o.customerInfo?.address || 'Tại chi nhánh',
+            customerCoords:
+              typeof o.customerInfo?.lat === 'number' && typeof o.customerInfo?.lng === 'number'
+                ? { lat: o.customerInfo.lat, lng: o.customerInfo.lng }
+                : null,
+            paymentMethod: o.paymentMethod || 'COD',
+            paymentStatus: o.paymentStatus || 'PENDING',
+            createdAt: o.createdAt,
             slaRemaining: computeSlaRemaining(o),
             fulfillmentMethod: o.fulfillmentMethod || 'DELIVERY',
             fulfillmentType:
@@ -130,7 +154,7 @@ export const OrderDispatchPage = () => {
     } finally {
       setLoading(false);
     }
-  }, [activeTab, branchFilter, currentPage, pageSize, searchTerm, slaFilter]);
+  }, [activeTab, branchFilter, fulfillmentFilter, currentPage, pageSize, searchTerm, slaFilter]);
 
   useEffect(() => {
     if (!allocationOrder) return;
@@ -170,6 +194,8 @@ export const OrderDispatchPage = () => {
             map: new Map((stockLists[idx] || []).map((s) => [String(s.branchId), Number(s.quantity || 0)]))
           }));
 
+          const branchLoads = summary?.branchLoads || {};
+          const custCoords = allocationOrder.customerCoords;
           const enriched = branches.map((b) => {
             const bKey = String(b._id);
             let minAvailable = Infinity;
@@ -185,12 +211,25 @@ export const OrderDispatchPage = () => {
               }
             }
 
+            const bCoords = extractBranchCoordinates(b);
+            const distanceKm =
+              custCoords && bCoords
+                ? calculateDistanceKm(custCoords.lat, custCoords.lng, bCoords.lat, bCoords.lng)
+                : null;
+
             return {
               ...b,
               stockAvailable: minAvailable === Infinity ? 0 : minAvailable,
               hasEnoughStock,
-              missingSkus
+              missingSkus,
+              distanceKm,
+              activeOrdersCount: Number(branchLoads[bKey] || 0)
             };
+          });
+          enriched.sort((a, b) => {
+            if (a.hasEnoughStock !== b.hasEnoughStock) return Number(b.hasEnoughStock) - Number(a.hasEnoughStock);
+            if (a.distanceKm !== null && b.distanceKm !== null) return a.distanceKm - b.distanceKm;
+            return a.activeOrdersCount - b.activeOrdersCount;
           });
           setCandidateBranches(enriched);
         }
@@ -203,7 +242,7 @@ export const OrderDispatchPage = () => {
     return () => {
       ignore = true;
     };
-  }, [allocationOrder, branches]);
+  }, [allocationOrder, branches, summary?.branchLoads]);
 
   useEffect(() => {
     let isMounted = true;
@@ -364,6 +403,11 @@ export const OrderDispatchPage = () => {
           setBranchFilter(val);
           setCurrentPage(1);
         }}
+        fulfillmentFilter={fulfillmentFilter}
+        onFulfillmentFilterChange={(val) => {
+          setFulfillmentFilter(val);
+          setCurrentPage(1);
+        }}
         slaFilter={slaFilter}
         onSlaFilterChange={(val) => {
           setSlaFilter(val);
@@ -378,6 +422,7 @@ export const OrderDispatchPage = () => {
           setCurrentPage(1);
         }}
         userRole={authUser?.role}
+        onSelectOrder={(order) => setSelectedOrder(order)}
         onOpenAllocationModal={(order) => setAllocationOrder(order)}
         onOpenSerialDrawer={(order) => setSerialAssignOrder(order)}
         onOpenPickPackModal={(order) => setPickPackOrder(order)}
@@ -404,6 +449,139 @@ export const OrderDispatchPage = () => {
         order={serialAssignOrder}
         onCompletePacking={handleCompletePacking}
       />
+
+      {/* Order Detail Modal */}
+      {selectedOrder && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-sm">
+          <div className="bg-slate-900 border border-slate-700 rounded-2xl w-full max-w-2xl shadow-2xl overflow-hidden text-slate-100 max-h-[90vh] flex flex-col">
+            <div className="px-5 py-4 border-b border-slate-800 flex items-center justify-between bg-slate-950/70">
+              <div>
+                <h3 className="font-bold text-sm text-white flex items-center gap-2">
+                  <Package className="w-4 h-4 text-blue-400" />
+                  <span>Chi tiết đơn hàng #{selectedOrder.orderCode}</span>
+                </h3>
+                <p className="text-[11px] text-slate-400 mt-0.5">
+                  Tạo lúc: {selectedOrder.createdAt ? new Date(selectedOrder.createdAt).toLocaleString('vi-VN') : '—'} • SLA: {selectedOrder.slaRemaining}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setSelectedOrder(null)}
+                className="p-1 text-slate-400 hover:text-white rounded-lg hover:bg-slate-800 cursor-pointer"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <div className="p-5 space-y-4 overflow-y-auto text-xs">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div className="p-3.5 rounded-xl bg-slate-950 border border-slate-800 space-y-1.5">
+                  <p className="text-[10px] font-bold uppercase text-slate-400">Thông tin khách hàng &amp; Địa chỉ giao</p>
+                  <p className="font-bold text-white flex items-center gap-1.5">
+                    <User className="w-3.5 h-3.5 text-blue-400" />
+                    <span>{selectedOrder.customerName}</span>
+                  </p>
+                  <p className="text-slate-300 font-mono flex items-center gap-1.5">
+                    <Phone className="w-3.5 h-3.5 text-slate-400" />
+                    <span>{selectedOrder.phone || '—'}</span>
+                  </p>
+                  <p className="text-slate-300 flex items-start gap-1.5 leading-relaxed">
+                    <MapPin className="w-3.5 h-3.5 text-rose-400 shrink-0 mt-0.5" />
+                    <span>{selectedOrder.shippingAddress}</span>
+                  </p>
+                  {selectedOrder.customerCoords && (
+                    <span className="inline-block px-2 py-0.5 rounded bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 text-[10px] font-mono">
+                      Đã có tọa độ: {selectedOrder.customerCoords.lat.toFixed(4)}, {selectedOrder.customerCoords.lng.toFixed(4)}
+                    </span>
+                  )}
+                </div>
+
+                <div className="p-3.5 rounded-xl bg-slate-950 border border-slate-800 space-y-1.5">
+                  <p className="text-[10px] font-bold uppercase text-slate-400">Điều phối &amp; Thanh toán</p>
+                  <p className="text-slate-300">
+                    Hình thức: <strong className="text-white">{selectedOrder.fulfillmentType}</strong>
+                  </p>
+                  <p className="text-slate-300">
+                    Chi nhánh gán: <strong className="text-cyan-300">{selectedOrder.assignedBranchName}</strong>
+                  </p>
+                  <p className="text-slate-300 flex items-center gap-1.5">
+                    <CreditCard className="w-3.5 h-3.5 text-amber-400" />
+                    <span>
+                      {selectedOrder.paymentMethod} •{' '}
+                      <strong className={selectedOrder.paymentStatus === 'PAID' ? 'text-emerald-400' : 'text-amber-300'}>
+                        {selectedOrder.paymentStatus}
+                      </strong>
+                    </span>
+                  </p>
+                  <p className="text-slate-300">
+                    Tổng tiền:{' '}
+                    <strong className="text-white font-mono">
+                      {new Intl.NumberFormat('vi-VN', { style: 'currency', currency: 'VND' }).format(selectedOrder.totalAmount || 0)}
+                    </strong>
+                  </p>
+                </div>
+              </div>
+
+              <div className="rounded-xl border border-slate-800 overflow-hidden">
+                <div className="px-3.5 py-2 bg-slate-950 border-b border-slate-800 text-[11px] font-bold text-slate-300">
+                  Danh sách sản phẩm ({selectedOrder.items?.length || 0} dòng)
+                </div>
+                <div className="divide-y divide-slate-800/70">
+                  {(selectedOrder.items || []).map((it, idx) => (
+                    <div key={`${it.productSkuId || idx}`} className="p-3 flex items-center justify-between gap-3">
+                      <div className="min-w-0">
+                        <p className="font-bold text-white truncate">{it.productName}</p>
+                        <p className="text-[11px] text-slate-400 font-mono">SKU: {it.sku} • SL: x{it.quantity}</p>
+                        {Array.isArray(it.serialsAssigned) && it.serialsAssigned.length > 0 && (
+                          <p className="text-[10px] text-cyan-300 font-mono mt-0.5">
+                            Serial: {it.serialsAssigned.join(', ')}
+                          </p>
+                        )}
+                      </div>
+                      <div className="text-right font-mono font-bold text-slate-200 shrink-0">
+                        {new Intl.NumberFormat('vi-VN', { style: 'currency', currency: 'VND' }).format(
+                          it.subtotal ?? (it.unitPrice || 0) * (it.quantity || 1)
+                        )}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            </div>
+
+            <div className="px-5 py-3.5 border-t border-slate-800 bg-slate-950/60 flex items-center justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  const target = selectedOrder;
+                  setSelectedOrder(null);
+                  setPickPackOrder(target);
+                }}
+                className="px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
+              >
+                <Printer className="w-3.5 h-3.5 text-cyan-400" />
+                <span>In Pick &amp; Pack</span>
+              </button>
+              {authUser?.role === 'SUPER_ADMIN' &&
+                selectedOrder.fulfillmentMethod !== 'CLICK_COLLECT' &&
+                ['PENDING', 'PROCESSING'].includes(selectedOrder.status) && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const target = selectedOrder;
+                      setSelectedOrder(null);
+                      setAllocationOrder(target);
+                    }}
+                    className="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
+                  >
+                    <Send className="w-3.5 h-3.5" />
+                    <span>Phân bổ / Đổi CN</span>
+                  </button>
+                )}
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

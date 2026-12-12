@@ -16,7 +16,9 @@ export const BranchAllocationModal = ({
         return {
           _id: b._id,
           name: b.name || b.branchName || 'Chi nhánh TechOne',
+          address: b.address || '',
           distanceKm: b.distanceKm ?? null,
+          activeOrdersCount: Number(b.activeOrdersCount || 0),
           stockAvailable: stockQty,
           hasEnoughStock,
           missingSkus: Array.isArray(b.missingSkus) ? b.missingSkus : [],
@@ -119,13 +121,22 @@ export const BranchAllocationModal = ({
                       </div>
                       <p className="text-[11px] text-slate-400 mt-0.5">
                         {branch.distanceKm !== null
-                          ? `Khoảng cách: ${branch.distanceKm} km • `
+                          ? `Cách điểm giao: ${branch.distanceKm.toFixed(1)} km • `
                           : ''}
-                        Tồn khả dụng tối thiểu:{' '}
+                        Tải đang xử lý:{' '}
+                        <strong className={branch.activeOrdersCount >= 5 ? 'text-amber-300' : 'text-slate-200'}>
+                          {branch.activeOrdersCount} đơn
+                        </strong>{' '}
+                        • Tồn tối thiểu:{' '}
                         <strong className={branch.hasEnoughStock ? 'text-cyan-400' : 'text-rose-400'}>
                           {branch.stockAvailable} máy
                         </strong>
                       </p>
+                      {branch.address && (
+                        <p className="text-[10px] text-slate-500 mt-0.5 line-clamp-1">
+                          {branch.address}
+                        </p>
+                      )}
                       {!branch.hasEnoughStock && branch.missingSkus.length > 0 && (
                         <p className="text-[10px] text-rose-300 mt-0.5">
                           Thiếu: {branch.missingSkus.join(', ')}

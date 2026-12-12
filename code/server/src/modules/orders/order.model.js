@@ -139,6 +139,14 @@ const orderSchema = new Schema(
         type: String,
         trim: true,
         default: ''
+      },
+      lat: {
+        type: Number,
+        default: null
+      },
+      lng: {
+        type: Number,
+        default: null
       }
     },
     branchId: {

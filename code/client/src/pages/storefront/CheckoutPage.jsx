@@ -75,6 +75,7 @@ export const CheckoutPage = () => {
     Array.isArray(authUser?.addresses) ? authUser.addresses : []
   );
   const [selectedAddressIdx, setSelectedAddressIdx] = useState(null);
+  const [shippingCoords, setShippingCoords] = useState(null);
 
   // Geolocation auto-detection
   const { userCoords, loading: geoLoading, requestLocation } = useUserLocation(true);
@@ -136,6 +137,9 @@ export const CheckoutPage = () => {
             if (chosen.recipientName) setFullName((prev) => prev || chosen.recipientName);
             if (chosen.phone) setPhone((prev) => prev || chosen.phone);
             if (chosen.address) setAddress((prev) => prev || chosen.address);
+            if (typeof chosen.lat === 'number' && typeof chosen.lng === 'number') {
+              setShippingCoords({ lat: chosen.lat, lng: chosen.lng });
+            }
           }
         }
       })
@@ -144,6 +148,37 @@ export const CheckoutPage = () => {
       ignore = true;
     };
   }, [authUser]);
+
+  // Geocode ngầm không chặn (Nominatim) khi địa chỉ giao hàng chưa có tọa độ cache
+  useEffect(() => {
+    if (deliveryType !== 'DELIVERY' || shippingCoords) return;
+    const cleanAddr = address.trim();
+    if (cleanAddr.length < 8) return;
+
+    let cancelled = false;
+    const timer = setTimeout(async () => {
+      try {
+        const res = await fetch(
+          `https://nominatim.openstreetmap.org/search?format=json&limit=1&countrycodes=vn&q=${encodeURIComponent(cleanAddr)}`
+        );
+        if (!res.ok || cancelled) return;
+        const data = await res.json();
+        if (cancelled || !Array.isArray(data) || data.length === 0) return;
+        const lat = Number(data[0]?.lat);
+        const lng = Number(data[0]?.lon);
+        if (Number.isFinite(lat) && Number.isFinite(lng)) {
+          setShippingCoords({ lat, lng });
+        }
+      } catch {
+        // Non-blocking: fallback về thứ tự chi nhánh mặc định nếu Nominatim không phản hồi
+      }
+    }, 800);
+
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [deliveryType, address, shippingCoords]);
 
   // Load real multi-SKU stock across branches for Click & Collect
   useEffect(() => {
@@ -355,7 +390,10 @@ export const CheckoutPage = () => {
           address: finalAddress,
           fulfillmentMethod: deliveryType,
           branchId: selectedBranchId || chosenBranch?._id,
-          paymentMethod
+          paymentMethod,
+          ...(deliveryType === 'DELIVERY' && shippingCoords
+            ? { lat: shippingCoords.lat, lng: shippingCoords.lng }
+            : {})
         }
       );
 
@@ -746,6 +784,7 @@ export const CheckoutPage = () => {
                           onClick={() => {
                             setSelectedAddressIdx(null);
                             setAddress('');
+                            setShippingCoords(null);
                           }}
                           className="text-[11px] font-semibold text-blue-600 hover:underline cursor-pointer"
                         >
@@ -764,6 +803,11 @@ export const CheckoutPage = () => {
                                 if (addr.recipientName) setFullName(addr.recipientName);
                                 if (addr.phone) setPhone(addr.phone);
                                 if (addr.address) setAddress(addr.address);
+                                if (typeof addr.lat === 'number' && typeof addr.lng === 'number') {
+                                  setShippingCoords({ lat: addr.lat, lng: addr.lng });
+                                } else {
+                                  setShippingCoords(null);
+                                }
                               }}
                               className={`p-3 rounded-xl border text-left transition-all cursor-pointer ${
                                 isPicked
@@ -806,6 +850,7 @@ export const CheckoutPage = () => {
                       value={address}
                       onChange={(e) => {
                         setSelectedAddressIdx(null);
+                        setShippingCoords(null);
                         setAddress(e.target.value);
                       }}
                       placeholder="Số nhà, tên đường, Phường/Xã, Quận/Huyện, Tỉnh/Thành phố"

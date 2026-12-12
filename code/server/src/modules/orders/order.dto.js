@@ -109,7 +109,9 @@ export const b2cCheckoutSchema = z
           .string({ required_error: 'Số điện thoại người nhận là bắt buộc' })
           .trim()
           .regex(VIETNAMESE_PHONE_REGEX, 'Số điện thoại người nhận không đúng định dạng di động Việt Nam'),
-        address: z.string({ required_error: 'Địa chỉ giao hàng là bắt buộc' }).trim().min(1, 'Địa chỉ giao hàng không được để trống')
+        address: z.string({ required_error: 'Địa chỉ giao hàng là bắt buộc' }).trim().min(1, 'Địa chỉ giao hàng không được để trống'),
+        lat: z.number().min(-90).max(90).nullable().optional(),
+        lng: z.number().min(-180).max(180).nullable().optional()
       })
       .strict(),
     paymentMethod: z.enum([PAYMENT_METHODS.CASH, PAYMENT_METHODS.VNPAY, PAYMENT_METHODS.STRIPE], {

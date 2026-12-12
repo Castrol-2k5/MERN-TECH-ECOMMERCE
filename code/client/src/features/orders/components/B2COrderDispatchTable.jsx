@@ -25,6 +25,8 @@ export const B2COrderDispatchTable = ({
   onSearchChange,
   branchFilter = 'ALL',
   onBranchFilterChange,
+  fulfillmentFilter = 'DELIVERY',
+  onFulfillmentFilterChange,
   slaFilter = 'ALL',
   onSlaFilterChange,
   currentPage = 1,
@@ -183,6 +185,18 @@ export const B2COrderDispatchTable = ({
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
+            {onFulfillmentFilterChange && (
+              <select
+                value={fulfillmentFilter}
+                onChange={(e) => onFulfillmentFilterChange(e.target.value)}
+                className="px-2.5 py-1.5 bg-slate-950 border border-slate-700 rounded-xl text-xs text-slate-200 font-semibold cursor-pointer"
+              >
+                <option value="DELIVERY">Giao tận nhà (Ship)</option>
+                <option value="ALL">Tất cả hình thức</option>
+                <option value="CLICK_COLLECT">Nhận tại cửa hàng (C&amp;C)</option>
+              </select>
+            )}
+
             {onBranchFilterChange && branches.length > 0 && (
               <select
                 value={branchFilter}
@@ -204,7 +218,10 @@ export const B2COrderDispatchTable = ({
                 onChange={(e) => onSlaFilterChange(e.target.value)}
                 className="px-2.5 py-1.5 bg-slate-950 border border-slate-700 rounded-xl text-xs text-slate-200 font-semibold cursor-pointer"
               >
-                <option value="ALL">Mọi SLA</option>
+                <option value="ALL">Mọi SLA &amp; Ưu tiên</option>
+                <option value="NO_COORDS">
+                  Cần kiểm tra khoảng cách ({summary?.unlocatedCount ?? 0})
+                </option>
                 <option value="OVERDUE">
                   Quá hạn SLA ({summary?.overdueSlaCount ?? 0})
                 </option>
@@ -298,9 +315,23 @@ export const B2COrderDispatchTable = ({
 
                       <td className="py-3 px-4 text-slate-300">
                         <div className="flex items-center gap-1.5">
-                          <MapPin className="w-3.5 h-3.5 text-blue-400" />
+                          <MapPin className="w-3.5 h-3.5 text-blue-400 shrink-0" />
                           <span>{order.assignedBranchName || 'Chưa gán'}</span>
                         </div>
+                        {order.fulfillmentMethod !== 'CLICK_COLLECT' &&
+                          ['PENDING', 'PROCESSING'].includes(order.status) && (
+                            <div className="mt-1">
+                              {order.customerCoords ? (
+                                <span className="inline-block px-1.5 py-0.5 rounded text-[10px] font-semibold bg-emerald-500/15 text-emerald-300 border border-emerald-500/25">
+                                  Đã tối ưu vị trí
+                                </span>
+                              ) : (
+                                <span className="inline-block px-1.5 py-0.5 rounded text-[10px] font-semibold bg-amber-500/15 text-amber-300 border border-amber-500/30">
+                                  Chưa định vị • Cần kiểm tra ĐC
+                                </span>
+                              )}
+                            </div>
+                          )}
                       </td>
 
                       <td className="py-3 px-4 text-right font-mono font-bold text-slate-100">
