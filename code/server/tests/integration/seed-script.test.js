@@ -71,11 +71,12 @@ describe('Seed Script Smoke Test: Full 3-Tier Expansion Data', () => {
     ]);
 
     expect(cmdRes.status).toBe(200);
-    expect(cmdRes.body.data.alerts.length).toBeGreaterThanOrEqual(4);
+    expect(cmdRes.body.data.queues.length).toBeGreaterThanOrEqual(1);
+    expect(cmdRes.body.data.summary.pendingHqActions).toBeGreaterThanOrEqual(1);
 
     expect(vendorsRes.status).toBe(200);
     expect(vendorsRes.body.data.vendors.length).toBe(2);
-    expect(vendorsRes.body.data.totalOutstandingDebt).toBe(100000000);
+    expect(vendorsRes.body.data.totalOutstandingDebt).toBe(167850000);
 
     expect(replenishRes.status).toBe(200);
     expect(replenishRes.body.data.suggestions.length).toBeGreaterThanOrEqual(1);

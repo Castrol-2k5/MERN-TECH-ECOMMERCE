@@ -16,7 +16,8 @@ const formatUpdatedAt = (value) => value
   : 'Chưa có dữ liệu';
 
 const QUEUE_CONFIG = {
-  ACTION_REQUIRED: { label: 'Chờ HQ xử lý', className: 'border-amber-500/30 bg-amber-500/10 text-amber-300' }
+  ACTION_REQUIRED: { label: 'Chờ HQ xử lý', className: 'border-amber-500/30 bg-amber-500/10 text-amber-300' },
+  NORMAL: { label: 'Theo dõi HQ', className: 'border-slate-700 bg-slate-800 text-slate-300' }
 };
 
 export const HqCommandCenterPage = () => {

@@ -1,5 +1,5 @@
 import { Branch } from '../branches/branch.model.js';
-import { Order, ORDER_STATUS } from '../orders/order.model.js';
+import { Order, ORDER_STATUS, PAYMENT_STATUS } from '../orders/order.model.js';
 import { TransferRequest, TRANSFER_REQUEST_STATUS } from '../inventory/transferRequest.model.js';
 import { ApprovalRequest, APPROVAL_LEVELS, APPROVAL_STATUS } from '../approvals/approval.model.js';
 import {
@@ -7,12 +7,15 @@ import {
   SETTLEMENT_STATUS
 } from '../accounting/interBranchSettlement.model.js';
 
-const REVENUE_STATUSES = [
-  ORDER_STATUS.COMPLETED,
-  ORDER_STATUS.PARTIALLY_RETURNED,
-  ORDER_STATUS.PROCESSING,
-  ORDER_STATUS.READY_FOR_SHIPPING
-];
+const REVENUE_MATCH = {
+  $or: [
+    { orderStatus: { $in: [ORDER_STATUS.COMPLETED, ORDER_STATUS.PARTIALLY_RETURNED] } },
+    {
+      paymentStatus: PAYMENT_STATUS.PAID,
+      orderStatus: { $nin: [ORDER_STATUS.CANCELLED, ORDER_STATUS.RETURNED] }
+    }
+  ]
+};
 
 export class HqCommandService {
   static getDateBoundaries(now = new Date()) {
@@ -44,7 +47,7 @@ export class HqCommandService {
       pendingSettlementDocs, discrepancyDocs, pendingTransferRequests,
       pendingExecutiveApprovals, pendingClearing, unresolvedSettlementDiscrepancies] = await Promise.all([
       Order.aggregate([
-        { $match: { createdAt: { $gte: startOfToday, $lte: now }, orderStatus: { $in: REVENUE_STATUSES } } },
+        { $match: { createdAt: { $gte: startOfToday, $lte: now }, ...REVENUE_MATCH } },
         { $group: {
           _id: null,
           revenue: { $sum: { $max: [0, { $subtract: ['$totalAmount', { $ifNull: ['$refundedAmount', 0] }] }] } },
@@ -52,7 +55,7 @@ export class HqCommandService {
         } }
       ]),
       Order.aggregate([
-        { $match: { createdAt: { $gte: startOfMonth, $lte: now }, orderStatus: { $in: REVENUE_STATUSES } } },
+        { $match: { createdAt: { $gte: startOfMonth, $lte: now }, ...REVENUE_MATCH } },
         { $group: {
           _id: '$branchId',
           mtdRevenue: { $sum: { $max: [0, { $subtract: ['$totalAmount', { $ifNull: ['$refundedAmount', 0] }] }] } },
@@ -91,7 +94,8 @@ export class HqCommandService {
     ]);
 
     const mtdMap = new Map(mtdAgg.map((row) => [String(row._id), row]));
-    const branchSnapshot = branches.map((branch) => {
+    const retailBranches = branches.filter((branch) => !branch.isHeadquarter && branch.branchCode !== 'BR-HQ');
+    const branchSnapshot = retailBranches.map((branch) => {
       const revenue = Number(mtdMap.get(String(branch._id))?.mtdRevenue || 0);
       const target = Number(branch.monthlyRevenueTarget || 0);
       return {
