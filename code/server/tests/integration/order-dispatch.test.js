@@ -12,6 +12,7 @@ import { Product } from '../../src/modules/products/product.model.js';
 setupTestDB();
 
 describe('Order Dispatch & Fulfillment Integration Tests (UC-BM-04 -> UC-BM-06)', () => {
+  let adminToken;
   let managerToken;
   let branchQ1;
   let branchTD;
@@ -46,10 +47,11 @@ describe('Order Dispatch & Fulfillment Integration Tests (UC-BM-04 -> UC-BM-06)'
       role: USER_ROLES.SUPER_ADMIN,
       isActive: true
     });
-    await request(app).post('/api/v1/auth/login').send({
+    const adminLogin = await request(app).post('/api/v1/auth/login').send({
       identifier: 'admin.dispatch@techstore.com',
       password: 'Pass@123'
     });
+    adminToken = adminLogin.body.data.accessToken;
 
     await User.create({
       fullName: 'Manager Q1',
@@ -121,9 +123,17 @@ describe('Order Dispatch & Fulfillment Integration Tests (UC-BM-04 -> UC-BM-06)'
       orderStatus: ORDER_STATUS.PENDING
     });
 
-    const res = await request(app)
+    // BRANCH_MANAGER không được tự điều phối chuyển đơn sang chi nhánh khác -> 403
+    const mgrForbidden = await request(app)
       .patch(`/api/v1/orders/${order._id}/allocate`)
       .set('Authorization', `Bearer ${managerToken}`)
+      .send({ branchId: branchTD._id.toString() });
+    expect(mgrForbidden.status).toBe(403);
+
+    // SUPER_ADMIN điều phối đơn -> 200
+    const res = await request(app)
+      .patch(`/api/v1/orders/${order._id}/allocate`)
+      .set('Authorization', `Bearer ${adminToken}`)
       .send({ branchId: branchTD._id.toString() });
 
     expect(res.status).toBe(200);

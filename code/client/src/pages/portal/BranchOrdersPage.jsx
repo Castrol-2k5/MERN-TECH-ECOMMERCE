@@ -25,7 +25,8 @@ import {
   RotateCcw,
   ChevronDown,
   ChevronUp,
-  Calendar
+  Calendar,
+  Download
 } from 'lucide-react';
 import { orderService } from '../../features/orders/services/orderService.js';
 import { branchService } from '../../features/branches/services/branchService.js';
@@ -138,6 +139,8 @@ export const BranchOrdersPage = () => {
   const [serialAssignOrder, setSerialAssignOrder] = useState(null);
   const [voidTargetOrder, setVoidTargetOrder] = useState(null);
   const [voidReason, setVoidReason] = useState('');
+  const [cancelTargetOrder, setCancelTargetOrder] = useState(null);
+  const [cancelReason, setCancelReason] = useState('');
   const [verifiedSerialInfo, setVerifiedSerialInfo] = useState(null);
   const [verifyingSerial, setVerifyingSerial] = useState('');
 
@@ -442,19 +445,20 @@ export const BranchOrdersPage = () => {
     }
   };
 
-  const handleCancelOrder = async (order) => {
+  const handleCancelOrder = (order) => {
     if (!order) return;
-    const defaultReason = 'Khách quá hạn giữ hàng không đến nhận (No-show)';
-    const reason = window.prompt(
-      `HỦY ĐƠN VÀ HOÀN TRẢ KHO CHI NHÁNH (${order.orderCode})\n\nThao tác này sẽ:\n1. Hủy đơn hàng và ghi nhận người hủy (${authUser?.fullName || 'Quản lý'})\n2. Tự động hoàn lại số lượng tồn kho chi nhánh\n3. Giải phóng mã Serial về trạng thái Đang có trong kho (IN_STOCK)\n\nNhập lý do hủy:`,
-      defaultReason
-    );
-    if (reason === null) return;
-    const finalReason = reason.trim() || defaultReason;
+    setCancelTargetOrder(order);
+    setCancelReason('Khách quá hạn giữ hàng không đến nhận (No-show)');
+  };
+
+  const handleConfirmCancelOrder = async (e) => {
+    e.preventDefault();
+    if (!cancelTargetOrder) return;
+    const finalReason = cancelReason.trim() || 'Khách quá hạn giữ hàng không đến nhận (No-show)';
 
     setActionLoading(true);
     try {
-      const updated = await orderService.cancelOrder(order._id, finalReason);
+      const updated = await orderService.cancelOrder(cancelTargetOrder._id, finalReason);
       const patchData = {
         orderStatus: 'CANCELLED',
         cancellationReason: finalReason,
@@ -464,13 +468,15 @@ export const BranchOrdersPage = () => {
       };
 
       setOrders((prev) =>
-        prev.map((o) => (String(o._id) === String(order._id) ? { ...o, ...patchData } : o))
+        prev.map((o) => (String(o._id) === String(cancelTargetOrder._id) ? { ...o, ...patchData } : o))
       );
       showToast(
         'success',
         'Hủy đơn thành công',
-        `Đơn hàng ${order.orderCode} đã được hủy và hoàn trả tồn kho chi nhánh thành công.`
+        `Đơn hàng ${cancelTargetOrder.orderCode} đã được hủy và hoàn trả tồn kho chi nhánh thành công.`
       );
+      setCancelTargetOrder(null);
+      setCancelReason('');
     } catch (err) {
       const errMsg =
         err?.response?.data?.error?.message ||
@@ -480,6 +486,51 @@ export const BranchOrdersPage = () => {
     } finally {
       setActionLoading(false);
     }
+  };
+
+  const handleExportCsv = () => {
+    if (!filteredOrders || filteredOrders.length === 0) return;
+    const headers = [
+      'Mã đơn',
+      'Ngày tạo',
+      'Loại đơn',
+      'Hình thức nhận',
+      'Khách hàng',
+      'SĐT',
+      'Thu ngân',
+      'Tổng tiền',
+      'Thanh toán',
+      'Phương thức TT',
+      'Trạng thái đơn',
+      'Serial xuất'
+    ];
+    const rows = filteredOrders.map((o) => {
+      const serialList = (o.items || []).flatMap((it) => it.serialsAssigned || []).join(' | ');
+      return [
+        o.orderCode,
+        new Date(o.createdAt).toLocaleString('vi-VN'),
+        o.orderType,
+        o.fulfillmentMethod || '',
+        `"${String(o.customerInfo?.fullName || o.shippingAddress?.fullName || '').replace(/"/g, '""')}"`,
+        o.customerInfo?.phone || o.shippingAddress?.phone || '',
+        `"${String(o.staffId?.fullName || '').replace(/"/g, '""')}"`,
+        o.totalAmount || 0,
+        o.paymentStatus || '',
+        o.paymentMethod || '',
+        o.orderStatus || '',
+        `"${serialList.replace(/"/g, '""')}"`
+      ];
+    });
+    const csv = '\uFEFF' + [headers.join(','), ...rows.map((r) => r.join(','))].join('\n');
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `don-hang-chi-nhanh-${new Date().toISOString().slice(0, 10)}.csv`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
   };
 
   // Exchange SKU Handlers
@@ -649,7 +700,7 @@ export const BranchOrdersPage = () => {
               <select
                 value={selectedBranchId}
                 onChange={(e) => setSelectedBranchId(e.target.value)}
-                className="bg-transparent text-xs font-semibold text-slate-200 focus:outline-none"
+                className="bg-slate-900 text-xs font-semibold text-slate-100 [color-scheme:dark] focus:outline-none"
               >
                 <option value="" className="bg-slate-900">
                   Tất cả chi nhánh
@@ -666,6 +717,18 @@ export const BranchOrdersPage = () => {
               <Lock className="h-3.5 w-3.5 text-blue-400" />
               <span>Chi nhánh khóa: {currentBranchName}</span>
             </div>
+          )}
+
+          {isManager && (
+            <button
+              type="button"
+              onClick={handleExportCsv}
+              disabled={!filteredOrders || filteredOrders.length === 0}
+              className="inline-flex items-center gap-2 rounded-xl border border-slate-700 bg-slate-900 hover:bg-slate-800 px-3.5 py-2 text-xs font-semibold text-slate-200 transition-colors cursor-pointer disabled:opacity-40"
+            >
+              <Download className="h-4 w-4 text-cyan-400" />
+              Xuất CSV
+            </button>
           )}
 
           <button
@@ -1857,6 +1920,88 @@ export const BranchOrdersPage = () => {
           }
         }}
       />
+
+      {/* Cancel Order Modal */}
+      {cancelTargetOrder && (
+        <div
+          onClick={() => setCancelTargetOrder(null)}
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-sm"
+        >
+          <form
+            onSubmit={handleConfirmCancelOrder}
+            onClick={(e) => e.stopPropagation()}
+            className="bg-slate-900 border border-slate-700 rounded-2xl max-w-md w-full p-5 space-y-4 text-xs"
+          >
+            <div className="flex items-center justify-between border-b border-slate-800 pb-3">
+              <div>
+                <h3 className="text-sm font-bold text-white flex items-center gap-1.5">
+                  <XCircle className="w-4 h-4 text-rose-400" />
+                  Hủy đơn &amp; Hoàn kho ({cancelTargetOrder.orderCode})
+                </h3>
+                <p className="text-[11px] text-slate-400 mt-0.5">
+                  Tồn kho &amp; Serial giữ chỗ của đơn sẽ tự động hoàn về IN_STOCK.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setCancelTargetOrder(null)}
+                className="p-1 text-slate-400 hover:text-white cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="space-y-1.5">
+              <span className="text-[11px] font-semibold text-slate-400 block">Chọn nhanh lý do:</span>
+              <div className="flex flex-wrap gap-1.5">
+                {[
+                  'Khách quá hạn giữ hàng không đến nhận (No-show)',
+                  'Khách liên hệ báo hủy đơn trước khi giao',
+                  'Sản phẩm hết hàng đột xuất tại chi nhánh'
+                ].map((preset) => (
+                  <button
+                    key={preset}
+                    type="button"
+                    onClick={() => setCancelReason(preset)}
+                    className="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-[11px] border border-slate-700 cursor-pointer"
+                  >
+                    {preset}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div>
+              <label className="text-[11px] font-semibold text-slate-300 block mb-1">Lý do hủy đơn:</label>
+              <textarea
+                rows={3}
+                required
+                minLength={3}
+                value={cancelReason}
+                onChange={(e) => setCancelReason(e.target.value)}
+                className="w-full px-3 py-2 bg-slate-950 border border-slate-700 rounded-xl text-white"
+              />
+            </div>
+
+            <div className="flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setCancelTargetOrder(null)}
+                className="px-3.5 py-2 rounded-xl bg-slate-800 text-slate-300 font-semibold cursor-pointer"
+              >
+                Đóng
+              </button>
+              <button
+                type="submit"
+                disabled={actionLoading}
+                className="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-500 text-white font-bold cursor-pointer disabled:opacity-50"
+              >
+                {actionLoading ? 'Đang hủy...' : 'Xác nhận hủy & hoàn kho'}
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
 
       {/* Floating System Toast Notification */}
       <Toast toast={toast} onClose={() => setToast(null)} />

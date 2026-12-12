@@ -1875,20 +1875,76 @@ export async function seedDatabase({ connect = true, disconnect = true } = {}) {
 
   const cogsAmt = Math.round(b2cOrder.totalAmount * 0.85);
   const feeAmt = Math.round(b2cOrder.totalAmount * 0.03);
-  await InterBranchSettlement.create({
-    settlementCode: 'STL-20261109-001',
-    type: SETTLEMENT_TYPE.CROSS_BRANCH_DISPATCH,
-    orderId: b2cOrder._id,
-    orderCode: b2cOrder.orderCode,
-    sourceBranchId: branchHQ._id,
-    fulfillingBranchId: branchQ1._id,
-    orderAmount: b2cOrder.totalAmount,
-    cogsAmount: cogsAmt,
-    fulfillmentFee: feeAmt,
-    totalPayableToBranch: cogsAmt + feeAmt,
-    status: SETTLEMENT_STATUS.PENDING_CLEARING,
-    notes: 'Đơn online khách đã thanh toán VNPay về Trụ sở HQ, chi nhánh Q1 xuất kho giao hàng'
-  });
+  await InterBranchSettlement.create([
+    {
+      settlementCode: 'STL-20261109-001',
+      type: SETTLEMENT_TYPE.CROSS_BRANCH_DISPATCH,
+      orderId: b2cOrder._id,
+      orderCode: b2cOrder.orderCode,
+      sourceBranchId: branchHQ._id,
+      fulfillingBranchId: branchQ1._id,
+      orderAmount: b2cOrder.totalAmount,
+      cogsAmount: cogsAmt,
+      fulfillmentFee: feeAmt,
+      totalPayableToBranch: cogsAmt + feeAmt,
+      status: SETTLEMENT_STATUS.PENDING_CLEARING,
+      notes: 'Đơn online khách đã thanh toán VNPay về Trụ sở HQ, chi nhánh Q1 xuất kho giao hàng'
+    },
+    {
+      settlementCode: 'STL-20261108-002',
+      type: SETTLEMENT_TYPE.CLICK_AND_COLLECT_PAYOUT,
+      orderId: b2cOrder._id,
+      orderCode: `${b2cOrder.orderCode}-CC`,
+      sourceBranchId: branchHQ._id,
+      fulfillingBranchId: branchQ1._id,
+      orderAmount: 22990000,
+      cogsAmount: 19200000,
+      fulfillmentFee: 689700,
+      totalPayableToBranch: 19889700,
+      status: SETTLEMENT_STATUS.SETTLED,
+      clearedAt: new Date(Date.now() - 24 * 60 * 60 * 1000),
+      clearedById: adminUser._id,
+      bankTransferRef: 'VCB-FT261108-884210',
+      notes: 'Đã chuyển khoản bù trừ đơn Click & Collect tại showroom Q1'
+    },
+    {
+      settlementCode: 'STL-20261107-003',
+      type: SETTLEMENT_TYPE.CROSS_BRANCH_DISPATCH,
+      orderId: b2cOrder._id,
+      orderCode: `${b2cOrder.orderCode}-RET`,
+      sourceBranchId: branchHQ._id,
+      fulfillingBranchId: branchQ1._id,
+      orderAmount: 15000000,
+      cogsAmount: 12500000,
+      fulfillmentFee: 450000,
+      totalPayableToBranch: 12950000,
+      status: SETTLEMENT_STATUS.CANCELLED,
+      notes: 'Đơn hàng gốc đã hoàn trả toàn bộ tại quầy'
+    },
+    {
+      settlementCode: 'STL-20261106-004',
+      type: SETTLEMENT_TYPE.CROSS_BRANCH_EXCHANGE,
+      orderId: b2cOrder._id,
+      orderCode: `${b2cOrder.orderCode}-EXC`,
+      sourceBranchId: branchTDuc._id,
+      fulfillingBranchId: branchQ1._id,
+      orderAmount: 18500000,
+      cogsAmount: 15200000,
+      fulfillmentFee: 555000,
+      totalPayableToBranch: 15755000,
+      status: SETTLEMENT_STATUS.SETTLED,
+      clearedAt: new Date(Date.now() - 48 * 60 * 60 * 1000),
+      clearedById: adminUser._id,
+      bankTransferRef: 'VCB-FT261106-119900',
+      notes: 'Đổi máy chéo chi nhánh từ Thủ Đức sang Q1 xuất máy mới',
+      discrepancyReport: {
+        isFlagged: true,
+        note: 'Chi nhánh Q1 chưa thấy tiền vào tài khoản khớp mã FT261106-119900, nhờ Kế toán HQ kiểm tra lại',
+        reportedById: managerQ1User._id,
+        reportedAt: new Date(Date.now() - 6 * 60 * 60 * 1000)
+      }
+    }
+  ]);
 
   await AuditLog.create([
     {

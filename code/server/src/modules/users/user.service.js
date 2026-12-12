@@ -37,19 +37,33 @@ export class UserService {
       );
     }
   }
-  static async getUsers(query = {}) {
+  static async getUsers(query = {}, currentUser = null) {
     const page = Math.max(1, parseInt(query.page, 10) || 1);
     const limit = Math.max(1, Math.min(100, parseInt(query.limit, 10) || 50));
     const skip = (page - 1) * limit;
 
     const filter = {};
 
-    if (query.role) {
-      filter.role = query.role;
-    }
+    if (currentUser?.role === USER_ROLES.BRANCH_MANAGER) {
+      const managerBranchId =
+        currentUser.branchId?._id?.toString() || currentUser.branchId?.toString();
+      if (!managerBranchId) {
+        throw new AppError('Tài khoản quản lý chưa được gán chi nhánh.', 403, 'BRANCH_REQUIRED');
+      }
+      filter.branchId = managerBranchId;
+      if (query.role && [USER_ROLES.STAFF, USER_ROLES.BRANCH_MANAGER].includes(query.role)) {
+        filter.role = query.role;
+      } else {
+        filter.role = { $in: [USER_ROLES.STAFF, USER_ROLES.BRANCH_MANAGER] };
+      }
+    } else {
+      if (query.role) {
+        filter.role = query.role;
+      }
 
-    if (query.branchId) {
-      filter.branchId = query.branchId;
+      if (query.branchId) {
+        filter.branchId = query.branchId;
+      }
     }
 
     if (query.isActive !== undefined) {

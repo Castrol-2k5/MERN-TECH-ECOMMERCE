@@ -52,15 +52,27 @@ const normalizeBranchInventoryItem = (inv) => {
     sku: sku.sku || sku.code || 'SKU-GEN',
     barcode: sku.sku || sku.code || '8938500000000',
     productName: prod.name || 'Sản phẩm công nghệ',
+    categoryId:
+      typeof prod.categoryId === 'object' ? prod.categoryId?._id || null : prod.categoryId || null,
     category:
       typeof prod.categoryId === 'object'
         ? prod.categoryId?.name || 'Thiết bị'
         : prod.category || 'Thiết bị',
-    shelfLocation: inv.shelfLocation || 'Kệ A-01',
+    parentCategory:
+      typeof prod.categoryId === 'object' &&
+      prod.categoryId?.parentId &&
+      typeof prod.categoryId.parentId === 'object'
+        ? prod.categoryId.parentId.name
+        : typeof prod.categoryId === 'object'
+        ? prod.categoryId?.name || 'Thiết bị'
+        : prod.category || 'Thiết bị',
+    shelfLocation: inv.shelfLocation || '',
     quantityPhysical: qty,
     quantityReserved: 0,
     quantityAvailable: qty,
-    lowStockThreshold: 3,
+    minStock: Number(inv.minStock || 0),
+    maxStock: Number(inv.maxStock || 0),
+    lowStockThreshold: Number(inv.minStock) > 0 ? Number(inv.minStock) : 3,
     unitPrice: sku.salePrice || sku.price || 0,
     hasSerial: prod.isSerialManaged !== undefined ? prod.isSerialManaged : true,
     serials: rawSerials,
@@ -180,6 +192,11 @@ export const inventoryService = {
     return res?.data?.request || null;
   },
 
+  cancelTransferRequest: async (id, payload = {}) => {
+    const res = await apiClient.patch(`/inventory/transfer-requests/${id}/cancel`, payload);
+    return res?.data?.request || null;
+  },
+
   getDefectiveSerials: async (params = {}) => {
     const query = new URLSearchParams(params).toString();
     const res = await apiClient.get(`/inventory/rma-outbound/defective-serials${query ? `?${query}` : ''}`);
@@ -197,8 +214,23 @@ export const inventoryService = {
     return res?.data?.rmaOutbound || null;
   },
 
+  completeRmaOutbound: async (id, payload) => {
+    const res = await apiClient.patch(`/inventory/rma-outbound/${id}/complete`, payload);
+    return res?.data?.rmaOutbound || null;
+  },
+
+  markSerialDefective: async (payload) => {
+    const res = await apiClient.post('/inventory/rma-outbound/mark-defective', payload);
+    return res?.data?.serial || null;
+  },
+
   adjustStock: async (payload) => {
     const res = await apiClient.post('/inventory/adjust', payload);
+    return res?.data || res;
+  },
+
+  updateShelfLocation: async (payload) => {
+    const res = await apiClient.patch('/inventory/shelf-location', payload);
     return res?.data || res;
   },
 
