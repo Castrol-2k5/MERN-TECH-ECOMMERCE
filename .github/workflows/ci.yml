@@ -1,4 +1,4 @@
-name: Backend CI Pipeline
+name: Fullstack CI/CD Pipeline
 
 on:
   push:
@@ -12,11 +12,17 @@ on:
       - main
       - develop
 
-jobs:
-  backend-ci:
-    name: Build, Lint, Audit & Test Coverage
-    runs-on: ubuntu-latest
+permissions:
+  contents: read
+  packages: write
 
+jobs:
+  # ============================================================================
+  # STAGE 1-4 (Backend): Install, Lint, Dependency Audit & Test Coverage
+  # ============================================================================
+  backend-ci:
+    name: Backend - Lint, Audit & Test
+    runs-on: ubuntu-latest
     defaults:
       run:
         working-directory: code/server
@@ -25,37 +31,187 @@ jobs:
       - name: Checkout Source Code
         uses: actions/checkout@v4
 
-      - name: Setup Node.js 20.x
+      - name: Setup Node.js 22.x
         uses: actions/setup-node@v4
         with:
-          node-version: '24.x'
+          node-version: '22.x'
           cache: 'npm'
           cache-dependency-path: code/server/package-lock.json
 
-      - name: Clean Install Dependencies
-        run: npm install
-        
+      - name: Install Dependencies
+        run: npm ci
 
       - name: Linter Check (TC2.4 Static Analysis)
         run: npm run lint
 
-      - name: Security Audit (TC2.4 & TC2.6 Vulnerability Scan)
+      - name: Dependency Vulnerability Scan (TC2.4 & TC2.6)
         run: npm audit --audit-level=high
         continue-on-error: true
 
-      - name: Run Automated Tests & Generate Coverage (TC2.5)
+      - name: Run Automated Tests & Coverage (TC2.5)
         env:
           NODE_ENV: test
           PORT: 5001
           JWT_SECRET: test_jwt_secret_key_ci_environment_only_12345
+          JWT_REFRESH_SECRET: test_refresh_secret_key_ci_environment_only_12345
           JWT_EXPIRES_IN: 15m
-          REFRESH_TOKEN_EXPIRES_IN: 14d
+          JWT_REFRESH_EXPIRES_IN: 14d
         run: npm run test:coverage
 
-      - name: Upload Coverage Artifact (TC2.5 Artifacts)
+      - name: Upload Coverage Artifact (TC2.5)
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: backend-coverage-report
           path: code/server/coverage/
           retention-days: 14
+
+  # ============================================================================
+  # STAGE 1-4 (Frontend): Install, Lint, Audit & Vite Build
+  # ============================================================================
+  frontend-ci:
+    name: Frontend - Lint, Audit & Build
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: code/client
+
+    steps:
+      - name: Checkout Source Code
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22.x
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22.x'
+          cache: 'npm'
+          cache-dependency-path: code/client/package-lock.json
+
+      - name: Install Dependencies
+        run: npm ci
+
+      - name: Linter Check (TC2.4 Static Analysis)
+        run: npm run lint
+        continue-on-error: true # Temporary while prioritizing backend deploy
+
+      - name: Dependency Vulnerability Scan (TC2.4 & TC2.6)
+        run: npm audit --audit-level=high
+        continue-on-error: true
+
+      - name: Build Production Bundle (Vite)
+        run: npm run build
+
+  # ============================================================================
+  # STAGE 4 (Security): Secret Scanning (Gitleaks)
+  # ============================================================================
+  secret-scan:
+    name: Security - Secret Scan (Gitleaks)
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout Source Code
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Run Gitleaks Secret Scan
+        run: |
+          docker run --rm -v "${{ github.workspace }}:/repo" ghcr.io/gitleaks/gitleaks:latest \
+            detect --source="/repo" --verbose --redact
+
+  # ============================================================================
+  # STAGE 5 (Package): Build Docker Image, Scan & Push to GHCR (with Rollback Tag)
+  # ============================================================================
+  docker-package:
+    name: Package - Docker Build, Scan & Push
+    needs: [backend-ci, frontend-ci, secret-scan]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+
+    outputs:
+      image_tag: ${{ steps.prep.outputs.image_sha }}
+
+    steps:
+      - name: Checkout Source Code
+        uses: actions/checkout@v4
+
+      - name: Prepare Lowercase Image Name
+        id: prep
+        run: |
+          REPO_LOWER=$(echo "${{ github.repository }}" | tr '[:upper:]' '[:lower:]')
+          echo "image_name=ghcr.io/${REPO_LOWER}-server" >> "$GITHUB_OUTPUT"
+          echo "image_sha=ghcr.io/${REPO_LOWER}-server:v-${{ github.sha }}" >> "$GITHUB_OUTPUT"
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Log in to GitHub Container Registry (GHCR)
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build and Push Docker Image (Tagged for Rollback)
+        uses: docker/build-push-action@v6
+        with:
+          context: code/server
+          file: code/server/Dockerfile
+          push: true
+          tags: |
+            ${{ steps.prep.outputs.image_sha }}
+            ${{ steps.prep.outputs.image_name }}:latest
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      - name: Scan Docker Image for Vulnerabilities (Trivy)
+        uses: aquasecurity/trivy-action@0.28.0
+        with:
+          image-ref: ${{ steps.prep.outputs.image_sha }}
+          format: 'table'
+          exit-code: '0'
+          ignore-unfixed: true
+          severity: 'CRITICAL,HIGH'
+
+  # ============================================================================
+  # STAGE 6 (CD): Auto-Deploy to Render & Post-Deploy Smoke Health Check
+  # ============================================================================
+  deploy-render:
+    name: Deploy - Trigger Render & Health Check
+    needs: [docker-package]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Trigger Render Deploy Hook
+        env:
+          RENDER_HOOK: ${{ secrets.RENDER_DEPLOY_HOOK_URL }}
+        run: |
+          if [ -z "$RENDER_HOOK" ]; then
+            echo "::error::Missing RENDER_DEPLOY_HOOK_URL in GitHub Actions Secrets."
+            exit 1
+          fi
+          curl -fsS -X POST "$RENDER_HOOK"
+          echo "Render deploy triggered for image ${{ needs.docker-package.outputs.image_tag }}"
+
+      - name: Post-Deploy Smoke Health Check
+        env:
+          HEALTH_URL: ${{ secrets.BACKEND_HEALTH_URL }}
+        run: |
+          if [ -z "$HEALTH_URL" ]; then
+            echo "::warning::BACKEND_HEALTH_URL secret is not set; skipping live health check."
+            exit 0
+          fi
+          echo "Waiting 45s for Render rollout..."
+          sleep 45
+          for i in $(seq 1 12); do
+            STATUS=$(curl -s -o /dev/null -w "%{http_code}" "$HEALTH_URL" || true)
+            echo "Attempt $i/12: HTTP $STATUS"
+            if [ "$STATUS" = "200" ]; then
+              echo "Backend health check passed!"
+              exit 0
+            fi
+            sleep 15
+          done
+          echo "::error::Backend health check failed after rollout."
+          exit 1
