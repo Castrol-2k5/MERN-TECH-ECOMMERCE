@@ -3,7 +3,7 @@ title = "Gitleaks configuration for MERN-TECH-ECOMMERCE"
 [extend]
 useDefault = true
 
-[[rules.allowlist]]
+[allowlist]
 description = "Ignore false-positive dummy serials and test secrets in seed/test files"
 paths = [
   '''code/server/src/scripts/seed\.js''',
