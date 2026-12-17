@@ -39,7 +39,7 @@ jobs:
           cache-dependency-path: code/server/package-lock.json
 
       - name: Install Dependencies
-        run: npm ci
+        run: npm install
 
       - name: Linter Check (TC2.4 Static Analysis)
         run: npm run lint
@@ -117,7 +117,7 @@ jobs:
       - name: Run Gitleaks Secret Scan
         run: |
           docker run --rm -v "${{ github.workspace }}:/repo" ghcr.io/gitleaks/gitleaks:latest \
-            detect --source="/repo" --verbose --redact
+            detect --source="/repo" --config="/repo/.gitleaks.toml" --verbose --redact
 
   # ============================================================================
   # STAGE 5 (Package): Build Docker Image, Scan & Push to GHCR (with Rollback Tag)
