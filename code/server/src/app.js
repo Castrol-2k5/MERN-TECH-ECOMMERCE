@@ -64,9 +64,11 @@ app.use(cookieParser());
 // Static files for uploaded product images
 app.use('/uploads', express.static(path.resolve('uploads')));
 
-// Development logging
+// HTTP request logging (dev vs production centralized logs)
 if (env.NODE_ENV === 'development') {
   app.use(morgan('dev'));
+} else if (env.NODE_ENV === 'production') {
+  app.use(morgan('combined'));
 }
 
 // Health check endpoint
