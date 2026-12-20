@@ -1,3 +1,4 @@
+import { formatVND as formatPrice } from '../../../utils/formatters.js';
 import { Trash2, Plus, Minus, Hash, AlertCircle, ShoppingCart, RotateCcw } from 'lucide-react';
 import { usePosDisplayPrefs } from '../utils/posDisplayConfig.js';
 import PosDisplayOptionsButton from './PosDisplayOptionsButton.jsx';
@@ -18,7 +19,6 @@ export const PosCartTable = ({
   onToggleReturnSerial
 }) => {
   const { prefs } = usePosDisplayPrefs();
-  const formatPrice = (p) => new Intl.NumberFormat('vi-VN', { style: 'currency', currency: 'VND' }).format(p || 0);
 
   if (items.length === 0 && tabMode !== 'EXCHANGE_RETURN') {
     return (

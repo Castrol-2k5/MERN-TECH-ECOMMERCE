@@ -50,6 +50,9 @@ const buildCleanBranchPayload = (payload = {}) => {
       accountName: String(payload.bankInfo.accountName || '').trim().toUpperCase(),
     };
   }
+  for (const key of ['region', 'monthlyRevenueTarget', 'isWarehouse', 'bootstrapInventory', 'bootstrapFromBranchId']) {
+    if (payload[key] !== undefined && payload[key] !== '') clean[key] = payload[key];
+  }
   return clean;
 };
 

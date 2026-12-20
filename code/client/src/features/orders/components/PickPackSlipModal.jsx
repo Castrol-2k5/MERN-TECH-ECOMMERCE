@@ -1,8 +1,8 @@
+import { formatVND } from '../../../utils/formatters.js';
 import { useState, useEffect } from 'react';
 import { X, Printer, PackageCheck, MapPin, User, Phone, CreditCard } from 'lucide-react';
 import { orderService } from '../services/orderService.js';
 
-const formatVND = (val) => `${Number(val || 0).toLocaleString('vi-VN')} ₫`;
 
 export const PickPackSlipModal = ({ isOpen, onClose, order }) => {
   const [fetchedSlip, setFetchedSlip] = useState(null);

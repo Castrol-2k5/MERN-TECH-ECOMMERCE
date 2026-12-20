@@ -1,3 +1,4 @@
+import { formatVND } from '../../utils/formatters.js';
 import React, { useState, useEffect, useCallback } from 'react';
 import { useSelector } from 'react-redux';
 import { Link, useSearchParams } from 'react-router-dom';
@@ -31,7 +32,6 @@ import DataTablePagination from '../../components/common/DataTablePagination.jsx
 import ShiftHandoverPrintModal from '../../features/pos/components/ShiftHandoverPrintModal.jsx';
 import OpexManagementTab from '../../features/finance/components/OpexManagementTab.jsx';
 
-const formatVND = (val) => `${Number(val || 0).toLocaleString('vi-VN')} ₫`;
 
 const RESOLUTION_LABELS = {
   CONFIRMED: 'Xác nhận khớp sau kiểm tra',

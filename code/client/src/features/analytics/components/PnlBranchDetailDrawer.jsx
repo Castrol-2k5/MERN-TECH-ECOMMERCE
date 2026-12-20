@@ -1,3 +1,4 @@
+import { formatVND as formatMoney } from '../../../utils/formatters.js';
 import { useEffect, useState } from 'react';
 import { ChevronLeft, ChevronRight, X } from 'lucide-react';
 import { hqService } from '../../hq/services/hqService.js';
@@ -10,7 +11,6 @@ const SECTIONS = [
   { id: 'COMMISSION', label: 'Hoa hồng' }
 ];
 
-const formatMoney = (value) => `${Number(value || 0).toLocaleString('vi-VN')} ₫`;
 const formatDate = (value) => value ? new Date(value).toLocaleString('vi-VN') : '—';
 
 const Metric = ({ label, value }) => (
@@ -159,10 +159,10 @@ const PnlBranchDetailDrawer = ({ branch, period, scopeBranchId, onClose }) => {
         <nav className="flex gap-2 overflow-x-auto border-b border-slate-800 px-4 py-3">
           {SECTIONS.map((item) => <button key={item.id} type="button" onClick={() => { setSection(item.id); setPage(1); }} className={`shrink-0 rounded-lg px-3 py-2 text-xs font-semibold ${section === item.id ? 'bg-blue-600 text-white' : 'bg-slate-900 text-slate-400 hover:text-white'}`}>{item.label}</button>)}
         </nav>
-        <main className="min-h-0 flex-1 overflow-y-auto p-4">
+        <section className="min-h-0 flex-1 overflow-y-auto p-4">
           <div className="mb-3 flex items-center justify-between"><h3 className="text-sm font-bold text-slate-100">{SECTIONS.find((item) => item.id === section)?.label} · {Number(data?.total || 0).toLocaleString('vi-VN')} mục</h3><p className="text-[10px] text-slate-500">Chi tiết theo cùng chi nhánh và kỳ với bảng P&amp;L</p></div>
           {renderRows()}
-        </main>
+        </section>
         <footer className="flex items-center justify-between border-t border-slate-800 px-4 py-3">
           <span className="text-xs text-slate-500">Trang {page} / {totalPages}</span>
           <div className="flex gap-2"><button type="button" disabled={page <= 1 || loading} onClick={() => setPage((current) => current - 1)} className="rounded-lg border border-slate-700 p-2 text-slate-300 disabled:opacity-40"><ChevronLeft className="h-4 w-4" /></button><button type="button" disabled={page >= totalPages || loading} onClick={() => setPage((current) => current + 1)} className="rounded-lg border border-slate-700 p-2 text-slate-300 disabled:opacity-40"><ChevronRight className="h-4 w-4" /></button></div>

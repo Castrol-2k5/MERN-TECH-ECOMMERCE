@@ -1,3 +1,5 @@
+import { formatVND as formatPrice } from '../../../utils/formatters.js';
+import { defaultSku } from '../utils/defaultSku.js';
 import { Link } from 'react-router-dom';
 import { useDispatch, useSelector } from 'react-redux';
 import { ShoppingCart, Scale, Check } from 'lucide-react';
@@ -10,17 +12,11 @@ export const ProductCard = ({ product }) => {
   const compareList = useSelector((state) => state.compare.products);
   const isCompared = compareList.some((p) => (p._id || p.id) === (product._id || product.id));
 
-  const formatPrice = (val) => {
-    return new Intl.NumberFormat('vi-VN', {
-      style: 'currency',
-      currency: 'VND',
-    }).format(val || 0);
-  };
-
+  const activeSku = defaultSku(product.skus);
   const handleAddToCart = (e) => {
     e.preventDefault();
     e.stopPropagation();
-    const activeSku = product.skus?.[0];
+    if (!activeSku) return;
     const item = createCartItem({
       product,
       activeSku,
@@ -39,7 +35,7 @@ export const ProductCard = ({ product }) => {
     }
   };
 
-  const isOutOfStock =
+  const isOutOfStock = !activeSku ||
     product.stockStatus === 'OUT_OF_STOCK_ONLINE' ||
     product.stockStatus === 'OUT_OF_STOCK';
   const isLowStock =

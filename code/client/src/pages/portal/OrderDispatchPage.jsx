@@ -1,3 +1,5 @@
+import { useNavigate } from 'react-router-dom';
+import { confirmAction } from '../../components/common/confirm.js';
 import { useState, useEffect, useCallback } from 'react';
 import { useSelector } from 'react-redux';
 import {
@@ -42,6 +44,7 @@ function computeSlaRemaining(order) {
 }
 
 export const OrderDispatchPage = () => {
+  const navigate = useNavigate();
   const authUser = useSelector((state) => state.auth?.user);
   const [orders, setOrders] = useState([]);
   const [summary, setSummary] = useState(null);
@@ -282,26 +285,16 @@ export const OrderDispatchPage = () => {
   const handleCompletePacking = async (orderCode, serials) => {
     try {
       const target = orders.find((o) => o.orderCode === orderCode);
-      if (target?._id) {
-        await orderService.dispatchOrder(target._id, serials);
-      }
-      setOrders((prev) =>
-        prev.map((o) =>
-          o.orderCode === orderCode
-            ? { ...o, status: 'READY_FOR_SHIPPING', serials }
-            : o
-        )
-      );
-      setSerialAssignOrder(null);
+      if (!target?._id) return false;
+      const status = target.fulfillmentMethod === 'CLICK_COLLECT' ? 'READY_FOR_PICKUP' : 'READY_FOR_SHIPPING';
+      await orderService.dispatchOrder(target._id, serials, status);
+      await fetchLiveOrders();
       setToastMsg({
         type: 'success',
-        message: `Đã gán ${serials.length} Serial và hoàn tất đóng gói đơn ${orderCode}! Sẵn sàng giao shipper.`
+        message: status === 'READY_FOR_PICKUP' ? 'Đơn đã sẵn sàng nhận tại quầy.' : 'Đã đóng gói, sẵn sàng giao hàng.'
       });
     } catch (err) {
-      setToastMsg({
-        type: 'error',
-        message: 'Lỗi đóng gói: ' + (err.response?.data?.message || err.message)
-      });
+      throw new Error(err.response?.data?.message || err.message, { cause: err });
     } finally {
       setTimeout(() => setToastMsg(null), 3500);
     }
@@ -309,7 +302,8 @@ export const OrderDispatchPage = () => {
 
   const handleCompleteDelivery = async (order) => {
     if (!order?._id) return;
-    if (!window.confirm(`Xác nhận đã giao / bàn giao thành công đơn ${order.orderCode}?`)) return;
+    if (order.fulfillmentMethod === 'DELIVERY') return navigate('/portal/delivery');
+    if (!await confirmAction(`Xác nhận đã giao / bàn giao thành công đơn ${order.orderCode}?`)) return;
     try {
       await orderService.completeOrder(order._id);
       await fetchLiveOrders();

@@ -1,6 +1,6 @@
+import { formatVND as formatPrice } from '../../../utils/formatters.js';
 import { Sparkles, Plus, X } from 'lucide-react';
 
-const formatPrice = (p) => new Intl.NumberFormat('vi-VN', { style: 'currency', currency: 'VND' }).format(p || 0);
 
 export const CrossSellStrip = ({
   suggestions = [],

@@ -1,25 +1,14 @@
+import ProcurementVendorsTab from '../../features/procurement/components/ProcurementVendorsTab.jsx';
+import PurchaseOrdersTab from '../../features/procurement/components/PurchaseOrdersTab.jsx';
+import VendorFormModal from '../../features/procurement/components/VendorFormModal.jsx';
+import ReceivePurchaseModal from '../../features/procurement/components/ReceivePurchaseModal.jsx';
+import PurchaseDetailModal from '../../features/procurement/components/PurchaseDetailModal.jsx';
+import PayVendorModal from '../../features/procurement/components/PayVendorModal.jsx';
+import { formatVND as formatVnd } from '../../utils/formatters.js';
 import { useState, useEffect, useCallback, useMemo } from 'react';
 import { useLocation } from 'react-router-dom';
 import * as XLSX from 'xlsx';
-import {
-  Building,
-  PackagePlus,
-  Plus,
-  CreditCard,
-  CheckCircle2,
-  X,
-  RefreshCw,
-  Truck,
-  Barcode,
-  Trash2,
-  Printer,
-  Ban,
-  Upload,
-  AlertCircle,
-  Search,
-  Sparkles,
-  Wand2
-} from 'lucide-react';
+import { Building, PackagePlus, Plus, X, RefreshCw, Truck, Trash2, Ban, AlertCircle, Search, Sparkles } from 'lucide-react';
 import { procurementService } from '../../features/procurement/services/procurementService.js';
 import { productService } from '../../features/products/services/productService.js';
 import { branchService } from '../../features/branches/services/branchService.js';
@@ -28,21 +17,8 @@ import { hqService } from '../../features/hq/services/hqService.js';
 import { inventoryService } from '../../features/inventory/services/inventoryService.js';
 import { PoPrintReceiptModal } from '../../features/procurement/components/PoPrintReceiptModal.jsx';
 
-const formatVnd = (n) => `${Number(n || 0).toLocaleString('vi-VN')} ₫`;
 
-const PO_STATUS_BADGES = {
-  DRAFT: 'bg-slate-700 text-slate-200',
-  ORDERED: 'bg-blue-500/20 text-blue-300 border border-blue-500/40',
-  PARTIALLY_RECEIVED: 'bg-amber-500/20 text-amber-300 border border-amber-500/40',
-  RECEIVED: 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/40',
-  CANCELLED: 'bg-rose-500/20 text-rose-300 border border-rose-500/40'
-};
 
-const PAYMENT_BADGES = {
-  UNPAID: 'bg-rose-500/20 text-rose-300',
-  PARTIAL: 'bg-amber-500/20 text-amber-300',
-  PAID: 'bg-emerald-500/20 text-emerald-300'
-};
 
 const extractApiError = (err, fallback = 'Đã xảy ra lỗi.') => {
   const fieldErrors = Array.isArray(err?.errors)
@@ -504,7 +480,7 @@ export const HqProcurementPage = () => {
       }
 
       for (const inv of whStockList || []) {
-        const qty = Number(inv.quantity ?? inv.availableStock ?? 0);
+        const qty = Number(inv.quantityAvailable ?? inv.quantityPhysical ?? inv.quantity ?? 0);
         const minStk = Number(inv.minStock || 0);
         const isLow = minStk > 0 ? qty < minStk : qty <= 3;
         if (!isLow) continue;
@@ -872,355 +848,37 @@ export const HqProcurementPage = () => {
       </div>
 
       {/* Tab 1: Vendors */}
-      {activeTab === 'VENDORS' && (
-        <div className="bg-slate-900 border border-slate-800 rounded-2xl overflow-x-auto">
-          <table className="w-full text-left text-xs text-slate-300">
-            <thead>
-              <tr className="bg-slate-950/90 border-b border-slate-800 text-[11px] font-bold text-slate-400 uppercase tracking-wider">
-                <th className="py-3 px-4">Mã &amp; Tên nhà cung cấp</th>
-                <th className="py-3 px-4">Liên hệ</th>
-                <th className="py-3 px-4 text-right">Hạn thanh toán</th>
-                <th className="py-3 px-4 text-right">Đã nhập</th>
-                <th className="py-3 px-4 text-right">Đã trả</th>
-                <th className="py-3 px-4 text-right">Còn nợ</th>
-                <th className="py-3 px-4 text-right">Thao tác</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-800/60">
-              {filteredVendors.length === 0 ? (
-                <tr>
-                  <td colSpan="7" className="py-8 text-center text-slate-500">
-                    {vendors.length === 0
-                      ? 'Chưa có Nhà cung cấp nào. Bấm "Thêm nhà cung cấp" để khởi tạo.'
-                      : 'Không có Nhà cung cấp nào khớp với bộ lọc.'}
-                  </td>
-                </tr>
-              ) : (
-                filteredVendors.map((v) => (
-                  <tr key={v._id} className="hover:bg-slate-800/30">
-                    <td className="py-3 px-4">
-                      <div className="flex items-center gap-2">
-                        <span className="font-bold text-white">{v.name}</span>
-                        {v.isActive === false && (
-                          <span className="px-1.5 py-0.5 rounded bg-rose-500/20 text-rose-300 border border-rose-500/30 text-[10px] font-bold">
-                            Ngừng hợp tác
-                          </span>
-                        )}
-                      </div>
-                      <div className="text-[10px] font-mono text-cyan-400">
-                        {v.vendorCode} {v.taxCode ? `• MST: ${v.taxCode}` : ''}
-                      </div>
-                    </td>
-                    <td className="py-3 px-4">
-                      <div>
-                        {v.contactName || '--'} • <span className="font-mono">{v.phone}</span>
-                      </div>
-                      <div className="text-[10px] text-slate-400">{v.address || v.email || ''}</div>
-                    </td>
-                    <td className="py-3 px-4 text-right font-mono">{v.paymentTermDays ?? 30} ngày</td>
-                    <td className="py-3 px-4 text-right font-mono">{formatVnd(v.totalPurchased)}</td>
-                    <td className="py-3 px-4 text-right font-mono text-emerald-400">{formatVnd(v.totalPaid)}</td>
-                    <td className="py-3 px-4 text-right font-mono font-bold text-rose-400">
-                      {formatVnd(v.outstandingDebt)}
-                    </td>
-                    <td className="py-3 px-4 text-right">
-                      <div className="flex justify-end gap-2">
-                        <button
-                          type="button"
-                          onClick={() => openEditVendor(v)}
-                          className="px-2.5 py-1 bg-slate-800 hover:bg-slate-700 rounded-lg text-[11px] font-semibold cursor-pointer"
-                        >
-                          Sửa
-                        </button>
-                        {Number(v.outstandingDebt || 0) > 0 && (
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setModalError('');
-                              setPayingVendor(v);
-                              setPaymentForm({
-                                amount: String(v.outstandingDebt),
-                                purchaseOrderId: '',
-                                note: `Thanh toán công nợ ${v.vendorCode}`
-                              });
-                            }}
-                            className="px-2.5 py-1 bg-emerald-600 hover:bg-emerald-500 text-white rounded-lg text-[11px] font-bold flex items-center gap-1 cursor-pointer"
-                          >
-                            <CreditCard className="w-3 h-3" />
-                            <span>Trả nợ</span>
-                          </button>
-                        )}
-                      </div>
-                    </td>
-                  </tr>
-                ))
-              )}
-            </tbody>
-          </table>
-        </div>
-      )}
+      <ProcurementVendorsTab
+        activeTab={activeTab}
+        filteredVendors={filteredVendors}
+        vendors={vendors}
+        openEditVendor={openEditVendor}
+        setModalError={setModalError}
+        setPayingVendor={setPayingVendor}
+        setPaymentForm={setPaymentForm}
+      />
 
       {/* Tab 2: Purchase Orders */}
-      {activeTab === 'PO' && (
-        <div className="bg-slate-900 border border-slate-800 rounded-2xl overflow-x-auto">
-          <table className="w-full text-left text-xs text-slate-300">
-            <thead>
-              <tr className="bg-slate-950/90 border-b border-slate-800 text-[11px] font-bold text-slate-400 uppercase tracking-wider">
-                <th className="py-3 px-4">Mã PO</th>
-                <th className="py-3 px-4">Nhà cung cấp / Kho</th>
-                <th className="py-3 px-4">Danh sách hàng</th>
-                <th className="py-3 px-4 text-right">Tổng tiền</th>
-                <th className="py-3 px-4">Trạng thái</th>
-                <th className="py-3 px-4">Thanh toán</th>
-                <th className="py-3 px-4 text-right">Thao tác</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-800/60">
-              {filteredPurchaseOrders.length === 0 ? (
-                <tr>
-                  <td colSpan="7" className="py-8 text-center text-slate-500">
-                    Không có phiếu nhập kho HQ nào phù hợp.
-                  </td>
-                </tr>
-              ) : (
-                filteredPurchaseOrders.map((po) => (
-                  <tr
-                    key={po._id}
-                    onClick={() => setDetailPo(po)}
-                    className="hover:bg-slate-800/40 transition-colors cursor-pointer"
-                  >
-                    <td className="py-3 px-4 font-mono font-bold text-cyan-400">
-                      <div>{po.poCode}</div>
-                      <div className="text-[10px] text-slate-400 font-sans">
-                        {new Date(po.createdAt).toLocaleDateString('vi-VN')}
-                      </div>
-                    </td>
-                    <td className="py-3 px-4">
-                      <div className="font-bold text-white">{po.vendorId?.name || '--'}</div>
-                      <div className="text-[10px] text-slate-400">
-                        Kho nhận: {po.warehouseBranchId?.branchCode || 'BR-HQ'}
-                      </div>
-                    </td>
-                    <td className="py-3 px-4">
-                      {(po.items || []).map((it) => (
-                        <div key={it.productSkuId} className="text-[11px]">
-                          <span className="font-mono text-cyan-300">{it.sku}</span> • SL:{' '}
-                          <strong>{Number(it.receivedQty || 0)} / {it.orderedQty} đã nhận</strong> @{' '}
-                          {formatVnd(it.unitCost)}
-                        </div>
-                      ))}
-                    </td>
-                    <td className="py-3 px-4 text-right font-mono font-bold text-white">
-                      {formatVnd(po.totalAmount)}
-                    </td>
-                    <td className="py-3 px-4">
-                      <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${PO_STATUS_BADGES[po.status] || ''}`}>
-                        {po.status}
-                      </span>
-                    </td>
-                    <td className="py-3 px-4 space-y-1">
-                      <div>
-                        <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${PAYMENT_BADGES[po.paymentStatus] || ''}`}>
-                          {po.paymentStatus} ({formatVnd(po.paidAmount)}/{formatVnd(po.totalAmount)})
-                        </span>
-                      </div>
-                      {(() => {
-                        const due = getPoDueBadge(po);
-                        return due ? (
-                          <span className={`inline-block px-2 py-0.5 rounded border text-[10px] font-semibold ${due.cls}`}>
-                            {due.text}
-                          </span>
-                        ) : null;
-                      })()}
-                    </td>
-                    <td className="py-3 px-4 text-right" onClick={(e) => e.stopPropagation()}>
-                      <div className="flex items-center justify-end gap-1.5 flex-wrap">
-                        {['DRAFT', 'ORDERED', 'PARTIALLY_RECEIVED'].includes(po.status) && (
-                          <>
-                            <button
-                              type="button"
-                              onClick={() => openReceiveModal(po)}
-                              className="px-2.5 py-1.5 bg-emerald-600 hover:bg-emerald-500 text-white rounded-lg text-[11px] font-bold inline-flex items-center gap-1 cursor-pointer"
-                            >
-                              <CheckCircle2 className="w-3.5 h-3.5" />
-                              <span>{po.status === 'PARTIALLY_RECEIVED' ? 'Nhận tiếp' : 'Nhận hàng'}</span>
-                            </button>
-                            {po.status !== 'PARTIALLY_RECEIVED' && <button
-                              type="button"
-                              onClick={() => setConfirmCancelPo(po)}
-                              className="px-2 py-1.5 bg-rose-600/20 hover:bg-rose-600/40 border border-rose-500/40 text-rose-300 rounded-lg text-[11px] font-bold inline-flex items-center gap-1 cursor-pointer"
-                              title="Hủy phiếu nhập"
-                            >
-                              <Ban className="w-3 h-3" />
-                              <span>Hủy</span>
-                            </button>}
-                          </>
-                        )}
-                        <button
-                          type="button"
-                          onClick={() => setPrintingPo(po)}
-                          className="p-1.5 bg-slate-800 hover:bg-slate-700 text-cyan-300 rounded-lg cursor-pointer"
-                          title="In Phiếu Nhập Kho"
-                        >
-                          <Printer className="w-3.5 h-3.5" />
-                        </button>
-                      </div>
-                    </td>
-                  </tr>
-                ))
-              )}
-            </tbody>
-          </table>
-        </div>
-      )}
+      <PurchaseOrdersTab
+        activeTab={activeTab}
+        filteredPurchaseOrders={filteredPurchaseOrders}
+        setDetailPo={setDetailPo}
+        getPoDueBadge={getPoDueBadge}
+        openReceiveModal={openReceiveModal}
+        setConfirmCancelPo={setConfirmCancelPo}
+        setPrintingPo={setPrintingPo}
+      />
 
       {/* Modal Add/Edit Vendor */}
-      {showVendorModal && (
-        <div
-          onMouseDown={(e) => {
-            if (e.target === e.currentTarget) setShowVendorModal(false);
-          }}
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-sm"
-        >
-          <div className="bg-slate-900 border border-slate-700 rounded-2xl w-full max-w-lg p-5 space-y-4 max-h-[90vh] overflow-y-auto">
-            <div className="flex items-center justify-between border-b border-slate-800 pb-3">
-              <h3 className="font-bold text-sm text-white">
-                {editingVendor ? 'Cập nhật Nhà Cung Cấp' : 'Thêm Nhà Cung Cấp Mới'}
-              </h3>
-              <button type="button" onClick={() => setShowVendorModal(false)} className="cursor-pointer">
-                <X className="w-4 h-4 text-slate-400" />
-              </button>
-            </div>
-
-            {modalError && (
-              <div className="p-3 rounded-xl bg-rose-950/80 border border-rose-500/50 text-rose-200 text-xs flex items-start gap-2">
-                <AlertCircle className="w-4 h-4 text-rose-400 shrink-0 mt-0.5" />
-                <span>{modalError}</span>
-              </div>
-            )}
-
-            <form onSubmit={handleSaveVendor} className="space-y-3 text-xs">
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="text-slate-300 block mb-1">Mã nhà cung cấp *</label>
-                  <input
-                    required
-                    minLength={2}
-                    value={vendorForm.vendorCode}
-                    onChange={(e) => setVendorForm({ ...vendorForm, vendorCode: e.target.value.toUpperCase() })}
-                    placeholder="NPP-FPT"
-                    className="w-full px-3 py-1.5 bg-slate-950 border border-slate-700 rounded-lg font-mono text-cyan-400"
-                  />
-                </div>
-                <div>
-                  <label className="text-slate-300 block mb-1">Số điện thoại liên hệ * (tối thiểu 8 số)</label>
-                  <input
-                    required
-                    minLength={8}
-                    value={vendorForm.phone}
-                    onChange={(e) => setVendorForm({ ...vendorForm, phone: e.target.value })}
-                    placeholder="02873008888"
-                    className="w-full px-3 py-1.5 bg-slate-950 border border-slate-700 rounded-lg font-mono"
-                  />
-                </div>
-              </div>
-              <div>
-                <label className="text-slate-300 block mb-1">Tên Nhà Cung Cấp *</label>
-                <input
-                  required
-                  minLength={2}
-                  value={vendorForm.name}
-                  onChange={(e) => setVendorForm({ ...vendorForm, name: e.target.value })}
-                  placeholder="Công ty TNHH Synnex FPT"
-                  className="w-full px-3 py-1.5 bg-slate-950 border border-slate-700 rounded-lg"
-                />
-              </div>
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="text-slate-300 block mb-1">Mã số thuế (MST)</label>
-                  <input
-                    value={vendorForm.taxCode}
-                    onChange={(e) => setVendorForm({ ...vendorForm, taxCode: e.target.value })}
-                    placeholder="0301234567"
-                    className="w-full px-3 py-1.5 bg-slate-950 border border-slate-700 rounded-lg font-mono"
-                  />
-                </div>
-                <div>
-                  <label className="text-slate-300 block mb-1">Email</label>
-                  <input
-                    type="email"
-                    value={vendorForm.email}
-                    onChange={(e) => setVendorForm({ ...vendorForm, email: e.target.value })}
-                    placeholder="contact@vendor.vn"
-                    className="w-full px-3 py-1.5 bg-slate-950 border border-slate-700 rounded-lg"
-                  />
-                </div>
-              </div>
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="text-slate-300 block mb-1">Người phụ trách</label>
-                  <input
-                    value={vendorForm.contactName}
-                    onChange={(e) => setVendorForm({ ...vendorForm, contactName: e.target.value })}
-                    className="w-full px-3 py-1.5 bg-slate-950 border border-slate-700 rounded-lg"
-                  />
-                </div>
-                <div>
-                  <label className="text-slate-300 block mb-1">Hạn công nợ (ngày)</label>
-                  <input
-                    type="number"
-                    min="0"
-                    max="365"
-                    value={vendorForm.paymentTermDays}
-                    onChange={(e) => setVendorForm({ ...vendorForm, paymentTermDays: e.target.value })}
-                    className="w-full px-3 py-1.5 bg-slate-950 border border-slate-700 rounded-lg font-mono"
-                  />
-                </div>
-              </div>
-              <div>
-                <label className="text-slate-300 block mb-1">Địa chỉ</label>
-                <input
-                  value={vendorForm.address}
-                  onChange={(e) => setVendorForm({ ...vendorForm, address: e.target.value })}
-                  placeholder="Số 123, Quận 1, TP.HCM"
-                  className="w-full px-3 py-1.5 bg-slate-950 border border-slate-700 rounded-lg"
-                />
-              </div>
-              <div>
-                <label className="text-slate-300 block mb-1">Ghi chú hợp đồng</label>
-                <input
-                  value={vendorForm.notes}
-                  onChange={(e) => setVendorForm({ ...vendorForm, notes: e.target.value })}
-                  className="w-full px-3 py-1.5 bg-slate-950 border border-slate-700 rounded-lg"
-                />
-              </div>
-              {editingVendor && (
-                <label className="flex items-center gap-2 text-slate-200 cursor-pointer pt-1">
-                  <input
-                    type="checkbox"
-                    checked={vendorForm.isActive}
-                    onChange={(e) => setVendorForm({ ...vendorForm, isActive: e.target.checked })}
-                    className="rounded accent-emerald-500 cursor-pointer"
-                  />
-                  <span className="font-semibold">Đang hợp tác (cho phép tạo phiếu nhập mới)</span>
-                </label>
-              )}
-              <div className="flex justify-end gap-2 pt-2">
-                <button
-                  type="button"
-                  onClick={() => setShowVendorModal(false)}
-                  className="px-4 py-1.5 bg-slate-800 rounded-xl cursor-pointer"
-                >
-                  Hủy
-                </button>
-                <button type="submit" className="px-4 py-1.5 bg-blue-600 hover:bg-blue-500 text-white rounded-xl font-bold cursor-pointer">
-                  Lưu Nhà Cung Cấp
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
+      <VendorFormModal
+        showVendorModal={showVendorModal}
+        setShowVendorModal={setShowVendorModal}
+        editingVendor={editingVendor}
+        modalError={modalError}
+        handleSaveVendor={handleSaveVendor}
+        vendorForm={vendorForm}
+        setVendorForm={setVendorForm}
+      />
 
       {/* Modal Create PO */}
       {showPoModal && (
@@ -1485,344 +1143,37 @@ export const HqProcurementPage = () => {
       )}
 
       {/* Modal Receive PO & Scan Serials */}
-      {receivingPo && (
-        <div
-          onMouseDown={(e) => {
-            if (e.target === e.currentTarget) setReceivingPo(null);
-          }}
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-sm"
-        >
-          <div className="bg-slate-900 border border-slate-700 rounded-2xl w-full max-w-2xl p-5 space-y-4 max-h-[90vh] overflow-y-auto">
-            <div className="flex items-center justify-between border-b border-slate-800 pb-3">
-              <div className="flex items-center gap-2">
-                <Barcode className="w-4 h-4 text-emerald-400" />
-                <h3 className="font-bold text-sm text-white">Nhận hàng vào Kho HQ: {receivingPo.poCode}</h3>
-              </div>
-              <button type="button" onClick={() => setReceivingPo(null)} className="cursor-pointer">
-                <X className="w-4 h-4 text-slate-400" />
-              </button>
-            </div>
-
-            {modalError && (
-              <div className="p-3 rounded-xl bg-rose-950/80 border border-rose-500/50 text-rose-200 text-xs flex items-start gap-2">
-                <AlertCircle className="w-4 h-4 text-rose-400 shrink-0 mt-0.5" />
-                <span>{modalError}</span>
-              </div>
-            )}
-
-            <form onSubmit={handleConfirmReceivePo} className="space-y-3 text-xs">
-              {(receivingPo.items || []).filter((item) => Number(item.receivedQty || 0) < Number(item.orderedQty || 0)).map((it) => {
-                const key = String(it.productSkuId);
-                const remainingQty = Math.max(0, Number(it.orderedQty || 0) - Number(it.receivedQty || 0));
-                const inp = serialInputs[key] || { receivedQty: remainingQty, serialsText: '' };
-                const enteredSerials = parseSerialsFromText(inp.serialsText);
-                const targetQty = Math.max(1, Number(inp.receivedQty ?? remainingQty));
-                const isExactCount = enteredSerials.length === targetQty;
-
-                return (
-                  <div key={key} className="p-3 bg-slate-950 border border-slate-800 rounded-xl space-y-2">
-                    <div className="flex items-center justify-between">
-                      <div>
-                        <span className="font-bold text-white">{it.productName}</span>{' '}
-                        <span className="font-mono text-cyan-400">({it.sku})</span>
-                      </div>
-                      <span className="text-amber-300 font-mono">Đã nhận {it.receivedQty || 0} / {it.orderedQty} • Còn {remainingQty} • {formatVnd(it.unitCost)}</span>
-                    </div>
-                    <div className="grid grid-cols-3 gap-2">
-                      <div>
-                        <label className="text-[10px] text-slate-400 block mb-1">SL thực nhận</label>
-                        <input
-                          type="number"
-                          min="1"
-                          max={remainingQty}
-                          value={inp.receivedQty}
-                          onChange={(e) =>
-                            setSerialInputs({
-                              ...serialInputs,
-                              [key]: { ...inp, receivedQty: e.target.value }
-                            })
-                          }
-                          className="w-full px-2.5 py-1.5 bg-slate-900 border border-slate-700 rounded-lg font-mono"
-                        />
-                      </div>
-                      <div className="col-span-2 space-y-1.5">
-                        <div className="flex items-center justify-between gap-2">
-                          <label className="text-[10px] text-slate-400">
-                            {it.isSerialManaged ? (
-                              <>
-                                Serial/IMEI:{' '}
-                                <span className={`font-bold ${isExactCount ? 'text-emerald-400' : 'text-amber-300'}`}>
-                                  Đã nhập {enteredSerials.length} / {targetQty} mã
-                                </span>
-                              </>
-                            ) : (
-                              'Quản lý theo số lượng (không cần Serial)'
-                            )}
-                          </label>
-                          {it.isSerialManaged && (
-                            <div className="flex items-center gap-1.5">
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  const cleanPo = String(receivingPo.poCode || 'PO').replace(/[^A-Z0-9]/gi, '').slice(-6).toUpperCase();
-                                  const cleanSku = String(it.sku || 'SKU').replace(/[^A-Z0-9]/gi, '').slice(0, 6).toUpperCase();
-                                  const demoList = Array.from({ length: targetQty }, (_, idx) =>
-                                    `SN-${cleanPo}-${cleanSku}-${String(idx + 1).padStart(3, '0')}`
-                                  );
-                                  setSerialInputs({
-                                    ...serialInputs,
-                                    [key]: { ...inp, serialsText: demoList.join('\n') }
-                                  });
-                                }}
-                                className="px-2 py-0.5 bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/35 rounded-md text-[10px] text-amber-300 font-semibold inline-flex items-center gap-1 cursor-pointer"
-                                title="Tự sinh mã Serial mẫu đúng số lượng để test nhanh"
-                              >
-                                <Wand2 className="w-3 h-3" />
-                                <span>Sinh {targetQty} mã mẫu</span>
-                              </button>
-                              <label className="px-2 py-0.5 bg-slate-800 hover:bg-slate-700 border border-slate-600 rounded-md text-[10px] text-cyan-300 font-semibold inline-flex items-center gap-1 cursor-pointer">
-                                <Upload className="w-3 h-3" />
-                                <span>Nạp Excel/CSV</span>
-                                <input
-                                  type="file"
-                                  accept=".xlsx,.xls,.csv,.txt"
-                                  className="hidden"
-                                  onChange={(e) => {
-                                    handleUploadSerialFileForSku(key, e.target.files?.[0]);
-                                    e.target.value = '';
-                                  }}
-                                />
-                              </label>
-                            </div>
-                          )}
-                        </div>
-                        <textarea
-                          rows={3}
-                          disabled={!it.isSerialManaged}
-                          value={inp.serialsText}
-                          onChange={(e) =>
-                            setSerialInputs({
-                              ...serialInputs,
-                              [key]: { ...inp, serialsText: e.target.value }
-                            })
-                          }
-                          placeholder={it.isSerialManaged ? 'SN-001\nSN-002\nSN-003' : 'Không yêu cầu Serial'}
-                          className="w-full px-2.5 py-1.5 bg-slate-900 border border-slate-700 rounded-lg font-mono text-[11px]"
-                        />
-                      </div>
-                    </div>
-                  </div>
-                );
-              })}
-              <div className="flex justify-end gap-2 pt-2">
-                <button type="button" onClick={() => setReceivingPo(null)} className="px-4 py-1.5 bg-slate-800 rounded-xl cursor-pointer">
-                  Hủy
-                </button>
-                <button type="submit" className="px-4 py-1.5 bg-emerald-600 hover:bg-emerald-500 text-white rounded-xl font-bold cursor-pointer">
-                  Xác nhận Nhập Kho HQ &amp; Cập Nhật Giá Vốn
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
+      <ReceivePurchaseModal
+        receivingPo={receivingPo}
+        setReceivingPo={setReceivingPo}
+        modalError={modalError}
+        handleConfirmReceivePo={handleConfirmReceivePo}
+        serialInputs={serialInputs}
+        parseSerialsFromText={parseSerialsFromText}
+        setSerialInputs={setSerialInputs}
+        handleUploadSerialFileForSku={handleUploadSerialFileForSku}
+      />
 
       {/* Modal Detail & Payment History */}
-      {detailPo && (
-        <div
-          onMouseDown={(e) => {
-            if (e.target === e.currentTarget) setDetailPo(null);
-          }}
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-sm"
-        >
-          <div className="bg-slate-900 border border-slate-700 rounded-2xl w-full max-w-2xl p-5 space-y-4 max-h-[90vh] overflow-y-auto text-xs">
-            <div className="flex items-center justify-between border-b border-slate-800 pb-3">
-              <div>
-                <h3 className="font-bold text-sm text-white">Chi tiết Phiếu Nhập {detailPo.poCode}</h3>
-                <p className="text-[11px] text-slate-400">
-                  NCC: {detailPo.vendorId?.name || '--'} • Kho: {detailPo.warehouseBranchId?.branchCode || 'BR-HQ'}
-                </p>
-              </div>
-              <button type="button" onClick={() => setDetailPo(null)} className="cursor-pointer">
-                <X className="w-4 h-4 text-slate-400" />
-              </button>
-            </div>
-
-            <div className="space-y-2">
-              <div className="font-bold text-slate-200">Danh sách mặt hàng</div>
-              {(detailPo.items || []).map((it, idx) => (
-                <div key={it.productSkuId || idx} className="p-2.5 bg-slate-950 border border-slate-800 rounded-xl space-y-1">
-                  <div className="flex justify-between">
-                    <span className="font-bold text-white">
-                      {it.productName} <span className="font-mono text-cyan-400">({it.sku})</span>
-                    </span>
-                    <span className="font-mono font-bold">{formatVnd(it.subtotal)}</span>
-                  </div>
-                  <div className="text-[11px] text-slate-400">
-                    Đặt: {it.orderedQty} • Thực nhận: {Number(it.receivedQty || 0)} • Đơn giá: {formatVnd(it.unitCost)}
-                  </div>
-                  {Array.isArray(it.serials) && it.serials.length > 0 && (
-                    <div className="text-[10px] font-mono text-emerald-300 break-all">
-                      Serial ({it.serials.length}): {it.serials.join(', ')}
-                    </div>
-                  )}
-                </div>
-              ))}
-            </div>
-
-            <div className="space-y-2">
-              <div className="flex items-center justify-between">
-                <span className="font-bold text-slate-200">Lịch sử thanh toán công nợ</span>
-                <span className="font-mono text-amber-300">
-                  Đã trả: {formatVnd(detailPo.paidAmount)} / {formatVnd(detailPo.totalAmount)}
-                </span>
-              </div>
-              {(!detailPo.payments || detailPo.payments.length === 0) ? (
-                <div className="p-3 bg-slate-950 border border-slate-800 rounded-xl text-slate-500 text-center">
-                  Chưa có giao dịch thanh toán nào cho phiếu này.
-                </div>
-              ) : (
-                <div className="divide-y divide-slate-800 bg-slate-950 border border-slate-800 rounded-xl">
-                  {detailPo.payments.map((pm, idx) => (
-                    <div key={idx} className="p-2.5 flex items-center justify-between">
-                      <div>
-                        <div className="font-semibold text-white">{pm.note || 'Thanh toán công nợ'}</div>
-                        <div className="text-[10px] text-slate-400">
-                          {new Date(pm.paidAt).toLocaleString('vi-VN')} • {pm.paidByName || 'Quản trị viên HQ'}
-                        </div>
-                      </div>
-                      <span className="font-mono font-bold text-emerald-400">+{formatVnd(pm.amount)}</span>
-                    </div>
-                  ))}
-                </div>
-              )}
-            </div>
-
-            <div className="flex justify-end gap-2 pt-2">
-              <button
-                type="button"
-                onClick={() => {
-                  const target = detailPo;
-                  setDetailPo(null);
-                  setPrintingPo(target);
-                }}
-                className="px-3.5 py-1.5 bg-cyan-600 hover:bg-cyan-500 text-white rounded-xl font-bold inline-flex items-center gap-1.5 cursor-pointer"
-              >
-                <Printer className="w-3.5 h-3.5" />
-                <span>In Phiếu Nhập</span>
-              </button>
-              <button type="button" onClick={() => setDetailPo(null)} className="px-4 py-1.5 bg-slate-800 rounded-xl cursor-pointer">
-                Đóng
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
+      <PurchaseDetailModal
+        detailPo={detailPo}
+        setDetailPo={setDetailPo}
+        setPrintingPo={setPrintingPo}
+      />
 
       {/* Modal Print PO */}
       {printingPo && <PoPrintReceiptModal po={printingPo} onClose={() => setPrintingPo(null)} />}
 
       {/* Modal Vendor Payment */}
-      {payingVendor && (
-        <div
-          onMouseDown={(e) => {
-            if (e.target === e.currentTarget) setPayingVendor(null);
-          }}
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-sm"
-        >
-          <div className="bg-slate-900 border border-slate-700 rounded-2xl w-full max-w-md p-5 space-y-4">
-            <div className="flex items-center justify-between border-b border-slate-800 pb-3">
-              <h3 className="font-bold text-sm text-white">Thanh toán công nợ: {payingVendor.name}</h3>
-              <button type="button" onClick={() => setPayingVendor(null)} className="cursor-pointer">
-                <X className="w-4 h-4 text-slate-400" />
-              </button>
-            </div>
-
-            {modalError && (
-              <div className="p-3 rounded-xl bg-rose-950/80 border border-rose-500/50 text-rose-200 text-xs flex items-start gap-2">
-                <AlertCircle className="w-4 h-4 text-rose-400 shrink-0 mt-0.5" />
-                <span>{modalError}</span>
-              </div>
-            )}
-
-            <form onSubmit={handleRecordPayment} className="space-y-3 text-xs">
-              <div className="p-2.5 bg-slate-950 border border-slate-800 rounded-xl flex justify-between">
-                <span className="text-slate-400">Công nợ hiện tại:</span>
-                <span className="font-mono font-bold text-rose-400">{formatVnd(payingVendor.outstandingDebt)}</span>
-              </div>
-              <div>
-                <label className="text-slate-300 block mb-1">Gắn theo phiếu PO (tùy chọn)</label>
-                <select
-                  value={paymentForm.purchaseOrderId}
-                  onChange={(e) => {
-                    const poId = e.target.value;
-                    if (!poId) {
-                      setPaymentForm({
-                        ...paymentForm,
-                        purchaseOrderId: '',
-                        amount: String(payingVendor.outstandingDebt || '')
-                      });
-                    } else {
-                      const targetPo = purchaseOrders.find((p) => String(p._id) === String(poId));
-                      const remaining = targetPo
-                        ? Math.max(0, Number(targetPo.receivedTotalAmount || targetPo.totalAmount || 0) - Number(targetPo.paidAmount || 0))
-                        : payingVendor.outstandingDebt;
-                      setPaymentForm({
-                        ...paymentForm,
-                        purchaseOrderId: poId,
-                        amount: String(remaining)
-                      });
-                    }
-                  }}
-                  className="w-full px-3 py-1.5 bg-slate-950 border border-slate-700 rounded-lg"
-                >
-                  <option value="">-- Thanh toán công nợ tổng (Tự động gạch nợ FIFO) --</option>
-                  {purchaseOrders
-                    .filter(
-                      (p) =>
-                        String(p.vendorId?._id || p.vendorId) === String(payingVendor._id) &&
-                        ['RECEIVED', 'PARTIALLY_RECEIVED'].includes(p.status) &&
-                        p.paymentStatus !== 'PAID'
-                    )
-                    .map((p) => (
-                      <option key={p._id} value={p._id}>
-                        {p.poCode} (Còn nợ {formatVnd(Math.max(0, Number(p.receivedTotalAmount || p.totalAmount) - Number(p.paidAmount || 0)))})
-                      </option>
-                    ))}
-                </select>
-              </div>
-              <div>
-                <label className="text-slate-300 block mb-1">Số tiền thanh toán (VND) *</label>
-                <input
-                  type="number"
-                  min="1000"
-                  max={payingVendor.outstandingDebt}
-                  required
-                  value={paymentForm.amount}
-                  onChange={(e) => setPaymentForm({ ...paymentForm, amount: e.target.value })}
-                  className="w-full px-3 py-1.5 bg-slate-950 border border-slate-700 rounded-lg font-mono text-emerald-400"
-                />
-              </div>
-              <div>
-                <label className="text-slate-300 block mb-1">Ghi chú ủy nhiệm chi</label>
-                <input
-                  value={paymentForm.note}
-                  onChange={(e) => setPaymentForm({ ...paymentForm, note: e.target.value })}
-                  className="w-full px-3 py-1.5 bg-slate-950 border border-slate-700 rounded-lg"
-                />
-              </div>
-              <div className="flex justify-end gap-2 pt-2">
-                <button type="button" onClick={() => setPayingVendor(null)} className="px-4 py-1.5 bg-slate-800 rounded-xl cursor-pointer">
-                  Hủy
-                </button>
-                <button type="submit" className="px-4 py-1.5 bg-emerald-600 hover:bg-emerald-500 text-white rounded-xl font-bold cursor-pointer">
-                  Xác nhận Thanh Toán
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
+      <PayVendorModal
+        payingVendor={payingVendor}
+        setPayingVendor={setPayingVendor}
+        modalError={modalError}
+        handleRecordPayment={handleRecordPayment}
+        paymentForm={paymentForm}
+        setPaymentForm={setPaymentForm}
+        purchaseOrders={purchaseOrders}
+      />
       {/* Modal Confirm Cancel PO */}
       {confirmCancelPo && (
         <div

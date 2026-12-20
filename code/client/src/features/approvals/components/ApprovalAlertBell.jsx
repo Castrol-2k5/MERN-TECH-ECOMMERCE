@@ -1,3 +1,4 @@
+import { formatVND as formatVnd } from '../../../utils/formatters.js';
 import { useState, useEffect, useRef, useCallback } from 'react';
 import { useSelector } from 'react-redux';
 import { useNavigate } from 'react-router-dom';
@@ -7,7 +8,6 @@ import usePosAudio from '../../pos/hooks/usePosAudio.js';
 
 const POLL_MS = 15000;
 
-const formatVnd = (val) => `${Number(val || 0).toLocaleString('vi-VN')} ₫`;
 
 const TYPE_LABEL = {
   HIGH_VALUE_RETURN: 'Hoàn tiền lớn',

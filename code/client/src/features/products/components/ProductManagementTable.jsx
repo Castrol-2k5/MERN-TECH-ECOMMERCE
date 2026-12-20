@@ -1,3 +1,4 @@
+import { formatVND as formatVnd } from '../../../utils/formatters.js';
 import { useState, useMemo, useEffect, useRef } from 'react';
 import {
   Search,
@@ -98,8 +99,6 @@ export const ProductManagementTable = ({
     });
   };
 
-  const formatVnd = (num) =>
-    new Intl.NumberFormat('vi-VN', { style: 'currency', currency: 'VND' }).format(num || 0);
 
   const formatPriceRange = (values = []) => {
     const nums = values.map((v) => Number(v || 0)).filter((v) => !Number.isNaN(v));

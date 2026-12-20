@@ -1,3 +1,9 @@
+import TransferDetailsRow from '../../features/inventory/components/TransferDetailsRow.jsx';
+import TransferStockSummary from '../../features/inventory/components/TransferStockSummary.jsx';
+import ReceiveTransferItems from '../../features/inventory/components/ReceiveTransferItems.jsx';
+import CancelTransferModal from '../../features/inventory/components/CancelTransferModal.jsx';
+import ResolveTransferModal from '../../features/inventory/components/ResolveTransferModal.jsx';
+import DispatchTransferModal from '../../features/inventory/components/DispatchTransferModal.jsx';
 import { Fragment, useState, useEffect, useMemo, useCallback } from 'react';
 import { useSelector } from 'react-redux';
 import {
@@ -1134,243 +1140,17 @@ export const StockTransferPage = ({ embedded = false, externalBranchId = null })
                           </td>
                         </tr>
 
-                        {isExpanded && (
-                          <tr className="bg-slate-950/75">
-                            <td colSpan={8} className="p-4 border-t border-slate-800/80">
-                              <div className="space-y-3">
-                                {/* Header Metadata */}
-                                <div className="grid grid-cols-1 md:grid-cols-3 gap-3 text-[11px]">
-                                  <div className="p-3 rounded-xl bg-slate-900 border border-slate-800 space-y-1">
-                                    <p className="text-slate-400 font-bold uppercase text-[10px]">
-                                      Thông tin vận chuyển
-                                    </p>
-                                    <p className="text-slate-200">
-                                      Đơn vị: <span className="font-semibold text-white">{item.carrierInfo?.carrierName || 'Vận chuyển nội bộ TechOne'}</span>
-                                    </p>
-                                    {(item.carrierInfo?.driverName || item.carrierInfo?.driverPhone) && (
-                                      <p className="text-slate-300">
-                                        Tài xế: {item.carrierInfo?.driverName || '—'} {item.carrierInfo?.driverPhone ? `(${item.carrierInfo.driverPhone})` : ''}
-                                      </p>
-                                    )}
-                                    {item.carrierInfo?.trackingNumber && (
-                                      <p className="text-slate-300 font-mono">
-                                        Mã vận đơn: {item.carrierInfo.trackingNumber}
-                                      </p>
-                                    )}
-                                  </div>
-
-                                  <div className="p-3 rounded-xl bg-slate-900 border border-slate-800 space-y-1">
-                                    <p className="text-slate-400 font-bold uppercase text-[10px]">
-                                      Nhân sự &amp; Thời gian
-                                    </p>
-                                    <p className="text-slate-200">
-                                      Người tạo: <span className="font-semibold text-white">{item.createdById?.fullName || item.createdById?.email || '—'}</span>
-                                    </p>
-                                    {item.receivedById && (
-                                      <p className="text-slate-300">
-                                        Người nhận: <span className="text-emerald-300 font-semibold">{item.receivedById?.fullName || item.receivedById?.email}</span>
-                                        {item.receivedAt ? ` (${new Date(item.receivedAt).toLocaleString('vi-VN')})` : ''}
-                                      </p>
-                                    )}
-                                    {item.cancelledById && (
-                                      <p className="text-slate-300">
-                                        Người hủy: <span className="text-rose-300 font-semibold">{item.cancelledById?.fullName || item.cancelledById?.email}</span>
-                                        {item.cancelledAt ? ` (${new Date(item.cancelledAt).toLocaleString('vi-VN')})` : ''}
-                                      </p>
-                                    )}
-                                  </div>
-
-                                  <div className="p-3 rounded-xl bg-slate-900 border border-slate-800 space-y-1">
-                                    <p className="text-slate-400 font-bold uppercase text-[10px]">
-                                      Ghi chú phiếu
-                                    </p>
-                                    <p className="text-slate-200">
-                                      {item.notes || 'Không có ghi chú.'}
-                                    </p>
-                                    {item.status === 'CANCELLED' && item.cancelReason && (
-                                      <p className="text-rose-300 font-semibold pt-1">
-                                        Lý do hủy: {item.cancelReason}
-                                      </p>
-                                    )}
-                                  </div>
-                                </div>
-
-                                {/* Items Breakdown */}
-                                <div className="rounded-xl border border-slate-800 overflow-hidden bg-slate-900/70">
-                                  <table className="w-full text-left text-[11px]">
-                                    <thead className="bg-slate-900 text-slate-400 border-b border-slate-800">
-                                      <tr>
-                                        <th className="py-2 px-3">Sản phẩm &amp; SKU</th>
-                                        <th className="py-2 px-3 text-center">Số lượng xuất</th>
-                                        {item.status === 'COMPLETED' && (
-                                          <th className="py-2 px-3 text-center">Số lượng thực nhận</th>
-                                        )}
-                                        <th className="py-2 px-3">Chi tiết Serial / Kiểm đếm</th>
-                                      </tr>
-                                    </thead>
-                                    <tbody className="divide-y divide-slate-800/60">
-                                      {transferItems.map((line, lineIdx) => {
-                                        const exportedSerials = line.serialNumbers || [];
-                                        const receivedSerials = line.receivedSerials || [];
-                                        const receivedQty = item.status === 'COMPLETED'
-                                          ? (typeof line.receivedQuantity === 'number' ? line.receivedQuantity : line.quantity)
-                                          : null;
-                                        const isLineShort = item.status === 'COMPLETED' && receivedQty < line.quantity;
-
-                                        return (
-                                          <tr key={line._id || lineIdx}>
-                                            <td className="py-2.5 px-3">
-                                              <p className="font-bold text-white">{line.productName}</p>
-                                              <p className="font-mono text-[10px] text-cyan-300">{line.sku}</p>
-                                            </td>
-                                            <td className="py-2.5 px-3 text-center font-bold text-slate-200">
-                                              {line.quantity}
-                                            </td>
-                                            {item.status === 'COMPLETED' && (
-                                              <td className={`py-2.5 px-3 text-center font-bold ${isLineShort ? 'text-rose-400' : 'text-emerald-400'}`}>
-                                                {receivedQty}
-                                                {isLineShort && (
-                                                  <span className="block text-[10px] text-rose-300">
-                                                    (Thiếu {line.quantity - receivedQty})
-                                                  </span>
-                                                )}
-                                              </td>
-                                            )}
-                                            <td className="py-2.5 px-3">
-                                              {exportedSerials.length > 0 ? (() => {
-                                                const serialKey = `${item._id}-${lineIdx}`;
-                                                const isSerialExpanded = Boolean(expandedSerialKeys[serialKey]);
-                                                const sortedSerials = [...exportedSerials].sort((a, b) => {
-                                                  const aMiss = item.status === 'COMPLETED' && item.hasDiscrepancy && !receivedSerials.includes(a) ? 0 : 1;
-                                                  const bMiss = item.status === 'COMPLETED' && item.hasDiscrepancy && !receivedSerials.includes(b) ? 0 : 1;
-                                                  return aMiss - bMiss;
-                                                });
-                                                const visibleSerials = isSerialExpanded ? sortedSerials : sortedSerials.slice(0, 6);
-                                                const hiddenCount = sortedSerials.length - visibleSerials.length;
-
-                                                return (
-                                                  <div className="space-y-1.5">
-                                                    <div
-                                                      className={`flex flex-wrap gap-1.5 ${
-                                                        isSerialExpanded ? 'max-h-32 overflow-y-auto pr-1' : ''
-                                                      }`}
-                                                    >
-                                                      {visibleSerials.map((sn) => {
-                                                        const isReceived = item.status === 'COMPLETED' && receivedSerials.includes(sn);
-                                                        const isMissing = item.status === 'COMPLETED' && item.hasDiscrepancy && !receivedSerials.includes(sn);
-                                                        return (
-                                                          <span
-                                                            key={sn}
-                                                            className={`px-2 py-0.5 rounded-md font-mono text-[10px] border ${
-                                                              isMissing
-                                                                ? 'bg-rose-950/70 border-rose-500/50 text-rose-300 font-bold'
-                                                                : isReceived
-                                                                ? 'bg-emerald-950/70 border-emerald-500/50 text-emerald-300'
-                                                                : 'bg-slate-950 border-slate-700 text-slate-300'
-                                                            }`}
-                                                          >
-                                                            {sn}
-                                                            {isMissing ? ' (Thiếu/Hỏng)' : ''}
-                                                          </span>
-                                                        );
-                                                      })}
-                                                    </div>
-                                                    {sortedSerials.length > 6 && (
-                                                      <button
-                                                        type="button"
-                                                        onClick={() =>
-                                                          setExpandedSerialKeys((prev) => ({
-                                                            ...prev,
-                                                            [serialKey]: !isSerialExpanded
-                                                          }))
-                                                        }
-                                                        className="text-[10px] font-bold text-blue-400 hover:text-blue-300 cursor-pointer"
-                                                      >
-                                                        {isSerialExpanded
-                                                          ? 'Thu gọn danh sách Serial'
-                                                          : `+ Xem tất cả ${sortedSerials.length} Serial (còn ${hiddenCount} mã)`}
-                                                      </button>
-                                                    )}
-                                                  </div>
-                                                );
-                                              })() : (
-                                                <span className="text-slate-400">
-                                                  Hàng không quản lý Serial (Kiểm đếm theo số lượng)
-                                                </span>
-                                              )}
-                                            </td>
-                                          </tr>
-                                        );
-                                      })}
-                                    </tbody>
-                                  </table>
-                                </div>
-
-                                {/* Discrepancy Report & Resolution Panel */}
-                                {item.status === 'COMPLETED' && item.hasDiscrepancy && (
-                                  <div
-                                    className={`p-3.5 rounded-xl border space-y-2 ${
-                                      item.discrepancyResolved
-                                        ? 'bg-teal-950/40 border-teal-500/40'
-                                        : 'bg-rose-950/40 border-rose-500/40'
-                                    }`}
-                                  >
-                                    <div className="flex flex-wrap items-center justify-between gap-2">
-                                      <div className="flex items-center gap-2 font-bold text-xs">
-                                        {item.discrepancyResolved ? (
-                                          <>
-                                            <ShieldCheck className="w-4 h-4 text-teal-400" />
-                                            <span className="text-teal-300">Biên bản sai lệch (Đã xử lý đối soát)</span>
-                                          </>
-                                        ) : (
-                                          <>
-                                            <AlertTriangle className="w-4 h-4 text-rose-400" />
-                                            <span className="text-rose-300">Biên bản nhận thiếu / hàng hỏng (Chờ xử lý)</span>
-                                          </>
-                                        )}
-                                      </div>
-
-                                      {canResolveDiscrepancy && (
-                                        <button
-                                          type="button"
-                                          onClick={() => {
-                                            setResolveTarget(item);
-                                            setResolutionNote('');
-                                            setResolveError('');
-                                          }}
-                                          className="px-3 py-1.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-[11px] inline-flex items-center gap-1 cursor-pointer"
-                                        >
-                                          <ShieldCheck className="w-3.5 h-3.5" />
-                                          Xác nhận đã xử lý sai lệch
-                                        </button>
-                                      )}
-                                    </div>
-
-                                    <p className="text-xs text-slate-200">
-                                      <span className="text-slate-400">Nội dung biên bản:</span>{' '}
-                                      {item.discrepancyReport || 'Thiếu hàng khi kiểm đếm thực tế'}
-                                    </p>
-
-                                    {item.discrepancyResolved && (
-                                      <div className="pt-1.5 border-t border-teal-500/25 text-[11px] text-teal-200 space-y-0.5">
-                                        <p>
-                                          <span className="text-teal-400 font-bold">Kết quả xử lý:</span>{' '}
-                                          {item.discrepancyResolutionNote}
-                                        </p>
-                                        <p className="text-teal-300/80">
-                                          Xác nhận bởi: {item.discrepancyResolvedById?.fullName || item.discrepancyResolvedById?.email || 'Quản lý'}
-                                          {item.discrepancyResolvedAt
-                                            ? ` lúc ${new Date(item.discrepancyResolvedAt).toLocaleString('vi-VN')}`
-                                            : ''}
-                                        </p>
-                                      </div>
-                                    )}
-                                  </div>
-                                )}
-                              </div>
-                            </td>
-                          </tr>
-                        )}
+                        <TransferDetailsRow
+                          isExpanded={isExpanded}
+                          item={item}
+                          transferItems={transferItems}
+                          expandedSerialKeys={expandedSerialKeys}
+                          setExpandedSerialKeys={setExpandedSerialKeys}
+                          canResolveDiscrepancy={canResolveDiscrepancy}
+                          setResolveTarget={setResolveTarget}
+                          setResolutionNote={setResolutionNote}
+                          setResolveError={setResolveError}
+                        />
                       </Fragment>
                     );
                   })}
@@ -1549,84 +1329,16 @@ export const StockTransferPage = ({ embedded = false, externalBranchId = null })
                   </div>
                 </div>
 
-                {selectedSkuInv && (
-                  <div className="space-y-3 pt-1">
-                    <div className="flex flex-wrap items-end gap-3">
-                      <div className="flex-1 min-w-[160px]">
-                        <label className="block text-slate-400 font-bold mb-1">
-                          Số lượng xuất chuyển (Khả dụng: <strong className="text-emerald-400">{maxSelectableQty}</strong>)
-                        </label>
-                        <input
-                          type="number"
-                          min="1"
-                          max={Math.max(1, maxSelectableQty)}
-                          value={draftQty}
-                          onChange={(e) => {
-                            const val = Math.max(1, Number(e.target.value) || 1);
-                            const capped = maxSelectableQty > 0 ? Math.min(maxSelectableQty, val) : val;
-                            setDraftQty(capped);
-                            setDraftSerials((prev) => prev.slice(0, capped));
-                          }}
-                          className="w-full p-2.5 rounded-xl bg-slate-900 border border-slate-800 text-white font-bold"
-                        />
-                      </div>
-                      <button
-                        type="button"
-                        onClick={handleAddDraftItem}
-                        disabled={maxSelectableQty <= 0}
-                        className="px-4 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-bold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
-                      >
-                        <Plus className="w-3.5 h-3.5" />
-                        <span>Thêm vào phiếu</span>
-                      </button>
-                    </div>
-
-                    {selectedSkuInv.hasSerial && (
-                      <div className="p-3 rounded-xl bg-slate-900 border border-slate-800 space-y-2">
-                        <div className="flex items-center justify-between text-slate-400 font-bold">
-                          <span>Chọn Serial xuất kho ({draftSerials.length}/{draftQty}):</span>
-                          <span className="text-[10px] text-blue-400">
-                            {selectableSerials.length} Serial khả dụng
-                          </span>
-                        </div>
-
-                        {selectableSerials.length === 0 ? (
-                          <p className="text-[11px] text-amber-400">
-                            Không còn Serial IN_STOCK khả dụng cho SKU này.
-                          </p>
-                        ) : (
-                          <div className="max-h-32 overflow-y-auto space-y-1 pr-1 divide-y divide-slate-800/40">
-                            {selectableSerials.map((s) => {
-                              const isChecked = draftSerials.includes(s.serialNumber);
-                              return (
-                                <label
-                                  key={s._id}
-                                  className="flex items-center justify-between py-1 px-1.5 cursor-pointer hover:bg-slate-800/60 rounded-lg text-slate-300 font-mono text-[11px]"
-                                >
-                                  <span>{s.serialNumber}</span>
-                                  <input
-                                    type="checkbox"
-                                    checked={isChecked}
-                                    onChange={(e) => {
-                                      if (e.target.checked) {
-                                        if (draftSerials.length < draftQty) {
-                                          setDraftSerials((prev) => [...prev, s.serialNumber]);
-                                        }
-                                      } else {
-                                        setDraftSerials((prev) => prev.filter((x) => x !== s.serialNumber));
-                                      }
-                                    }}
-                                    className="rounded-md text-blue-600 bg-slate-950 border-slate-700"
-                                  />
-                                </label>
-                              );
-                            })}
-                          </div>
-                        )}
-                      </div>
-                    )}
-                  </div>
-                )}
+                <TransferStockSummary
+                  selectedSkuInv={selectedSkuInv}
+                  maxSelectableQty={maxSelectableQty}
+                  draftQty={draftQty}
+                  setDraftQty={setDraftQty}
+                  setDraftSerials={setDraftSerials}
+                  handleAddDraftItem={handleAddDraftItem}
+                  draftSerials={draftSerials}
+                  selectableSerials={selectableSerials}
+                />
               </div>
 
               {/* Multi-SKU Draft List */}
@@ -1851,169 +1563,18 @@ export const StockTransferPage = ({ embedded = false, externalBranchId = null })
 
             {/* Per-Item Verification Cards */}
             <div className="space-y-2.5 max-h-[44vh] overflow-y-auto pr-1">
-              {getTransferItems(selectedTransferForReceive)
-                .filter((it) => {
-                  const kw = receiveSearch.trim().toLowerCase();
-                  if (!kw) return true;
-                  return (
-                    (it.productName || '').toLowerCase().includes(kw) ||
-                    (it.sku || '').toLowerCase().includes(kw) ||
-                    (it.serialNumbers || []).some((sn) => sn.toLowerCase().includes(kw))
-                  );
-                })
-                .map((it, idx) => {
-                  const hasSerials = Array.isArray(it.serialNumbers) && it.serialNumbers.length > 0;
-                  const skuKey = String(it.productSkuId);
-                  const isCollapsed = Boolean(collapsedReceiveSkus[skuKey]);
-                  const itemScannedCount = hasSerials
-                    ? it.serialNumbers.filter((sn) => scannedSerials.includes(sn)).length
-                    : 0;
-                  const currentQty = receivedQuantities[skuKey] ?? Number(it.quantity || 0);
-                  const isShort = hasSerials
-                    ? itemScannedCount < Number(it.quantity || 0)
-                    : Number(currentQty) < Number(it.quantity || 0);
-
-                  return (
-                    <div
-                      key={it._id || idx}
-                      className="p-3 rounded-2xl bg-slate-950 border border-slate-800 space-y-2"
-                    >
-                      <div className="flex flex-wrap items-center justify-between gap-2">
-                        <button
-                          type="button"
-                          onClick={() =>
-                            setCollapsedReceiveSkus((prev) => ({
-                              ...prev,
-                              [skuKey]: !isCollapsed
-                            }))
-                          }
-                          className="flex items-center gap-2 text-left cursor-pointer"
-                        >
-                          {isCollapsed ? (
-                            <ChevronRight className="w-4 h-4 text-slate-400 shrink-0" />
-                          ) : (
-                            <ChevronDown className="w-4 h-4 text-slate-400 shrink-0" />
-                          )}
-                          <div>
-                            <p className="text-white font-bold">{it.productName}</p>
-                            <p className="text-[10px] font-mono text-cyan-300">{it.sku}</p>
-                          </div>
-                        </button>
-
-                        <div className="flex items-center gap-2">
-                          {isShort && (
-                            <button
-                              type="button"
-                              onClick={() => {
-                                if (hasSerials) {
-                                  setScannedSerials((prev) =>
-                                    Array.from(new Set([...prev, ...it.serialNumbers]))
-                                  );
-                                } else {
-                                  setReceivedQuantities((prev) => ({
-                                    ...prev,
-                                    [skuKey]: Number(it.quantity || 0)
-                                  }));
-                                }
-                              }}
-                              className="px-2 py-0.5 rounded-lg bg-blue-500/15 hover:bg-blue-500/25 border border-blue-500/40 text-blue-300 font-bold text-[10px] cursor-pointer"
-                            >
-                              Nhận đủ dòng này
-                            </button>
-                          )}
-                          <span
-                            className={`px-2 py-0.5 rounded-lg text-[10px] font-bold border ${
-                              isShort
-                                ? 'bg-amber-950/70 border-amber-500/40 text-amber-300'
-                                : 'bg-emerald-950/70 border-emerald-500/40 text-emerald-300'
-                            }`}
-                          >
-                            {hasSerials
-                              ? `Serial: ${itemScannedCount}/${it.quantity}`
-                              : `Thực nhận: ${currentQty}/${it.quantity}`}
-                          </span>
-                        </div>
-                      </div>
-
-                      {!isCollapsed &&
-                        (hasSerials ? (
-                          <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-1.5 max-h-36 overflow-y-auto pr-1 pt-1 border-t border-slate-800/80">
-                            {it.serialNumbers.map((sn) => {
-                              const isScanned = scannedSerials.includes(sn);
-                              return (
-                                <div
-                                  key={sn}
-                                  onClick={() => {
-                                    if (isScanned) {
-                                      setScannedSerials((prev) => prev.filter((x) => x !== sn));
-                                    } else {
-                                      handleAddScannedSerial(sn);
-                                    }
-                                  }}
-                                  className={`px-2.5 py-1.5 rounded-xl border flex items-center justify-between gap-1 font-mono text-[11px] cursor-pointer transition-colors ${
-                                    isScanned
-                                      ? 'bg-emerald-950/60 border-emerald-500/60 text-emerald-300 font-bold'
-                                      : 'bg-slate-900 border-slate-800 text-slate-400 hover:border-slate-700'
-                                  }`}
-                                >
-                                  <span className="truncate">{sn}</span>
-                                  {isScanned && (
-                                    <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
-                                  )}
-                                </div>
-                              );
-                            })}
-                          </div>
-                        ) : (
-                          <div className="flex items-center justify-between gap-3 pt-1.5 border-t border-slate-800/80">
-                            <span className="text-[11px] text-slate-400">
-                              Số lượng thực nhận (Xuất: <strong className="text-white">{it.quantity}</strong>):
-                            </span>
-                            <div className="flex items-center gap-1.5">
-                              <button
-                                type="button"
-                                onClick={() =>
-                                  setReceivedQuantities((prev) => ({
-                                    ...prev,
-                                    [skuKey]: Math.max(0, Number(currentQty) - 1)
-                                  }))
-                                }
-                                className="w-7 h-7 rounded-lg bg-slate-800 hover:bg-slate-700 text-white font-bold cursor-pointer"
-                              >
-                                -
-                              </button>
-                              <input
-                                type="number"
-                                min={0}
-                                max={Number(it.quantity || 0)}
-                                value={currentQty}
-                                onChange={(e) => {
-                                  const parsed = Math.max(
-                                    0,
-                                    Math.min(Number(it.quantity || 0), Number(e.target.value || 0))
-                                  );
-                                  setReceivedQuantities((prev) => ({ ...prev, [skuKey]: parsed }));
-                                }}
-                                className="w-16 p-1.5 text-center rounded-lg bg-slate-900 border border-slate-700 text-white font-bold text-xs"
-                              />
-                              <button
-                                type="button"
-                                onClick={() =>
-                                  setReceivedQuantities((prev) => ({
-                                    ...prev,
-                                    [skuKey]: Math.min(Number(it.quantity || 0), Number(currentQty) + 1)
-                                  }))
-                                }
-                                className="w-7 h-7 rounded-lg bg-slate-800 hover:bg-slate-700 text-white font-bold cursor-pointer"
-                              >
-                                +
-                              </button>
-                            </div>
-                          </div>
-                        ))}
-                    </div>
-                  );
-                })}
+              <ReceiveTransferItems
+                getTransferItems={getTransferItems}
+                selectedTransferForReceive={selectedTransferForReceive}
+                receiveSearch={receiveSearch}
+                collapsedReceiveSkus={collapsedReceiveSkus}
+                scannedSerials={scannedSerials}
+                receivedQuantities={receivedQuantities}
+                setCollapsedReceiveSkus={setCollapsedReceiveSkus}
+                setScannedSerials={setScannedSerials}
+                setReceivedQuantities={setReceivedQuantities}
+                handleAddScannedSerial={handleAddScannedSerial}
+              />
             </div>
 
             {/* Discrepancy Reporting Block (Inbound Only) */}
@@ -2072,271 +1633,39 @@ export const StockTransferPage = ({ embedded = false, externalBranchId = null })
       )}
 
       {/* Modal 3: Cancel Transfer (Outbound IN_TRANSIT) */}
-      {cancelTarget && (
-        <div
-          onMouseDown={(e) => {
-            if (e.target === e.currentTarget) setCancelTarget(null);
-          }}
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-xs animate-fade-in"
-        >
-          <div className="bg-slate-900 border border-slate-800 rounded-3xl max-w-md w-full p-6 shadow-2xl text-xs space-y-4">
-            <div className="flex items-center justify-between pb-3 border-b border-slate-800">
-              <h2 className="text-sm font-black text-white flex items-center gap-2">
-                <Ban className="w-4 h-4 text-rose-400" />
-                <span>Hủy phiếu chuyển {cancelTarget.transferCode}</span>
-              </h2>
-              <button
-                type="button"
-                onClick={() => setCancelTarget(null)}
-                className="p-1 rounded-lg text-slate-400 hover:text-white cursor-pointer"
-              >
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-
-            <p className="text-slate-300">
-              Hệ thống sẽ hoàn trả lại toàn bộ tồn kho và khôi phục trạng thái Serial về <strong>IN_STOCK</strong> tại chi nhánh xuất.
-            </p>
-
-            {cancelError && (
-              <div className="p-3 rounded-xl bg-red-950/80 border border-red-500/50 text-red-300">
-                {cancelError}
-              </div>
-            )}
-
-            <form onSubmit={handleConfirmCancel} className="space-y-3">
-              <div>
-                <label className="block text-slate-400 font-bold mb-1">Lý do hủy phiếu:</label>
-                <textarea
-                  rows="3"
-                  value={cancelReason}
-                  onChange={(e) => setCancelReason(e.target.value)}
-                  placeholder="VD: Tạo nhầm chi nhánh nhận / Hủy xuất hàng trước khi giao..."
-                  className="w-full p-2.5 rounded-xl bg-slate-950 border border-slate-800 text-white focus:border-rose-500 focus:outline-none"
-                  required
-                />
-              </div>
-
-              <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-800">
-                <button
-                  type="button"
-                  onClick={() => setCancelTarget(null)}
-                  className="px-4 py-2 rounded-xl border border-slate-800 text-slate-400 hover:text-white cursor-pointer"
-                >
-                  Đóng
-                </button>
-                <button
-                  type="submit"
-                  disabled={cancelLoading}
-                  className="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-500 text-white font-bold cursor-pointer disabled:opacity-60"
-                >
-                  {cancelLoading ? 'Đang hủy...' : 'Xác nhận Hủy & Hoàn kho'}
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
+      <CancelTransferModal
+        cancelTarget={cancelTarget}
+        setCancelTarget={setCancelTarget}
+        cancelError={cancelError}
+        handleConfirmCancel={handleConfirmCancel}
+        cancelReason={cancelReason}
+        setCancelReason={setCancelReason}
+        cancelLoading={cancelLoading}
+      />
 
       {/* Modal 4: Resolve Discrepancy (Khép kín quy trình sai lệch) */}
-      {resolveTarget && (
-        <div
-          onMouseDown={(e) => {
-            if (e.target === e.currentTarget) setResolveTarget(null);
-          }}
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-xs animate-fade-in"
-        >
-          <div className="bg-slate-900 border border-slate-800 rounded-3xl max-w-md w-full p-6 shadow-2xl text-xs space-y-4">
-            <div className="flex items-center justify-between pb-3 border-b border-slate-800">
-              <h2 className="text-sm font-black text-white flex items-center gap-2">
-                <ShieldCheck className="w-4 h-4 text-amber-400" />
-                <span>Xử lý sai lệch phiếu {resolveTarget.transferCode}</span>
-              </h2>
-              <button
-                type="button"
-                onClick={() => setResolveTarget(null)}
-                className="p-1 rounded-lg text-slate-400 hover:text-white cursor-pointer"
-              >
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-
-            <div className="p-3 rounded-xl bg-rose-950/40 border border-rose-500/30 text-rose-200 space-y-1">
-              <p className="font-bold text-[11px] uppercase text-rose-300">Biên bản sai lệch đã ghi nhận:</p>
-              <p>{resolveTarget.discrepancyReport || 'Thiếu hàng khi kiểm đếm thực tế'}</p>
-            </div>
-
-            {resolveError && (
-              <div className="p-3 rounded-xl bg-red-950/80 border border-red-500/50 text-red-300">
-                {resolveError}
-              </div>
-            )}
-
-            <form onSubmit={handleConfirmResolveDiscrepancy} className="space-y-3">
-              <div>
-                <label className="block text-slate-400 font-bold mb-1">
-                  Phương án &amp; Kết quả xử lý đối soát:
-                </label>
-                <textarea
-                  rows="3"
-                  value={resolutionNote}
-                  onChange={(e) => setResolutionNote(e.target.value)}
-                  placeholder="VD: Đã đối soát với tài xế & HQ duyệt xuất bù 1 máy / Đã lập biên bản bồi thường..."
-                  className="w-full p-2.5 rounded-xl bg-slate-950 border border-slate-800 text-white focus:border-amber-500 focus:outline-none"
-                  required
-                />
-              </div>
-
-              <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-800">
-                <button
-                  type="button"
-                  onClick={() => setResolveTarget(null)}
-                  className="px-4 py-2 rounded-xl border border-slate-800 text-slate-400 hover:text-white cursor-pointer"
-                >
-                  Đóng
-                </button>
-                <button
-                  type="submit"
-                  disabled={resolveLoading}
-                  className="px-4 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold cursor-pointer disabled:opacity-60"
-                >
-                  {resolveLoading ? 'Đang lưu...' : 'Xác nhận đã xử lý'}
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
+      <ResolveTransferModal
+        resolveTarget={resolveTarget}
+        setResolveTarget={setResolveTarget}
+        resolveError={resolveError}
+        handleConfirmResolveDiscrepancy={handleConfirmResolveDiscrepancy}
+        resolutionNote={resolutionNote}
+        setResolutionNote={setResolutionNote}
+        resolveLoading={resolveLoading}
+      />
       {/* Modal 5: Dispatch PENDING_PICK (Quét mã Serial thực tế xuất kho) */}
-      {dispatchTarget && (
-        <div
-          onMouseDown={(e) => {
-            if (e.target === e.currentTarget) setDispatchTarget(null);
-          }}
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-sm"
-        >
-          <div className="w-full max-w-2xl rounded-2xl bg-slate-900 border border-slate-700 p-5 shadow-2xl space-y-4 max-h-[90vh] overflow-y-auto text-xs">
-            <div className="flex items-center justify-between border-b border-slate-800 pb-3">
-              <div className="flex items-center gap-2">
-                <Barcode className="w-4 h-4 text-cyan-400" />
-                <div>
-                  <h3 className="font-bold text-sm text-white">
-                    Soạn hàng &amp; Quét xuất kho: {dispatchTarget.transferCode}
-                  </h3>
-                  <p className="text-[11px] text-slate-400">
-                    Từ {dispatchTarget.sourceBranchId?.name || 'Kho nguồn'} → {dispatchTarget.destinationBranchId?.name || 'Kho đích'}
-                  </p>
-                </div>
-              </div>
-              <button
-                type="button"
-                onClick={() => setDispatchTarget(null)}
-                className="p-1 text-slate-400 hover:text-white rounded-lg hover:bg-slate-800 cursor-pointer"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-
-            {dispatchError && (
-              <div className="p-3 rounded-xl bg-rose-950/80 border border-rose-500/40 text-rose-200 flex items-start gap-2">
-                <AlertCircle className="w-4 h-4 text-rose-400 shrink-0 mt-0.5" />
-                <span>{dispatchError}</span>
-              </div>
-            )}
-
-            <form onSubmit={handleConfirmDispatch} className="space-y-3">
-              {getTransferItems(dispatchTarget).map((it) => {
-                const skuKey = String(it.productSkuId);
-                const availSerials = dispatchAvailableSerials[skuKey] || [];
-                const currentText = dispatchSerialInputs[skuKey] || '';
-                const entered = parseSerialText(currentText);
-                const isExact = entered.length === Number(it.quantity);
-
-                return (
-                  <div key={skuKey} className="p-3 rounded-xl bg-slate-950 border border-slate-800 space-y-2">
-                    <div className="flex items-center justify-between gap-2">
-                      <div>
-                        <span className="font-bold text-white">{it.productName}</span>{' '}
-                        <span className="font-mono text-cyan-400">({it.sku})</span>
-                      </div>
-                      <span className={`font-mono font-bold ${isExact ? 'text-emerald-400' : 'text-amber-300'}`}>
-                        Đã quét {entered.length} / {it.quantity} máy
-                      </span>
-                    </div>
-
-                    {availSerials.length > 0 && (
-                      <div className="space-y-1">
-                        <div className="text-[10px] text-slate-400">
-                          Click chọn nhanh từ {availSerials.length} Serial sẵn sàng tại kho (hoặc quét/dán bên dưới):
-                        </div>
-                        <div className="flex flex-wrap gap-1.5 max-h-24 overflow-y-auto p-1.5 rounded-lg bg-slate-900 border border-slate-800">
-                          {availSerials.map((sn) => {
-                            const selected = entered.includes(sn);
-                            return (
-                              <button
-                                key={sn}
-                                type="button"
-                                onClick={() => {
-                                  const next = selected
-                                    ? entered.filter((x) => x !== sn)
-                                    : entered.length < Number(it.quantity)
-                                    ? [...entered, sn]
-                                    : entered;
-                                  setDispatchSerialInputs((prev) => ({
-                                    ...prev,
-                                    [skuKey]: next.join('\n')
-                                  }));
-                                }}
-                                className={`px-2 py-0.5 rounded font-mono text-[10px] border cursor-pointer ${
-                                  selected
-                                    ? 'bg-cyan-600 border-cyan-400 text-white font-bold'
-                                    : 'bg-slate-950 border-slate-700 text-slate-300 hover:border-cyan-500/60'
-                                }`}
-                              >
-                                {sn}
-                              </button>
-                            );
-                          })}
-                        </div>
-                      </div>
-                    )}
-
-                    <textarea
-                      rows={2}
-                      value={currentText}
-                      onChange={(e) =>
-                        setDispatchSerialInputs((prev) => ({
-                          ...prev,
-                          [skuKey]: e.target.value
-                        }))
-                      }
-                      placeholder="Quét / dán mã Serial thực tế (mỗi mã 1 dòng) hoặc bỏ trống nếu là hàng số lượng"
-                      className="w-full p-2 rounded-lg bg-slate-900 border border-slate-700 font-mono text-[11px] text-slate-100 focus:outline-none focus:border-cyan-500"
-                    />
-                  </div>
-                );
-              })}
-
-              <div className="flex justify-end gap-2 pt-2 border-t border-slate-800">
-                <button
-                  type="button"
-                  onClick={() => setDispatchTarget(null)}
-                  className="px-4 py-2 rounded-xl border border-slate-700 text-slate-300 hover:bg-slate-800 cursor-pointer"
-                >
-                  Đóng
-                </button>
-                <button
-                  type="submit"
-                  disabled={dispatchLoading}
-                  className="px-4 py-2 rounded-xl bg-cyan-600 hover:bg-cyan-500 text-white font-bold cursor-pointer disabled:opacity-50"
-                >
-                  {dispatchLoading ? 'Đang xuất kho...' : 'Xác nhận Quét Xuất (IN_TRANSIT)'}
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
+      <DispatchTransferModal
+        dispatchTarget={dispatchTarget}
+        setDispatchTarget={setDispatchTarget}
+        dispatchError={dispatchError}
+        handleConfirmDispatch={handleConfirmDispatch}
+        getTransferItems={getTransferItems}
+        dispatchAvailableSerials={dispatchAvailableSerials}
+        dispatchSerialInputs={dispatchSerialInputs}
+        parseSerialText={parseSerialText}
+        setDispatchSerialInputs={setDispatchSerialInputs}
+        dispatchLoading={dispatchLoading}
+      />
     </div>
   );
 };

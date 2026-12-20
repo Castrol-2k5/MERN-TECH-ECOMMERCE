@@ -1,61 +1,62 @@
+import { lazy, Suspense } from 'react';
 import { Routes, Route, Navigate } from 'react-router-dom';
 import { useSelector } from 'react-redux';
 import StorefrontLayout from '../layouts/StorefrontLayout.jsx';
-import PortalLayout from '../layouts/PortalLayout.jsx';
+const PortalLayout = lazy(() => import('../layouts/PortalLayout.jsx'));
 import RoleProtectedRoute from '../components/common/RoleProtectedRoute.jsx';
 
 // Storefront Pages (Phase 1)
 import HomePage from '../pages/storefront/HomePage.jsx';
-import CategoryPage from '../pages/storefront/CategoryPage.jsx';
-import ProductDetailPage from '../pages/storefront/ProductDetailPage.jsx';
-import ComparePage from '../pages/storefront/ComparePage.jsx';
-import WarrantyCheckPage from '../pages/storefront/WarrantyCheckPage.jsx';
-import OrderTrackingPage from '../pages/storefront/OrderTrackingPage.jsx';
-import CartPage from '../pages/storefront/CartPage.jsx';
-import CheckoutPage from '../pages/storefront/CheckoutPage.jsx';
-import NotFoundPage from '../pages/storefront/NotFoundPage.jsx';
-import CheckoutSuccessPage from '../pages/storefront/CheckoutSuccessPage.jsx';
+const CategoryPage = lazy(() => import('../pages/storefront/CategoryPage.jsx'));
+const ProductDetailPage = lazy(() => import('../pages/storefront/ProductDetailPage.jsx'));
+const CompareSpecsPage = lazy(() => import('../pages/storefront/CompareSpecsPage.jsx'));
+const WarrantyCheckPage = lazy(() => import('../pages/storefront/WarrantyCheckPage.jsx'));
+const OrderTrackingPage = lazy(() => import('../pages/storefront/OrderTrackingPage.jsx'));
+const CartPage = lazy(() => import('../pages/storefront/CartPage.jsx'));
+const CheckoutPage = lazy(() => import('../pages/storefront/CheckoutPage.jsx'));
+const NotFoundPage = lazy(() => import('../pages/storefront/NotFoundPage.jsx'));
+const CheckoutSuccessPage = lazy(() => import('../pages/storefront/CheckoutSuccessPage.jsx'));
 
 // Auth Pages (P-00, P-16, P-17)
-import LoginPage from '../pages/auth/LoginPage.jsx';
-import RegisterPage from '../pages/auth/RegisterPage.jsx';
-import ForgotPasswordPage from '../pages/auth/ForgotPasswordPage.jsx';
-import ResetPasswordPage from '../pages/auth/ResetPasswordPage.jsx';
+const LoginPage = lazy(() => import('../pages/auth/LoginPage.jsx'));
+const RegisterPage = lazy(() => import('../pages/auth/RegisterPage.jsx'));
+const ForgotPasswordPage = lazy(() => import('../pages/auth/ForgotPasswordPage.jsx'));
+const ResetPasswordPage = lazy(() => import('../pages/auth/ResetPasswordPage.jsx'));
 
 // Customer Account Pages (P-18)
-import ProfilePage from '../pages/account/ProfilePage.jsx';
-import OrdersPage from '../pages/account/OrdersPage.jsx';
-import OrderDetailPage from '../pages/account/OrderDetailPage.jsx';
+const ProfilePage = lazy(() => import('../pages/account/ProfilePage.jsx'));
+const OrdersPage = lazy(() => import('../pages/account/OrdersPage.jsx'));
+const OrderDetailPage = lazy(() => import('../pages/account/OrderDetailPage.jsx'));
 
 // Branch & POS Portal Pages (Phase 2 & P-20)
-import PosPage from '../pages/portal/PosPage.jsx';
-import BranchInventoryPage from '../pages/portal/BranchInventoryPage.jsx';
-import WarrantyReceptionPage from '../pages/portal/WarrantyReceptionPage.jsx';
-import BranchOrdersPage from '../pages/portal/BranchOrdersPage.jsx';
+const PosPage = lazy(() => import('../pages/portal/PosPage.jsx'));
+const BranchInventoryPage = lazy(() => import('../pages/portal/BranchInventoryPage.jsx'));
+const WarrantyReceptionPage = lazy(() => import('../pages/portal/WarrantyReceptionPage.jsx'));
+const BranchOrdersPage = lazy(() => import('../pages/portal/BranchOrdersPage.jsx'));
 
 // HQ Admin & Operations Pages (Phase 3)
-import AdminProductsPage from '../pages/portal/AdminProductsPage.jsx';
-import SerialImportPage from '../pages/portal/SerialImportPage.jsx';
-import OrderDispatchPage from '../pages/portal/OrderDispatchPage.jsx';
-import AdminBranchesUsersPage from '../pages/portal/AdminBranchesUsersPage.jsx';
-import AdminAnalyticsPage from '../pages/portal/AdminAnalyticsPage.jsx';
-import PosShiftReportPage from '../pages/portal/PosShiftReportPage.jsx';
-import InterBranchSettlementPage from '../pages/portal/InterBranchSettlementPage.jsx';
-import AuditTrailPage from '../pages/portal/AuditTrailPage.jsx';
-import MyPerformancePage from '../pages/portal/MyPerformancePage.jsx';
-import BranchStaffPage from '../pages/portal/BranchStaffPage.jsx';
-import ManagerApprovalsPage from '../pages/portal/ManagerApprovalsPage.jsx';
-import BranchAnalyticsPage from '../pages/portal/BranchAnalyticsPage.jsx';
-import BranchComplaintsPage from '../pages/portal/BranchComplaintsPage.jsx';
-import BranchRosterPage from '../pages/portal/BranchRosterPage.jsx';
-import HqCommandCenterPage from '../pages/portal/HqCommandCenterPage.jsx';
-import HqProcurementPage from '../pages/portal/HqProcurementPage.jsx';
-import HqSupplyChainPage from '../pages/portal/HqSupplyChainPage.jsx';
-import BranchCashflowPage from '../pages/portal/BranchCashflowPage.jsx';
-import DeliveryPage from '../pages/portal/DeliveryPage.jsx';
-import AdminPromotionsPage from '../pages/portal/AdminPromotionsPage.jsx';
-import LoyaltyAdminPage from '../pages/portal/LoyaltyAdminPage.jsx';
-import LoyaltyPage from '../pages/account/LoyaltyPage.jsx';
+const AdminProductsPage = lazy(() => import('../pages/portal/AdminProductsPage.jsx'));
+const SerialImportPage = lazy(() => import('../pages/portal/SerialImportPage.jsx'));
+const OrderDispatchPage = lazy(() => import('../pages/portal/OrderDispatchPage.jsx'));
+const AdminBranchesUsersPage = lazy(() => import('../pages/portal/AdminBranchesUsersPage.jsx'));
+const AdminAnalyticsPage = lazy(() => import('../pages/portal/AdminAnalyticsPage.jsx'));
+const PosShiftReportPage = lazy(() => import('../pages/portal/PosShiftReportPage.jsx'));
+const InterBranchSettlementPage = lazy(() => import('../pages/portal/InterBranchSettlementPage.jsx'));
+const AuditTrailPage = lazy(() => import('../pages/portal/AuditTrailPage.jsx'));
+const MyPerformancePage = lazy(() => import('../pages/portal/MyPerformancePage.jsx'));
+const BranchStaffPage = lazy(() => import('../pages/portal/BranchStaffPage.jsx'));
+const ManagerApprovalsPage = lazy(() => import('../pages/portal/ManagerApprovalsPage.jsx'));
+const BranchAnalyticsPage = lazy(() => import('../pages/portal/BranchAnalyticsPage.jsx'));
+const BranchComplaintsPage = lazy(() => import('../pages/portal/BranchComplaintsPage.jsx'));
+const BranchRosterPage = lazy(() => import('../pages/portal/BranchRosterPage.jsx'));
+const HqCommandCenterPage = lazy(() => import('../pages/portal/HqCommandCenterPage.jsx'));
+const HqProcurementPage = lazy(() => import('../pages/portal/HqProcurementPage.jsx'));
+const HqSupplyChainPage = lazy(() => import('../pages/portal/HqSupplyChainPage.jsx'));
+const BranchCashflowPage = lazy(() => import('../pages/portal/BranchCashflowPage.jsx'));
+const DeliveryPage = lazy(() => import('../pages/portal/DeliveryPage.jsx'));
+const AdminPromotionsPage = lazy(() => import('../pages/portal/AdminPromotionsPage.jsx'));
+const LoyaltyAdminPage = lazy(() => import('../pages/portal/LoyaltyAdminPage.jsx'));
+const LoyaltyPage = lazy(() => import('../pages/account/LoyaltyPage.jsx'));
 
 const PortalIndexRedirect = () => {
   const user = useSelector((state) => state.auth?.user);
@@ -68,6 +69,7 @@ const PortalIndexRedirect = () => {
 
 export const AppRoutes = () => {
   return (
+    <Suspense fallback={<PageLoader />}>
     <Routes>
       {/* 1. Branch Portal & Web POS Routes (Phase 2 + Phase 3 + P-20) */}
       <Route element={<RoleProtectedRoute allowedRoles={['STAFF', 'BRANCH_MANAGER', 'SUPER_ADMIN', 'SHIPPER']} />}>
@@ -121,7 +123,7 @@ export const AppRoutes = () => {
         <Route path="/" element={<HomePage />} />
         <Route path="/category/:slug" element={<CategoryPage />} />
         <Route path="/product/:slug" element={<ProductDetailPage />} />
-        <Route path="/compare" element={<ComparePage />} />
+        <Route path="/compare" element={<CompareSpecsPage />} />
         <Route path="/warranty-check" element={<WarrantyCheckPage />} />
         <Route path="/order-tracking" element={<OrderTrackingPage />} />
         <Route path="/cart" element={<CartPage />} />
@@ -147,7 +149,12 @@ export const AppRoutes = () => {
         <Route path="*" element={<NotFoundPage />} />
       </Route>
     </Routes>
+    </Suspense>
   );
 };
 
 export default AppRoutes;
+
+function PageLoader() {
+  return <div role="status" className="p-12 text-center text-sm text-slate-500">Đang tải trang…</div>;
+}

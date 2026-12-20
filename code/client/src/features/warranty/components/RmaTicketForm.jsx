@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState } from 'react';
 import { useSelector } from 'react-redux';
 import {
   ClipboardList,
@@ -19,13 +19,16 @@ const getDefaultReturnDate = () => {
   return d.toISOString().slice(0, 10);
 };
 
-export const RmaTicketForm = ({ warrantyData, prefillData = null, onSubmit, isSubmitting = false }) => {
+export const RmaTicketForm = (props) =>
+  <TicketForm key={JSON.stringify([props.warrantyData?.serialNumber, props.prefillData])} {...props} />;
+
+const TicketForm = ({ warrantyData, prefillData = null, onSubmit, isSubmitting = false }) => {
   const authUser = useSelector((state) => state.auth?.user);
 
-  const [customerName, setCustomerName] = useState('');
-  const [customerPhone, setCustomerPhone] = useState('');
-  const [customerAddress, setCustomerAddress] = useState('');
-  const [issueDescription, setIssueDescription] = useState('');
+  const [customerName, setCustomerName] = useState(prefillData?.customerName || warrantyData?.customer?.fullName || '');
+  const [customerPhone, setCustomerPhone] = useState(prefillData?.customerPhone || '');
+  const [customerAddress] = useState(warrantyData?.customer?.address || '');
+  const [issueDescription, setIssueDescription] = useState(prefillData?.issueDescription || '');
   const [appearanceCondition, setAppearanceCondition] = useState('');
   const [devicePassword, setDevicePassword] = useState('');
   const [powerStatus, setPowerStatus] = useState('Hoạt động / Lên nguồn bình thường');
@@ -41,20 +44,6 @@ export const RmaTicketForm = ({ warrantyData, prefillData = null, onSubmit, isSu
         `${warrantyData.categorySlug || ''} ${warrantyData.categoryName || ''} ${warrantyData.productName || ''}`
       );
 
-  useEffect(() => {
-    if (warrantyData?.customer || prefillData) {
-      setCustomerName(prefillData?.customerName || warrantyData?.customer?.fullName || '');
-      setCustomerPhone(prefillData?.customerPhone || warrantyData?.customer?.phone || '');
-      setCustomerAddress(warrantyData?.customer?.address || '');
-      if (prefillData?.issueDescription) {
-        setIssueDescription(prefillData.issueDescription);
-      }
-    } else {
-      setCustomerName('');
-      setCustomerPhone('');
-      setCustomerAddress('');
-    }
-  }, [warrantyData, prefillData]);
 
   const handleSubmit = (e) => {
     e.preventDefault();

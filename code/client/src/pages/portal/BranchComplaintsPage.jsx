@@ -1,3 +1,4 @@
+import branchService from '../../features/branches/services/branchService.js';
 import { useState, useEffect, useMemo } from 'react';
 import { useSelector } from 'react-redux';
 import { Link } from 'react-router-dom';
@@ -86,6 +87,18 @@ export const BranchComplaintsPage = () => {
 
   // Create Modal
   const [showCreate, setShowCreate] = useState(false);
+  const [branchId, setBranchId] = useState('');
+  const [branches, setBranches] = useState([]);
+  useEffect(() => {
+    if (authUser?.role !== 'SUPER_ADMIN') return;
+    let disposed = false;
+    branchService.getBranches().then((list) => {
+      if (!disposed) setBranches(list);
+    }).catch((error) => {
+      if (!disposed) setToast({ type: 'error', message: error.message });
+    });
+    return () => { disposed = true; };
+  }, [authUser?.role]);
   const [requestType, setRequestType] = useState('SERVICE_COMPLAINT');
   const [customerName, setCustomerName] = useState('');
   const [customerPhone, setCustomerPhone] = useState('');
@@ -168,6 +181,7 @@ export const BranchComplaintsPage = () => {
     setBusy(true);
     try {
       const created = await complaintService.createComplaint({
+        branchId: branchId || undefined,
         requestType,
         customerName: customerName.trim(),
         customerPhone: customerPhone.trim(),
@@ -234,7 +248,15 @@ export const BranchComplaintsPage = () => {
         <div className="flex items-center gap-2">
           <button
             type="button"
-            onClick={() => setShowCreate(true)}
+            onClick={() => {
+              setBranchId('');
+              setCustomerName('');
+              setCustomerPhone('');
+              setOrderCode('');
+              setSerialNumber('');
+              setDescription('');
+              setShowCreate(true);
+            }}
             className="px-3.5 py-2 bg-rose-600 hover:bg-rose-500 text-white rounded-xl text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
           >
             <Plus className="w-4 h-4" />
@@ -286,7 +308,7 @@ export const BranchComplaintsPage = () => {
 
       {toast && (
         <div
-          className={`p-3 rounded-2xl border text-xs font-semibold flex items-center gap-2 ${
+          className={`fixed top-6 right-6 z-[100] max-w-md shadow-lg p-3 rounded-2xl border text-xs font-semibold flex items-center gap-2 ${
             toast.type === 'success'
               ? 'bg-emerald-950/80 border-emerald-500/40 text-emerald-300'
               : 'bg-rose-950/80 border-rose-500/40 text-rose-300'
@@ -593,6 +615,14 @@ export const BranchComplaintsPage = () => {
           <div className="bg-slate-900 border border-slate-700 rounded-2xl max-w-md w-full p-5 space-y-4">
             <h3 className="text-sm font-bold text-white">Tiếp nhận Ca Khiếu nại Mới (Escalation)</h3>
             <form onSubmit={handleCreateSubmit} className="space-y-3 text-xs">
+              {authUser.role === 'SUPER_ADMIN' && (
+                <select required aria-label="Chi nhánh tiếp nhận" value={branchId}
+                  onChange={(event) => setBranchId(event.target.value)}
+                  className="w-full rounded-xl border border-slate-700 bg-slate-900 px-3 py-2">
+                  <option value="">Chọn chi nhánh tiếp nhận</option>
+                  {branches.map((branch) => <option key={branch._id} value={branch._id}>{branch.name}</option>)}
+                </select>
+              )}
               <select
                 value={requestType}
                 onChange={(e) => setRequestType(e.target.value)}

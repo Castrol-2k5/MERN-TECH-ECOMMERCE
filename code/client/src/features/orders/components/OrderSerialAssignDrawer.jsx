@@ -3,12 +3,16 @@ import { X, ScanBarcode, CheckCircle2, PackageCheck, AlertCircle } from 'lucide-
 import inventoryService from '../../inventory/services/inventoryService.js';
 import axiosClient from '../../../services/axiosClient.js';
 
-export const OrderSerialAssignDrawer = ({
+export const OrderSerialAssignDrawer = (props) => props.isOpen && props.order ?
+  <Form key={props.order?._id || props.item?.productSkuId} {...props} /> : null;
+
+const Form = ({
   isOpen,
   onClose,
   order,
   onCompletePacking
 }) => {
+  const [saving, setSaving] = useState(false);
   const [scannedSerial, setScannedSerial] = useState('');
   const [assignedSerials, setAssignedSerials] = useState(order?.serials || []);
   const [availableSerials, setAvailableSerials] = useState([]);
@@ -16,15 +20,7 @@ export const OrderSerialAssignDrawer = ({
   const [errorMsg, setErrorMsg] = useState('');
 
   useEffect(() => {
-    setAssignedSerials(order?.serials || []);
-    setErrorMsg('');
-    setScannedSerial('');
-    setSerialManagedSkuIds(null);
-
-    if (!isOpen || !order) {
-      setAvailableSerials([]);
-      return;
-    }
+    if (!isOpen || !order) return;
 
     let ignore = false;
     const orderItems = Array.isArray(order.items) && order.items.length > 0 ? order.items : [];
@@ -125,13 +121,21 @@ export const OrderSerialAssignDrawer = ({
     setAssignedSerials(assignedSerials.filter((s) => s !== sn));
   };
 
-  const handleFinish = () => {
+  const handleFinish = async () => {
     if (assignedSerials.length !== requiredCount) {
       setErrorMsg(`Cần gán đủ ${requiredCount} Serial trước khi bàn giao đóng gói!`);
       return;
     }
-    onCompletePacking(order.orderCode, assignedSerials);
-    onClose();
+    if (saving) return;
+    setSaving(true);
+    try {
+      const success = await onCompletePacking(order.orderCode, assignedSerials);
+      if (success !== false) onClose();
+    } catch (error) {
+      setErrorMsg(error.message);
+    } finally {
+      setSaving(false);
+    }
   };
 
   return (

@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { useSelector } from 'react-redux';
 import { Link } from 'react-router-dom';
 import { Landmark, X, ShieldAlert, ArrowRightLeft } from 'lucide-react';
-import axiosClient from '../../services/axiosClient.js';
+import { cashflowService } from '../../features/accounting/services/cashflowService.js';
 import branchService from '../../features/branches/services/branchService.js';
 
 const accounts = {
@@ -78,7 +78,7 @@ export default function BranchCashflowPage() {
     const load = async () => {
       try {
         const params = Object.fromEntries(Object.entries({ ...filters, page }).filter(([, value]) => value));
-        const response = await axiosClient.get('/cashflow', { params });
+        const response = await cashflowService.list(params);
         if (current) {
           setResult(response.data);
           setError('');
@@ -133,7 +133,7 @@ export default function BranchCashflowPage() {
       if (role === 'SUPER_ADMIN' && depositForm.branchId) {
         payload.branchId = depositForm.branchId;
       }
-      const res = await axiosClient.post('/cashflow/deposits', payload);
+      const res = await cashflowService.deposit(payload);
       const dep = res.data?.deposit;
       setNotice(
         `Đã ghi nhận phiếu nộp két ra ngân hàng ${dep?.depositCode || ''} (${displayAmount(payload.amount)} • Chứng từ ${payload.bankReference.toUpperCase()}).`

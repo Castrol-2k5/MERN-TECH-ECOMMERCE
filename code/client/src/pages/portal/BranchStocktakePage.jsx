@@ -1,51 +1,36 @@
+import StocktakeSerialList from '../../features/inventory/components/StocktakeSerialList.jsx';
+import StocktakeQuantities from '../../features/inventory/components/StocktakeQuantities.jsx';
+import TransferRequestRows from '../../features/inventory/components/TransferRequestRows.jsx';
+import RmaHistoryRows from '../../features/inventory/components/RmaHistoryRows.jsx';
+import TransferApprovalModal from '../../features/inventory/components/TransferApprovalModal.jsx';
+import TransferRejectionModal from '../../features/inventory/components/TransferRejectionModal.jsx';
+import CompleteRmaModal from '../../features/inventory/components/CompleteRmaModal.jsx';
+import MarkDefectiveModal from '../../features/inventory/components/MarkDefectiveModal.jsx';
 import { useState, useEffect, useMemo } from 'react';
 import { useSelector } from 'react-redux';
-import { Link, useSearchParams } from 'react-router-dom';
-import {
-  ClipboardCheck,
-  Barcode,
-  Plus,
-  CheckCircle2,
-  AlertTriangle,
-  PackagePlus,
-  Wrench,
-  RefreshCw,
-  Send,
-  XCircle,
-  ChevronDown,
-  ChevronRight,
-  Search,
-  Layers,
-  X,
-  Trash2,
-  Truck,
-  Ban
-} from 'lucide-react';
+import { useSearchParams } from 'react-router-dom';
+import { ClipboardCheck, Barcode, Plus, CheckCircle2, AlertTriangle, PackagePlus, Wrench, RefreshCw, Send, Search, Layers, X, Trash2 } from 'lucide-react';
 import inventoryService from '../../features/inventory/services/inventoryService.js';
 import { categoryService } from '../../features/categories/services/categoryService.js';
 import axiosClient from '../../services/axiosClient.js';
 import usePosAudio from '../../features/pos/hooks/usePosAudio.js';
 
-export const BranchStocktakePage = ({ embedded = false, forcedTab = null }) => {
+export const BranchStocktakePage = ({ embedded = false, forcedTab = null, externalBranchId }) => {
   const authUser = useSelector((state) => state.auth?.user);
   const [searchParams] = useSearchParams();
   const isManagerOrAdmin = ['BRANCH_MANAGER', 'SUPER_ADMIN'].includes(authUser?.role);
   const isSuperAdmin = authUser?.role === 'SUPER_ADMIN';
-  const myBranchId =
+  const myBranchId = isSuperAdmin && externalBranchId ? externalBranchId :
     typeof authUser?.branchId === 'object' ? authUser?.branchId?._id || '' : authUser?.branchId || '';
 
   const { playSuccessBeep, playErrorBeep } = usePosAudio();
 
   const initialTabParam = searchParams.get('tab');
-  const [activeTab, setActiveTab] = useState(
+  const [manualTab, setActiveTab] = useState(
     forcedTab || (['STOCKTAKE', 'REQUESTS', 'RMA'].includes(initialTabParam) ? initialTabParam : 'STOCKTAKE')
   ); // 'STOCKTAKE' | 'REQUESTS' | 'RMA'
 
-  useEffect(() => {
-    if (forcedTab) {
-      setActiveTab(forcedTab);
-    }
-  }, [forcedTab]);
+  const activeTab = forcedTab || manualTab;
   const [refreshTick, setRefreshTick] = useState(0);
   const [loadedKey, setLoadedKey] = useState('');
   const [toast, setToast] = useState(null);
@@ -111,7 +96,7 @@ export const BranchStocktakePage = ({ embedded = false, forcedTab = null }) => {
 
   const [busy, setBusy] = useState(false);
 
-  const requestKey = `${activeTab}:${refreshTick}`;
+  const requestKey = `${myBranchId}:${activeTab}:${refreshTick}`;
   const isLoading = loadedKey !== requestKey;
 
   const notify = (type, message) => {
@@ -160,10 +145,10 @@ export const BranchStocktakePage = ({ embedded = false, forcedTab = null }) => {
   useEffect(() => {
     let cancelled = false;
     Promise.all([
-      inventoryService.getStocktakes(),
-      inventoryService.getTransferRequests(),
-      inventoryService.getDefectiveSerials(),
-      inventoryService.getRmaOutbounds()
+      inventoryService.getStocktakes(myBranchId ? { branchId: myBranchId } : {}),
+      inventoryService.getTransferRequests(myBranchId ? { branchId: myBranchId } : {}),
+      inventoryService.getDefectiveSerials(myBranchId ? { branchId: myBranchId } : {}),
+      inventoryService.getRmaOutbounds(myBranchId ? { branchId: myBranchId } : {})
     ])
       .then(([stkList, reqList, defList, rmaList]) => {
         if (!cancelled) {
@@ -186,7 +171,7 @@ export const BranchStocktakePage = ({ embedded = false, forcedTab = null }) => {
     return () => {
       cancelled = true;
     };
-  }, [requestKey]);
+  }, [requestKey, myBranchId]);
 
   const reqCategoryLevels = useMemo(() => {
     const levels = [];
@@ -297,7 +282,7 @@ export const BranchStocktakePage = ({ embedded = false, forcedTab = null }) => {
   const handleCreateStocktake = async () => {
     setBusy(true);
     try {
-      const created = await inventoryService.createStocktake({ note: newStocktakeNote.trim() });
+      const created = await inventoryService.createStocktake({ branchId: myBranchId || undefined, note: newStocktakeNote.trim() });
       if (created) {
         syncSelectedStocktake(created, true);
         setNewStocktakeNote('');
@@ -497,6 +482,7 @@ export const BranchStocktakePage = ({ embedded = false, forcedTab = null }) => {
     setBusy(true);
     try {
       const created = await inventoryService.createTransferRequest({
+        requestingBranchId: myBranchId || undefined,
         sourceBranchId: reqSourceBranchId,
         items: itemsToSubmit,
         reason: reqReason.trim()
@@ -647,6 +633,7 @@ export const BranchStocktakePage = ({ embedded = false, forcedTab = null }) => {
     setBusy(true);
     try {
       const created = await inventoryService.createRmaOutbound({
+        branchId: myBranchId || undefined,
         destinationType: rmaDestType,
         destinationName: rmaDestName.trim(),
         trackingNumber: rmaTracking.trim(),
@@ -1034,109 +1021,18 @@ export const BranchStocktakePage = ({ embedded = false, forcedTab = null }) => {
                     </div>
 
                     {/* Grouped Serial Cards for MISSING / MATCHED */}
-                    {(serialFilterTab === 'MISSING' || serialFilterTab === 'MATCHED') && (() => {
-                      const sourceList =
-                        serialFilterTab === 'MISSING'
-                          ? selectedStocktake.missingSerials || []
-                          : matchedSerials;
-                      const groups = buildGroupedSerials(sourceList, stocktakeSearch);
-                      const isEditable = selectedStocktake.status === 'IN_PROGRESS';
-
-                      if (groups.length === 0) {
-                        return (
-                          <div className="p-6 rounded-xl bg-slate-950/60 border border-slate-800 text-center text-xs text-slate-500">
-                            {serialFilterTab === 'MISSING'
-                              ? 'Không có Serial nào bị thiếu (hoặc không khớp từ khóa tìm kiếm).'
-                              : 'Chưa có Serial nào được quét khớp.'}
-                          </div>
-                        );
-                      }
-
-                      return (
-                        <div className="space-y-2.5 max-h-96 overflow-y-auto pr-1">
-                          {groups.map((grp) => {
-                            const collapseKey = `${serialFilterTab}:${grp.skuKey}`;
-                            const isCollapsed = Boolean(collapsedStocktakeSkus[collapseKey]);
-                            return (
-                              <div
-                                key={grp.skuKey}
-                                className="p-3 rounded-xl bg-slate-950 border border-slate-800 space-y-2"
-                              >
-                                <div className="flex flex-wrap items-center justify-between gap-2">
-                                  <button
-                                    type="button"
-                                    onClick={() =>
-                                      setCollapsedStocktakeSkus((prev) => ({
-                                        ...prev,
-                                        [collapseKey]: !isCollapsed
-                                      }))
-                                    }
-                                    className="flex items-center gap-2 text-left cursor-pointer"
-                                  >
-                                    {isCollapsed ? (
-                                      <ChevronRight className="w-4 h-4 text-slate-400 shrink-0" />
-                                    ) : (
-                                      <ChevronDown className="w-4 h-4 text-slate-400 shrink-0" />
-                                    )}
-                                    <div>
-                                      <p className="text-xs font-bold text-white">{grp.productName}</p>
-                                      <p className="text-[10px] font-mono text-cyan-300">
-                                        {grp.sku} • {grp.serials.length} máy
-                                      </p>
-                                    </div>
-                                  </button>
-
-                                  {serialFilterTab === 'MISSING' && isEditable && (
-                                    <button
-                                      type="button"
-                                      disabled={busy}
-                                      onClick={() => handleScanAllForSku(grp.serials)}
-                                      className="px-2.5 py-1 rounded-lg bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/40 text-emerald-300 font-bold text-[10px] cursor-pointer disabled:opacity-50"
-                                    >
-                                      Khớp đủ SKU này
-                                    </button>
-                                  )}
-                                </div>
-
-                                {!isCollapsed && (
-                                  <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-1.5 max-h-40 overflow-y-auto pt-1.5 border-t border-slate-800/70">
-                                    {grp.serials.map((sn) => (
-                                      <button
-                                        key={sn}
-                                        type="button"
-                                        disabled={!isEditable || busy}
-                                        onClick={() =>
-                                          handleToggleScanSerial(sn, serialFilterTab === 'MATCHED')
-                                        }
-                                        title={
-                                          isEditable
-                                            ? serialFilterTab === 'MISSING'
-                                              ? 'Bấm để xác nhận đã thấy trên kệ'
-                                              : 'Bấm để bỏ tích (quét nhầm)'
-                                            : undefined
-                                        }
-                                        className={`px-2.5 py-1.5 rounded-lg border flex items-center justify-between gap-1 font-mono text-[11px] transition-colors ${
-                                          serialFilterTab === 'MATCHED'
-                                            ? 'bg-emerald-950/40 border-emerald-500/40 text-emerald-300'
-                                            : 'bg-rose-950/30 border-rose-500/30 text-rose-200'
-                                        } ${isEditable ? 'cursor-pointer hover:brightness-125' : 'cursor-default'}`}
-                                      >
-                                        <span className="truncate">{sn}</span>
-                                        {serialFilterTab === 'MATCHED' ? (
-                                          <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
-                                        ) : isEditable ? (
-                                          <span className="text-[9px] text-rose-300/80 shrink-0">+ Khớp</span>
-                                        ) : null}
-                                      </button>
-                                    ))}
-                                  </div>
-                                )}
-                              </div>
-                            );
-                          })}
-                        </div>
-                      );
-                    })()}
+                    <StocktakeSerialList
+                      serialFilterTab={serialFilterTab}
+                      selectedStocktake={selectedStocktake}
+                      matchedSerials={matchedSerials}
+                      buildGroupedSerials={buildGroupedSerials}
+                      stocktakeSearch={stocktakeSearch}
+                      collapsedStocktakeSkus={collapsedStocktakeSkus}
+                      setCollapsedStocktakeSkus={setCollapsedStocktakeSkus}
+                      busy={busy}
+                      handleScanAllForSku={handleScanAllForSku}
+                      handleToggleScanSerial={handleToggleScanSerial}
+                    />
 
                     {/* SURPLUS List */}
                     {serialFilterTab === 'SURPLUS' && (() => {
@@ -1180,138 +1076,13 @@ export const BranchStocktakePage = ({ embedded = false, forcedTab = null }) => {
                 {/* SECTION 2: QUANTITY ITEMS (HÀNG KHÔNG QUẢN LÝ SERIAL) */}
                 {stocktakeSection === 'QUANTITY' && (
                   <div className="space-y-3">
-                    {(selectedStocktake.quantityItems || []).length === 0 ? (
-                      <div className="p-8 rounded-xl bg-slate-950/60 border border-slate-800 text-center text-xs text-slate-500">
-                        Chi nhánh không có mặt hàng quản lý theo số lượng nào trong phiên snapshot này.
-                      </div>
-                    ) : (
-                      <>
-                        {selectedStocktake.status === 'IN_PROGRESS' && (
-                          <div className="flex flex-wrap items-center justify-between gap-2">
-                            <span className="text-xs text-slate-400">
-                              Nhập số lượng thực đếm trên kệ cho từng sản phẩm không quản lý Serial:
-                            </span>
-                            <div className="flex items-center gap-2">
-                              <button
-                                type="button"
-                                disabled={busy}
-                                onClick={() => {
-                                  const allMatch = {};
-                                  (selectedStocktake.quantityItems || []).forEach((it) => {
-                                    allMatch[String(it.productSkuId)] = Number(it.expectedQuantity || 0);
-                                  });
-                                  setDraftQuantityCounts(allMatch);
-                                }}
-                                className="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 font-bold text-[11px] cursor-pointer"
-                              >
-                                Khớp đủ tất cả
-                              </button>
-                              <button
-                                type="button"
-                                disabled={busy}
-                                onClick={() => handleSaveQuantityCounts(draftQuantityCounts)}
-                                className="px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white font-bold text-[11px] cursor-pointer disabled:opacity-50"
-                              >
-                                Lưu số liệu kiểm đếm
-                              </button>
-                            </div>
-                          </div>
-                        )}
-
-                        <div className="rounded-xl border border-slate-800 overflow-hidden bg-slate-950/70 max-h-80 overflow-y-auto">
-                          <table className="w-full text-left text-xs">
-                            <thead className="bg-slate-950 text-slate-400 text-[11px] uppercase border-b border-slate-800">
-                              <tr>
-                                <th className="py-2.5 px-3">Sản phẩm &amp; SKU</th>
-                                <th className="py-2.5 px-3 text-center">Tồn hệ thống</th>
-                                <th className="py-2.5 px-3 text-center">Thực đếm</th>
-                                <th className="py-2.5 px-3 text-center">Chênh lệch</th>
-                              </tr>
-                            </thead>
-                            <tbody className="divide-y divide-slate-800/60">
-                              {(selectedStocktake.quantityItems || []).map((qItem) => {
-                                const skuKey = String(qItem.productSkuId);
-                                const expectedQty = Number(qItem.expectedQuantity || 0);
-                                const countedQty =
-                                  selectedStocktake.status === 'IN_PROGRESS'
-                                    ? Number(draftQuantityCounts[skuKey] ?? qItem.countedQuantity ?? 0)
-                                    : Number(qItem.countedQuantity || 0);
-                                const variance = countedQty - expectedQty;
-
-                                return (
-                                  <tr key={skuKey}>
-                                    <td className="py-2.5 px-3">
-                                      <p className="font-bold text-white">{qItem.productName}</p>
-                                      <p className="font-mono text-[10px] text-cyan-300">{qItem.sku}</p>
-                                    </td>
-                                    <td className="py-2.5 px-3 text-center font-mono font-bold text-slate-200">
-                                      {expectedQty}
-                                    </td>
-                                    <td className="py-2.5 px-3 text-center">
-                                      {selectedStocktake.status === 'IN_PROGRESS' ? (
-                                        <div className="inline-flex items-center gap-1">
-                                          <button
-                                            type="button"
-                                            onClick={() =>
-                                              setDraftQuantityCounts((prev) => ({
-                                                ...prev,
-                                                [skuKey]: Math.max(0, countedQty - 1)
-                                              }))
-                                            }
-                                            className="w-6 h-6 rounded bg-slate-800 hover:bg-slate-700 text-white font-bold cursor-pointer"
-                                          >
-                                            -
-                                          </button>
-                                          <input
-                                            type="number"
-                                            min={0}
-                                            value={countedQty}
-                                            onChange={(e) =>
-                                              setDraftQuantityCounts((prev) => ({
-                                                ...prev,
-                                                [skuKey]: Math.max(0, Number(e.target.value || 0))
-                                              }))
-                                            }
-                                            className="w-14 p-1 text-center rounded bg-slate-900 border border-slate-700 text-white font-mono font-bold text-xs"
-                                          />
-                                          <button
-                                            type="button"
-                                            onClick={() =>
-                                              setDraftQuantityCounts((prev) => ({
-                                                ...prev,
-                                                [skuKey]: countedQty + 1
-                                              }))
-                                            }
-                                            className="w-6 h-6 rounded bg-slate-800 hover:bg-slate-700 text-white font-bold cursor-pointer"
-                                          >
-                                            +
-                                          </button>
-                                        </div>
-                                      ) : (
-                                        <span className="font-mono font-bold text-white">{countedQty}</span>
-                                      )}
-                                    </td>
-                                    <td className="py-2.5 px-3 text-center font-mono font-bold">
-                                      <span
-                                        className={
-                                          variance === 0
-                                            ? 'text-emerald-400'
-                                            : variance < 0
-                                            ? 'text-rose-400'
-                                            : 'text-amber-300'
-                                        }
-                                      >
-                                        {variance > 0 ? `+${variance}` : variance}
-                                      </span>
-                                    </td>
-                                  </tr>
-                                );
-                              })}
-                            </tbody>
-                          </table>
-                        </div>
-                      </>
-                    )}
+                    <StocktakeQuantities
+                      selectedStocktake={selectedStocktake}
+                      busy={busy}
+                      setDraftQuantityCounts={setDraftQuantityCounts}
+                      handleSaveQuantityCounts={handleSaveQuantityCounts}
+                      draftQuantityCounts={draftQuantityCounts}
+                    />
                   </div>
                 )}
 
@@ -1579,113 +1350,17 @@ export const BranchStocktakePage = ({ embedded = false, forcedTab = null }) => {
               </div>
 
               <div className="p-4 space-y-3">
-                {displayedRequests.map((rq) => {
-                  const canReviewThis =
-                    rq.status === 'PENDING' &&
-                    (isSuperAdmin ||
-                      (isManagerOrAdmin &&
-                        String(rq.sourceBranchId?._id || rq.sourceBranchId) === String(myBranchId)));
-                  const canCancelThis =
-                    rq.status === 'PENDING' &&
-                    (isSuperAdmin ||
-                      (isManagerOrAdmin &&
-                        String(rq.requestingBranchId?._id || rq.requestingBranchId) === String(myBranchId)));
-
-                  return (
-                    <div
-                      key={rq._id}
-                      className="p-4 rounded-2xl bg-slate-950/80 border border-slate-800 hover:border-slate-700 transition-colors space-y-2.5 text-xs"
-                    >
-                      <div className="flex flex-wrap items-center justify-between gap-2">
-                        <div className="flex items-center gap-2">
-                          <span className="font-mono font-bold text-cyan-400">{rq.requestCode}</span>
-                          {rq.linkedTransferId?.transferCode && (
-                            <Link
-                              to="/portal/inventory?tab=transfers"
-                              className="px-2 py-0.5 rounded-lg bg-indigo-500/15 border border-indigo-500/40 text-indigo-300 font-mono text-[10px] font-bold inline-flex items-center gap-1 hover:bg-indigo-500/25"
-                            >
-                              <Truck className="w-3 h-3" />
-                              <span>Phiếu chuyển: {rq.linkedTransferId.transferCode}</span>
-                            </Link>
-                          )}
-                        </div>
-                        <span
-                          className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold ${
-                            rq.status === 'APPROVED'
-                              ? 'bg-emerald-500/15 text-emerald-400'
-                              : rq.status === 'REJECTED' || rq.status === 'CANCELLED'
-                              ? 'bg-rose-500/15 text-rose-400'
-                              : 'bg-amber-500/15 text-amber-300'
-                          }`}
-                        >
-                          {rq.status === 'APPROVED'
-                            ? 'Đã duyệt xuất'
-                            : rq.status === 'REJECTED'
-                            ? 'Đã từ chối'
-                            : rq.status === 'CANCELLED'
-                            ? 'Đã hủy'
-                            : 'Chờ duyệt'}
-                        </span>
-                      </div>
-                      <p className="text-slate-300">
-                        Kho nguồn: <strong>{rq.sourceBranchId?.name}</strong> → Kho nhận:{' '}
-                        <strong>{rq.requestingBranchId?.name}</strong>
-                      </p>
-                      <div className="text-slate-200 font-semibold space-y-0.5">
-                        {rq.items?.map((it, idx) => (
-                          <p key={idx}>
-                            • {it.productName} (<span className="font-mono text-cyan-300">{it.sku}</span>) ×{' '}
-                            {it.quantity}
-                          </p>
-                        ))}
-                      </div>
-                      <p className="text-slate-400 italic">Lý do: {rq.reason}</p>
-                      {rq.reviewNote && (
-                        <p className="text-slate-300 text-[11px]">
-                          Ghi chú xử lý: <span className="text-white">{rq.reviewNote}</span>
-                        </p>
-                      )}
-                      <div className="flex flex-wrap items-center gap-2 pt-1">
-                        {canReviewThis && (
-                          <>
-                            <button
-                              type="button"
-                              disabled={busy}
-                              onClick={() => handleOpenApproveModal(rq)}
-                              className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-bold inline-flex items-center gap-1 cursor-pointer"
-                            >
-                              <CheckCircle2 className="w-3.5 h-3.5" />
-                              <span>Duyệt &amp; Xuất chuyển kho</span>
-                            </button>
-                            <button
-                              type="button"
-                              disabled={busy}
-                              onClick={() => {
-                                setRejectTarget(rq);
-                                setRejectNote('Kho nguồn hiện chưa đủ tồn để cấp');
-                              }}
-                              className="px-3 py-1.5 rounded-lg bg-rose-500/20 hover:bg-rose-500/30 text-rose-300 font-bold inline-flex items-center gap-1 cursor-pointer"
-                            >
-                              <XCircle className="w-3.5 h-3.5" />
-                              <span>Từ chối</span>
-                            </button>
-                          </>
-                        )}
-                        {canCancelThis && (
-                          <button
-                            type="button"
-                            disabled={busy}
-                            onClick={() => handleCancelTransferRequest(rq._id)}
-                            className="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-rose-300 font-bold inline-flex items-center gap-1 cursor-pointer"
-                          >
-                            <Ban className="w-3.5 h-3.5" />
-                            <span>Hủy phiếu</span>
-                          </button>
-                        )}
-                      </div>
-                    </div>
-                  );
-                })}
+                <TransferRequestRows
+                  displayedRequests={displayedRequests}
+                  isSuperAdmin={isSuperAdmin}
+                  isManagerOrAdmin={isManagerOrAdmin}
+                  myBranchId={myBranchId}
+                  busy={busy}
+                  handleOpenApproveModal={handleOpenApproveModal}
+                  setRejectTarget={setRejectTarget}
+                  setRejectNote={setRejectNote}
+                  handleCancelTransferRequest={handleCancelTransferRequest}
+                />
                 {displayedRequests.length === 0 && (
                   <div className="py-12 text-center text-xs text-slate-500">
                     {requestDirectionTab === 'INCOMING'
@@ -1848,126 +1523,16 @@ export const BranchStocktakePage = ({ embedded = false, forcedTab = null }) => {
               <div className="bg-slate-900 border border-slate-800 rounded-2xl p-4 space-y-2.5">
                 <p className="text-xs font-bold text-slate-300">Lịch sử phiếu xuất RMA ({rmaHistory.length})</p>
                 <div className="space-y-2 max-h-96 overflow-y-auto text-xs pr-0.5">
-                  {rmaHistory.map((r) => {
-                    const isExpanded = expandedRmaId === r._id;
-                    const isCompleted = r.status === 'COMPLETED';
-                    return (
-                      <div
-                        key={r._id}
-                        className="rounded-xl bg-slate-950 border border-slate-800 overflow-hidden"
-                      >
-                        <div
-                          onClick={() => setExpandedRmaId(isExpanded ? null : r._id)}
-                          className="p-2.5 space-y-1 cursor-pointer hover:bg-slate-900/70 transition-colors"
-                        >
-                          <div className="flex items-center justify-between gap-2">
-                            <div className="flex items-center gap-1.5 min-w-0">
-                              {isExpanded ? (
-                                <ChevronDown className="w-3.5 h-3.5 text-slate-400 shrink-0" />
-                              ) : (
-                                <ChevronRight className="w-3.5 h-3.5 text-slate-500 shrink-0" />
-                              )}
-                              <span className="font-mono font-bold text-cyan-400 truncate">{r.rmaCode}</span>
-                            </div>
-                            <span
-                              className={`px-2 py-0.5 rounded-full text-[10px] font-bold shrink-0 ${
-                                isCompleted
-                                  ? 'bg-emerald-500/15 text-emerald-400'
-                                  : 'bg-amber-500/15 text-amber-300'
-                              }`}
-                            >
-                              {isCompleted ? 'Đã hoàn tất' : 'Đang xử lý RMA'}
-                            </span>
-                          </div>
-                          <div className="flex items-center justify-between text-[11px] text-slate-300">
-                            <span className="truncate">{r.destinationName}</span>
-                            <span className="text-slate-400 shrink-0 ml-2">{r.items?.length || 0} máy</span>
-                          </div>
-                        </div>
-
-                        {isExpanded && (
-                          <div className="p-3 border-t border-slate-800 bg-slate-900/50 space-y-2 text-[11px]">
-                            <div className="space-y-0.5 text-slate-300">
-                              <p>
-                                Hình thức:{' '}
-                                <strong className="text-white">
-                                  {r.destinationType === 'BRAND_SERVICE'
-                                    ? 'Trung tâm Bảo hành Hãng'
-                                    : 'Kho Tổng HQ'}
-                                </strong>
-                              </p>
-                              {r.trackingNumber && (
-                                <p>
-                                  Mã vận đơn:{' '}
-                                  <span className="font-mono text-cyan-300">{r.trackingNumber}</span>
-                                </p>
-                              )}
-                              <p>
-                                Ngày xuất:{' '}
-                                <span className="text-slate-200">
-                                  {new Date(r.shippedAt || r.createdAt).toLocaleString('vi-VN')}
-                                </span>
-                              </p>
-                              <p>
-                                Người lập: <span className="text-slate-200">{r.createdBy?.fullName || '—'}</span>
-                              </p>
-                              <p className="text-slate-400 italic">Lý do: {r.reason}</p>
-                            </div>
-
-                            <div className="space-y-1 pt-1 border-t border-slate-800">
-                              <p className="font-bold text-slate-400 text-[10px] uppercase">
-                                Danh sách máy trong lô ({r.items?.length || 0}):
-                              </p>
-                              <div className="max-h-32 overflow-y-auto space-y-1">
-                                {(r.items || []).map((it, idx) => (
-                                  <div
-                                    key={idx}
-                                    className="px-2 py-1 rounded bg-slate-950 border border-slate-800 flex items-center justify-between gap-2"
-                                  >
-                                    <div className="min-w-0">
-                                      <p className="font-mono font-bold text-rose-300 truncate">
-                                        {it.serialNumber}
-                                      </p>
-                                      <p className="text-slate-300 truncate text-[10px]">{it.productName}</p>
-                                    </div>
-                                    <span className="font-mono text-[10px] text-slate-400 shrink-0">
-                                      {it.sku}
-                                    </span>
-                                  </div>
-                                ))}
-                              </div>
-                            </div>
-
-                            {isCompleted ? (
-                              <div className="p-2 rounded-lg bg-emerald-950/30 border border-emerald-500/30 text-emerald-200 space-y-0.5">
-                                <p className="font-bold text-emerald-300">
-                                  {r.resolutionType === 'RETURNED_TO_STOCK'
-                                    ? 'Đã sửa xong & Hoàn về kho bán (IN_STOCK)'
-                                    : 'Đã thu hồi / Bồi hoàn (Đóng lô)'}
-                                </p>
-                                {r.resolutionNote && <p>Ghi chú: {r.resolutionNote}</p>}
-                              </div>
-                            ) : (
-                              isManagerOrAdmin && (
-                                <button
-                                  type="button"
-                                  disabled={busy}
-                                  onClick={() => {
-                                    setCompleteRmaTarget(r);
-                                    setRmaResolutionType('RETURNED_TO_STOCK');
-                                    setRmaResolutionNote('');
-                                  }}
-                                  className="w-full py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-bold cursor-pointer"
-                                >
-                                  Xác nhận Hoàn tất RMA
-                                </button>
-                              )
-                            )}
-                          </div>
-                        )}
-                      </div>
-                    );
-                  })}
+                  <RmaHistoryRows
+                    rmaHistory={rmaHistory}
+                    expandedRmaId={expandedRmaId}
+                    setExpandedRmaId={setExpandedRmaId}
+                    isManagerOrAdmin={isManagerOrAdmin}
+                    busy={busy}
+                    setCompleteRmaTarget={setCompleteRmaTarget}
+                    setRmaResolutionType={setRmaResolutionType}
+                    setRmaResolutionNote={setRmaResolutionNote}
+                  />
                   {rmaHistory.length === 0 && (
                     <p className="text-center text-slate-500 py-4">Chưa có phiếu xuất RMA nào.</p>
                   )}
@@ -1979,413 +1544,59 @@ export const BranchStocktakePage = ({ embedded = false, forcedTab = null }) => {
       })()}
 
       {/* Modal: Duyệt & Xuất chuyển kho tự động (1 chạm) */}
-      {approveTarget && (
-        <div
-          onMouseDown={(e) => {
-            if (e.target === e.currentTarget) setApproveTarget(null);
-          }}
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-xs animate-fade-in"
-        >
-          <div className="bg-slate-900 border border-slate-800 rounded-3xl max-w-2xl w-full p-6 shadow-2xl text-xs space-y-4 max-h-[90vh] overflow-y-auto">
-            <div className="flex items-center justify-between pb-3 border-b border-slate-800">
-              <h2 className="text-sm font-black text-white flex items-center gap-2">
-                <Truck className="w-4 h-4 text-emerald-400" />
-                <span>Duyệt &amp; Xuất chuyển kho ({approveTarget.requestCode})</span>
-              </h2>
-              <button
-                type="button"
-                onClick={() => setApproveTarget(null)}
-                className="p-1 rounded-lg text-slate-400 hover:text-white cursor-pointer"
-              >
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-
-            <div className="p-3 rounded-xl bg-slate-950 border border-slate-800 text-slate-300 space-y-1">
-              <p>
-                Từ kho: <strong className="text-white">{approveTarget.sourceBranchId?.name}</strong> → Đến:{' '}
-                <strong className="text-cyan-300">{approveTarget.requestingBranchId?.name}</strong>
-              </p>
-              <p className="text-slate-400">
-                Xác nhận duyệt sẽ tự động trừ tồn kho nguồn, chuyển Serial sang <strong>TRANSIT</strong> và sinh phiếu Điều chuyển kho ngay.
-              </p>
-            </div>
-
-            <form onSubmit={handleConfirmApprove} className="space-y-3">
-              {approveLoadingSerials ? (
-                <div className="py-6 text-center text-slate-400">Đang kiểm tra tồn Serial tại kho nguồn...</div>
-              ) : (
-                <div className="space-y-3 max-h-64 overflow-y-auto pr-1">
-                  {(approveTarget.items || []).map((it) => {
-                    const skuId = String(it.productSkuId);
-                    const prodFromList = products.find(
-                      (p) => String(p._id) === String(it.productId?._id || it.productId)
-                    );
-                    const isSerialManaged =
-                      typeof it.productId?.isSerialManaged === 'boolean'
-                        ? it.productId.isSerialManaged
-                        : Boolean(prodFromList?.isSerialManaged);
-                    const availableList = approveAvailableSerials[skuId] || [];
-                    const selectedList = approveSelectedSerials[skuId] || [];
-
-                    return (
-                      <div key={skuId} className="p-3 rounded-xl bg-slate-950 border border-slate-800 space-y-2">
-                        <div className="flex items-center justify-between gap-2">
-                          <div>
-                            <p className="font-bold text-white">{it.productName}</p>
-                            <p className="font-mono text-[10px] text-cyan-300">
-                              {it.sku} • Cần xuất: {it.quantity}
-                            </p>
-                          </div>
-                          {isSerialManaged ? (
-                            <span
-                              className={`px-2 py-0.5 rounded-lg text-[10px] font-bold border ${
-                                selectedList.length === Number(it.quantity)
-                                  ? 'bg-emerald-950/60 border-emerald-500/40 text-emerald-300'
-                                  : 'bg-rose-950/60 border-rose-500/40 text-rose-300'
-                              }`}
-                            >
-                              Đã chọn: {selectedList.length}/{it.quantity} Serial
-                            </span>
-                          ) : (
-                            <span className="px-2 py-0.5 rounded-lg text-[10px] font-bold bg-indigo-950/60 border border-indigo-500/40 text-indigo-300">
-                              Xuất theo số lượng ({it.quantity})
-                            </span>
-                          )}
-                        </div>
-
-                        {isSerialManaged && (
-                          availableList.length === 0 ? (
-                            <p className="text-rose-400 text-[11px]">
-                              Kho nguồn hiện không còn Serial IN_STOCK nào cho SKU này.
-                            </p>
-                          ) : (
-                            <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-1.5 max-h-32 overflow-y-auto pt-1 border-t border-slate-800/70">
-                              {availableList.map((s) => {
-                                const picked = selectedList.includes(s.serialNumber);
-                                return (
-                                  <button
-                                    key={s.serialNumber}
-                                    type="button"
-                                    onClick={() => {
-                                      setApproveSelectedSerials((prev) => {
-                                        const cur = prev[skuId] || [];
-                                        if (cur.includes(s.serialNumber)) {
-                                          return {
-                                            ...prev,
-                                            [skuId]: cur.filter((x) => x !== s.serialNumber)
-                                          };
-                                        }
-                                        if (cur.length >= Number(it.quantity)) return prev;
-                                        return { ...prev, [skuId]: [...cur, s.serialNumber] };
-                                      });
-                                    }}
-                                    className={`px-2 py-1.5 rounded-lg border font-mono text-[10px] flex items-center justify-between gap-1 cursor-pointer ${
-                                      picked
-                                        ? 'bg-emerald-950/60 border-emerald-500/60 text-emerald-300 font-bold'
-                                        : 'bg-slate-900 border-slate-800 text-slate-400 hover:border-slate-700'
-                                    }`}
-                                  >
-                                    <span className="truncate">{s.serialNumber}</span>
-                                    {picked && <CheckCircle2 className="w-3 h-3 text-emerald-400 shrink-0" />}
-                                  </button>
-                                );
-                              })}
-                            </div>
-                          )
-                        )}
-                      </div>
-                    );
-                  })}
-                </div>
-              )}
-
-              <div>
-                <label className="block text-slate-400 font-bold mb-1">Ghi chú duyệt cấp hàng:</label>
-                <input
-                  type="text"
-                  value={approveNote}
-                  onChange={(e) => setApproveNote(e.target.value)}
-                  className="w-full p-2.5 rounded-xl bg-slate-950 border border-slate-800 text-white"
-                />
-              </div>
-
-              <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-800">
-                <button
-                  type="button"
-                  onClick={() => setApproveTarget(null)}
-                  className="px-4 py-2 rounded-xl border border-slate-800 text-slate-400 hover:text-white cursor-pointer"
-                >
-                  Đóng
-                </button>
-                <button
-                  type="submit"
-                  disabled={busy || approveLoadingSerials}
-                  className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold cursor-pointer disabled:opacity-50"
-                >
-                  {busy ? 'Đang xuất chuyển kho...' : 'Xác nhận Duyệt & Xuất chuyển kho'}
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
+      <TransferApprovalModal
+        approveTarget={approveTarget}
+        setApproveTarget={setApproveTarget}
+        handleConfirmApprove={handleConfirmApprove}
+        approveLoadingSerials={approveLoadingSerials}
+        products={products}
+        approveAvailableSerials={approveAvailableSerials}
+        approveSelectedSerials={approveSelectedSerials}
+        setApproveSelectedSerials={setApproveSelectedSerials}
+        approveNote={approveNote}
+        setApproveNote={setApproveNote}
+        busy={busy}
+      />
 
       {/* Modal: Từ chối yêu cầu xin cấp hàng */}
-      {rejectTarget && (
-        <div
-          onMouseDown={(e) => {
-            if (e.target === e.currentTarget) setRejectTarget(null);
-          }}
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-xs animate-fade-in"
-        >
-          <div className="bg-slate-900 border border-slate-800 rounded-3xl max-w-md w-full p-6 shadow-2xl text-xs space-y-4">
-            <div className="flex items-center justify-between pb-3 border-b border-slate-800">
-              <h2 className="text-sm font-black text-white flex items-center gap-2">
-                <XCircle className="w-4 h-4 text-rose-400" />
-                <span>Từ chối yêu cầu {rejectTarget.requestCode}</span>
-              </h2>
-              <button
-                type="button"
-                onClick={() => setRejectTarget(null)}
-                className="p-1 rounded-lg text-slate-400 hover:text-white cursor-pointer"
-              >
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-
-            <form onSubmit={handleConfirmReject} className="space-y-3">
-              <div>
-                <label className="block text-slate-400 font-bold mb-1">Lý do từ chối:</label>
-                <textarea
-                  rows="3"
-                  required
-                  value={rejectNote}
-                  onChange={(e) => setRejectNote(e.target.value)}
-                  className="w-full p-2.5 rounded-xl bg-slate-950 border border-slate-800 text-white"
-                />
-              </div>
-              <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-800">
-                <button
-                  type="button"
-                  onClick={() => setRejectTarget(null)}
-                  className="px-4 py-2 rounded-xl border border-slate-800 text-slate-400 hover:text-white cursor-pointer"
-                >
-                  Đóng
-                </button>
-                <button
-                  type="submit"
-                  disabled={busy}
-                  className="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-500 text-white font-bold cursor-pointer disabled:opacity-50"
-                >
-                  Xác nhận Từ chối
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
+      <TransferRejectionModal
+        rejectTarget={rejectTarget}
+        setRejectTarget={setRejectTarget}
+        handleConfirmReject={handleConfirmReject}
+        rejectNote={rejectNote}
+        setRejectNote={setRejectNote}
+        busy={busy}
+      />
 
       {/* Modal: Xác nhận Hoàn tất xử lý lô RMA */}
-      {completeRmaTarget && (
-        <div
-          onMouseDown={(e) => {
-            if (e.target === e.currentTarget) setCompleteRmaTarget(null);
-          }}
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-xs animate-fade-in"
-        >
-          <div className="bg-slate-900 border border-slate-800 rounded-3xl max-w-md w-full p-6 shadow-2xl text-xs space-y-4">
-            <div className="flex items-center justify-between pb-3 border-b border-slate-800">
-              <h2 className="text-sm font-black text-white flex items-center gap-2">
-                <CheckCircle2 className="w-4 h-4 text-emerald-400" />
-                <span>Hoàn tất lô RMA {completeRmaTarget.rmaCode}</span>
-              </h2>
-              <button
-                type="button"
-                onClick={() => setCompleteRmaTarget(null)}
-                className="p-1 rounded-lg text-slate-400 hover:text-white cursor-pointer"
-              >
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-
-            <form onSubmit={handleConfirmCompleteRma} className="space-y-3">
-              <div>
-                <label className="block text-slate-400 font-bold mb-1">Kết quả xử lý từ Hãng / HQ:</label>
-                <select
-                  value={rmaResolutionType}
-                  onChange={(e) => setRmaResolutionType(e.target.value)}
-                  className="w-full p-2.5 rounded-xl bg-slate-950 border border-slate-800 text-white"
-                >
-                  <option value="RETURNED_TO_STOCK">Đã sửa xong — Nhập lại kho bán (IN_STOCK)</option>
-                  <option value="REPLACED_OR_CREDITED">HQ / Hãng đã thu hồi / Bồi hoàn (Đóng lô)</option>
-                </select>
-              </div>
-              <div>
-                <label className="block text-slate-400 font-bold mb-1">Ghi chú kết quả:</label>
-                <textarea
-                  rows="3"
-                  required
-                  value={rmaResolutionNote}
-                  onChange={(e) => setRmaResolutionNote(e.target.value)}
-                  placeholder="VD: Đã nhận lại máy thay màn hình từ Apple Care, test OK..."
-                  className="w-full p-2.5 rounded-xl bg-slate-950 border border-slate-800 text-white"
-                />
-              </div>
-              <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-800">
-                <button
-                  type="button"
-                  onClick={() => setCompleteRmaTarget(null)}
-                  className="px-4 py-2 rounded-xl border border-slate-800 text-slate-400 hover:text-white cursor-pointer"
-                >
-                  Đóng
-                </button>
-                <button
-                  type="submit"
-                  disabled={busy}
-                  className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold cursor-pointer disabled:opacity-50"
-                >
-                  {busy ? 'Đang lưu...' : 'Xác nhận Hoàn tất'}
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
+      <CompleteRmaModal
+        completeRmaTarget={completeRmaTarget}
+        setCompleteRmaTarget={setCompleteRmaTarget}
+        handleConfirmCompleteRma={handleConfirmCompleteRma}
+        rmaResolutionType={rmaResolutionType}
+        setRmaResolutionType={setRmaResolutionType}
+        rmaResolutionNote={rmaResolutionNote}
+        setRmaResolutionNote={setRmaResolutionNote}
+        busy={busy}
+      />
 
       {/* Modal: Báo hỏng máy tại kho (IN_STOCK -> DEFECTIVE) */}
-      {isMarkDefectiveOpen && (
-        <div
-          onMouseDown={(e) => {
-            if (e.target === e.currentTarget) setIsMarkDefectiveOpen(false);
-          }}
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-xs animate-fade-in"
-        >
-          <div className="bg-slate-900 border border-slate-800 rounded-3xl max-w-xl w-full p-6 shadow-2xl text-xs space-y-4 max-h-[90vh] overflow-y-auto">
-            <div className="flex items-center justify-between pb-3 border-b border-slate-800">
-              <h2 className="text-sm font-black text-white flex items-center gap-2">
-                <AlertTriangle className="w-4 h-4 text-rose-400" />
-                <span>Báo hỏng máy tại kho (Tách khỏi tồn bán)</span>
-              </h2>
-              <button
-                type="button"
-                onClick={() => setIsMarkDefectiveOpen(false)}
-                className="p-1 rounded-lg text-slate-400 hover:text-white cursor-pointer"
-              >
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-
-            <form onSubmit={handleConfirmMarkDefective} className="space-y-3">
-              <div>
-                <label className="block text-slate-400 font-bold mb-1">
-                  Nhập/Quét mã Serial cần báo hỏng:
-                </label>
-                <input
-                  type="text"
-                  required
-                  value={defectSerialInput}
-                  onChange={(e) => setDefectSerialInput(e.target.value.toUpperCase())}
-                  placeholder="Quét barcode hoặc chọn từ danh sách IN_STOCK bên dưới..."
-                  className="w-full p-2.5 rounded-xl bg-slate-950 border border-slate-800 text-white font-mono"
-                />
-              </div>
-
-              <div className="p-3 rounded-xl bg-slate-950 border border-slate-800 space-y-2">
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-[11px] font-bold text-slate-300">
-                    Chọn nhanh Serial IN_STOCK tại chi nhánh ({inStockSerials.length}):
-                  </span>
-                  <input
-                    type="text"
-                    value={defectSearch}
-                    onChange={(e) => setDefectSearch(e.target.value)}
-                    placeholder="Lọc Serial / tên sản phẩm..."
-                    className="w-44 px-2.5 py-1 rounded-lg bg-slate-900 border border-slate-700 text-[11px] text-white"
-                  />
-                </div>
-                {loadingInStockSerials ? (
-                  <p className="text-slate-400 text-center py-4">Đang tải danh sách Serial...</p>
-                ) : (
-                  <div className="max-h-36 overflow-y-auto grid grid-cols-1 sm:grid-cols-2 gap-1.5 pr-1">
-                    {inStockSerials
-                      .filter((s) => {
-                        const kw = defectSearch.trim().toLowerCase();
-                        if (!kw) return true;
-                        return (
-                          (s.serialNumber || '').toLowerCase().includes(kw) ||
-                          (s.productId?.name || '').toLowerCase().includes(kw)
-                        );
-                      })
-                      .slice(0, 40)
-                      .map((s) => {
-                        const isSelected = defectSerialInput.trim().toUpperCase() === s.serialNumber;
-                        return (
-                          <button
-                            key={s._id}
-                            type="button"
-                            onClick={() => setDefectSerialInput(s.serialNumber)}
-                            className={`p-2 rounded-lg border text-left cursor-pointer transition-colors ${
-                              isSelected
-                                ? 'bg-rose-950/60 border-rose-500/60 text-rose-200'
-                                : 'bg-slate-900 border-slate-800 text-slate-300 hover:border-slate-700'
-                            }`}
-                          >
-                            <p className="font-mono font-bold text-[11px] truncate">{s.serialNumber}</p>
-                            <p className="text-[10px] text-slate-400 truncate">{s.productId?.name || '—'}</p>
-                          </button>
-                        );
-                      })}
-                  </div>
-                )}
-              </div>
-
-              <div>
-                <label className="block text-slate-400 font-bold mb-1">Phân loại lỗi:</label>
-                <select
-                  value={defectType}
-                  onChange={(e) => setDefectType(e.target.value)}
-                  className="w-full p-2.5 rounded-xl bg-slate-950 border border-slate-800 text-white"
-                >
-                  <option value="Lỗi kỹ thuật / Không lên nguồn">Lỗi kỹ thuật / Không lên nguồn</option>
-                  <option value="Rơi vỡ / Móp méo trưng bày">Rơi vỡ / Móp méo trưng bày</option>
-                  <option value="Lỗi màn hình / Pin / Loa">Lỗi màn hình / Pin / Loa</option>
-                  <option value="Lỗi phụ kiện / Khác">Lỗi phụ kiện / Khác</option>
-                </select>
-              </div>
-
-              <div>
-                <label className="block text-slate-400 font-bold mb-1">Mô tả chi tiết lý do hỏng:</label>
-                <textarea
-                  rows="2"
-                  required
-                  value={defectReason}
-                  onChange={(e) => setDefectReason(e.target.value)}
-                  placeholder="VD: Máy trưng bày quầy trải nghiệm bị sọc màn hình..."
-                  className="w-full p-2.5 rounded-xl bg-slate-950 border border-slate-800 text-white"
-                />
-              </div>
-
-              <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-800">
-                <button
-                  type="button"
-                  onClick={() => setIsMarkDefectiveOpen(false)}
-                  className="px-4 py-2 rounded-xl border border-slate-800 text-slate-400 hover:text-white cursor-pointer"
-                >
-                  Đóng
-                </button>
-                <button
-                  type="submit"
-                  disabled={busy || !defectSerialInput.trim()}
-                  className="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-500 text-white font-bold cursor-pointer disabled:opacity-50"
-                >
-                  {busy ? 'Đang xử lý...' : 'Xác nhận Báo hỏng & Tách khỏi tồn bán'}
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
+      <MarkDefectiveModal
+        isMarkDefectiveOpen={isMarkDefectiveOpen}
+        setIsMarkDefectiveOpen={setIsMarkDefectiveOpen}
+        handleConfirmMarkDefective={handleConfirmMarkDefective}
+        defectSerialInput={defectSerialInput}
+        setDefectSerialInput={setDefectSerialInput}
+        inStockSerials={inStockSerials}
+        defectSearch={defectSearch}
+        setDefectSearch={setDefectSearch}
+        loadingInStockSerials={loadingInStockSerials}
+        defectType={defectType}
+        setDefectType={setDefectType}
+        defectReason={defectReason}
+        setDefectReason={setDefectReason}
+        busy={busy}
+      />
     </div>
   );
 };

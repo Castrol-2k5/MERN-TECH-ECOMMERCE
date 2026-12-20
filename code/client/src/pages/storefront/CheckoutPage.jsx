@@ -1,6 +1,7 @@
+import { formatVND as formatPrice } from '../../utils/formatters.js';
 import { useState, useEffect, useMemo } from 'react';
 import useUserLocation from '../../features/branches/hooks/useUserLocation.js';
-import BranchMapModal from '../../features/branches/components/BranchMapModal.jsx';
+import BranchMapModal from '../../features/branches/components/LazyBranchMapModal.jsx';
 import {
   extractBranchCoordinates,
   calculateDistanceKm,
@@ -56,7 +57,7 @@ export const CheckoutPage = () => {
     urlMode === 'CLICK_COLLECT' ? 'CLICK_COLLECT' : 'DELIVERY'
   );
   const [branches, setBranches] = useState([]);
-  const [selectedBranchId, setSelectedBranchId] = useState(urlBranchId);
+  const [manualBranchId, setSelectedBranchId] = useState(urlBranchId);
   const [activeMapBranch, setActiveMapBranch] = useState(null);
   const [branchStockInfo, setBranchStockInfo] = useState({});
   const [stockLoading, setStockLoading] = useState(false);
@@ -71,13 +72,14 @@ export const CheckoutPage = () => {
   const { userCoords, loading: geoLoading, requestLocation } = useUserLocation(true);
 
   // Compute distance, real stock & sort branches
+  const distanceOrigin = deliveryType === 'DELIVERY' ? shippingCoords || userCoords : userCoords;
   const sortedBranches = useMemo(() => {
     const hasStockMap = Object.keys(branchStockInfo).length > 0;
     const list = branches.map((b) => {
       const coords = extractBranchCoordinates(b);
       const distanceKm =
-        userCoords && coords
-          ? calculateDistanceKm(userCoords.lat, userCoords.lng, coords.lat, coords.lng)
+        distanceOrigin && coords
+          ? calculateDistanceKm(distanceOrigin.lat, distanceOrigin.lng, coords.lat, coords.lng)
           : null;
       const stockData = branchStockInfo[String(b._id)];
       const hasEnoughStock = hasStockMap ? Boolean(stockData?.hasEnoughStock) : true;
@@ -89,12 +91,15 @@ export const CheckoutPage = () => {
       if (a.hasEnoughStock !== b.hasEnoughStock) {
         return Number(b.hasEnoughStock) - Number(a.hasEnoughStock);
       }
-      if (userCoords && a.distanceKm !== null && b.distanceKm !== null) {
+      if (distanceOrigin && a.distanceKm !== null && b.distanceKm !== null) {
         return a.distanceKm - b.distanceKm;
       }
       return 0;
     });
-  }, [branches, userCoords, branchStockInfo]);
+  }, [branches, distanceOrigin, branchStockInfo]);
+  const selectedBranchId = deliveryType === 'DELIVERY' && shippingCoords
+    ? sortedBranches.find((branch) => branch.hasEnoughStock)?._id || sortedBranches[0]?._id || manualBranchId
+    : manualBranchId;
 
   // Customer form inputs
   const [fullName, setFullName] = useState(authUser?.fullName || '');
@@ -343,12 +348,6 @@ export const CheckoutPage = () => {
     if (branch) window.dispatchEvent(new CustomEvent('techone-branch-changed', { detail: branch }));
   };
 
-  const formatPrice = (val) => {
-    return new Intl.NumberFormat('vi-VN', {
-      style: 'currency',
-      currency: 'VND'
-    }).format(val || 0);
-  };
 
   const handleCheckoutSubmit = async (e) => {
     e.preventDefault();
@@ -415,9 +414,10 @@ export const CheckoutPage = () => {
       // Nếu chọn thanh toán VNPAY
       if (paymentMethod === 'VNPAY' && Number(createdOrder.totalAmount) > 0) {
         try {
-          const vnpayRes = await orderService.createVnpayUrl(createdOrder._id || createdOrder.id);
+          const vnpayRes = await orderService.createVnpayUrl(createdOrder._id || createdOrder.id, createdOrder.paymentToken);
           if (vnpayRes?.paymentUrl) {
             dispatch(clearCart());
+            if (authUser?.role === 'CUSTOMER') await cartService.syncCart([]).catch(() => {});
             window.location.href = vnpayRes.paymentUrl;
             return;
           }
@@ -1099,7 +1099,7 @@ export const CheckoutPage = () => {
               {/* Submit Button */}
               <button
                 type="submit"
-                disabled={loading || promotion.loading || Boolean(promotion.couponCode && promotion.error)}
+                disabled={loading || Boolean(branchStockWarning) || promotion.loading || Boolean(promotion.couponCode && promotion.error)}
                 className="w-full py-4 rounded-2xl bg-blue-600 hover:bg-blue-700 text-white font-black text-sm uppercase tracking-wider transition-all cursor-pointer shadow-lg shadow-blue-600/25 flex items-center justify-center gap-2 disabled:opacity-60"
               >
                 {loading ? (

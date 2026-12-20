@@ -1,9 +1,10 @@
+import { vnd as money } from '../../utils/formatters.js';
+import { confirmAction } from '../../components/common/confirm.js';
 import { useEffect, useState } from 'react';
 import DataTablePagination from '../../components/common/DataTablePagination.jsx';
 import PromotionEditor from '../../features/promotions/components/PromotionEditor.jsx';
 import { promotionService } from '../../features/promotions/services/promotionService.js';
 
-const money = new Intl.NumberFormat('vi-VN', { style: 'currency', currency: 'VND' });
 const dateTime = new Intl.DateTimeFormat('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh', dateStyle: 'short', timeStyle: 'short' });
 const secondaryButton = 'rounded-lg border border-slate-700 px-3 py-2 text-sm text-slate-100 hover:bg-slate-800 disabled:opacity-50';
 const usageLabels = { RESERVED: 'Đang giữ lượt', COMMITTED: 'Đã sử dụng', RELEASED: 'Đã nhả lượt' };
@@ -89,7 +90,7 @@ export default function AdminPromotionsPage() {
   const requestKey = `${trigger}:${page}:${refresh}`;
 
   const handleDeleteDraft = async (promotion) => {
-    if (!window.confirm(`Xóa bản nháp ưu đãi "${promotion.name}"?`)) return;
+    if (!await confirmAction(`Xóa bản nháp ưu đãi "${promotion.name}"?`)) return;
     setDeleteError('');
     try {
       await promotionService.remove(promotion._id);
@@ -110,7 +111,7 @@ export default function AdminPromotionsPage() {
   }, [page, trigger, requestKey]);
 
   return (
-    <main className="space-y-5 text-slate-100">
+    <section className="space-y-5 text-slate-100">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h1 className="text-2xl font-bold">Mã giảm giá và chương trình khuyến mãi</h1>
         <button type="button" className="rounded-lg bg-blue-700 px-4 py-2 text-sm font-semibold text-white" onClick={() => {
@@ -198,6 +199,6 @@ export default function AdminPromotionsPage() {
           </>
         )}
       </div>
-    </main>
+    </section>
   );
 }

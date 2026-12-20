@@ -1,3 +1,4 @@
+import { formatVND as formatPrice, formatDateTime as formatDate } from '../../utils/formatters.js';
 import { useState, useEffect } from 'react';
 import { useParams, Link } from 'react-router-dom';
 import {
@@ -137,24 +138,7 @@ export const OrderDetailPage = () => {
     }
   };
 
-  const formatPrice = (price) => {
-    return new Intl.NumberFormat('vi-VN', {
-      style: 'currency',
-      currency: 'VND'
-    }).format(price || 0);
-  };
 
-  const formatDate = (dateString) => {
-    if (!dateString) return '—';
-    const date = new Date(dateString);
-    return date.toLocaleDateString('vi-VN', {
-      year: 'numeric',
-      month: '2-digit',
-      day: '2-digit',
-      hour: '2-digit',
-      minute: '2-digit'
-    });
-  };
 
   // 4-step Stepper Progress calculation
   const getStepProgress = (status) => {
@@ -756,7 +740,7 @@ export const OrderDetailPage = () => {
                       type="button"
                       onClick={() =>
                         setAddrForm({
-                          fullName: a.fullName || '',
+                          fullName: a.recipientName || a.fullName || '',
                           phone: a.phone || '',
                           address: a.address || ''
                         })

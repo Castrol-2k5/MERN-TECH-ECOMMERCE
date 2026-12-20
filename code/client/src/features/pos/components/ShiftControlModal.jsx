@@ -1,4 +1,6 @@
-import { useState, useMemo, useEffect } from 'react';
+import { formatVND } from '../../../utils/formatters.js';
+import { useState, useMemo } from 'react';
+import { countBanknotes } from '../utils/cash.js';
 import { useSelector } from 'react-redux';
 import {
   X,
@@ -40,10 +42,9 @@ const VOUCHER_CATEGORIES = {
   ]
 };
 
-const formatVND = (val) => `${Number(val || 0).toLocaleString('vi-VN')} ₫`;
 
 export const ShiftControlModal = ({
-  isOpen,
+  isOpen, branchId,
   onClose,
   currentShift,
   onShiftUpdated,
@@ -73,17 +74,15 @@ export const ShiftControlModal = ({
   // Biên bản bàn giao sau khi chốt ca / in tạm tính
   const [printShiftData, setPrintShiftData] = useState(null);
 
-  useEffect(() => {
+  const [wasOpen, setWasOpen] = useState(isOpen);
+  if (isOpen !== wasOpen) {
+    setWasOpen(isOpen);
     if (isOpen) {
       setErrorMsg('');
       setSuccessMsg('');
-      if (!currentShift) {
-        setActiveTab('open');
-      } else if (activeTab === 'open') {
-        setActiveTab('close');
-      }
+      setActiveTab(currentShift ? 'close' : 'open');
     }
-  }, [isOpen, currentShift]); // eslint-disable-line react-hooks/exhaustive-deps
+  }
 
   const handleVoucherTypeChange = (type) => {
     setVoucherType(type);
@@ -121,6 +120,7 @@ export const ShiftControlModal = ({
     try {
       const geo = await getCurrentPositionOptional();
       const shift = await posShiftService.openShift({
+        branchId: branchId || undefined,
         openingBalance: Number(openingBalance),
         ...geo
       });
@@ -664,17 +664,7 @@ export const ShiftControlModal = ({
                     <button
                       type="button"
                       onClick={() => {
-                        setDenomCounts({
-                          500000: Math.floor(expectedEndingBalance / 500000),
-                          200000: Math.floor((expectedEndingBalance % 500000) / 200000),
-                          100000: Math.floor((expectedEndingBalance % 200000) / 100000),
-                          50000: Math.floor((expectedEndingBalance % 100000) / 50000),
-                          20000: Math.floor((expectedEndingBalance % 50000) / 20000),
-                          10000: Math.floor((expectedEndingBalance % 20000) / 10000),
-                          5000: Math.floor((expectedEndingBalance % 10000) / 5000),
-                          2000: Math.floor((expectedEndingBalance % 5000) / 2000),
-                          1000: Math.floor((expectedEndingBalance % 2000) / 1000)
-                        });
+                        setDenomCounts(countBanknotes(expectedEndingBalance, DENOMINATIONS));
                       }}
                       className="text-[10px] text-blue-400 hover:underline cursor-pointer"
                     >

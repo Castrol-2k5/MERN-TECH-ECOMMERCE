@@ -292,7 +292,7 @@ export const AdminProductsPage = () => {
         if (field === 'costPrice') {
           return { ...s, costPrice: val };
         }
-        return { ...s, price: val, originalPrice: val, salePrice: val };
+        return { ...s, price: val, originalPrice: val, salePrice: s.salePrice && s.salePrice !== s.price ? Math.min(val, s.salePrice) : val };
       });
       return { ...prev, skus: updatedSkus };
     });
@@ -319,7 +319,7 @@ export const AdminProductsPage = () => {
         sku: finalCode,
         code: finalCode,
         price: sellingPrice,
-        salePrice: sellingPrice,
+        salePrice: s.salePrice === '' ? 0 : Number(s.salePrice ?? sellingPrice),
         costPrice: Math.max(0, Number(s.costPrice || 0)),
       };
     });
@@ -410,7 +410,7 @@ export const AdminProductsPage = () => {
       {/* Toast Notification */}
       {toastMsg && (
         <div
-          className={`p-3 rounded-xl border text-xs font-semibold flex items-center justify-between animate-in slide-in-from-top-2 ${
+          className={`fixed top-6 right-6 z-[100] max-w-md shadow-lg p-3 rounded-xl border text-xs font-semibold flex items-center justify-between animate-in slide-in-from-top-2 ${
             toastMsg.type === 'success'
               ? 'bg-emerald-950/80 border-emerald-500/50 text-emerald-300'
               : 'bg-rose-950/80 border-rose-500/50 text-rose-300'

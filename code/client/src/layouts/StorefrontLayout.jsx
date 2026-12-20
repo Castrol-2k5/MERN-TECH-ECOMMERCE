@@ -1,3 +1,4 @@
+import { formatVND as formatPrice } from '../utils/formatters.js';
 import { useState, useEffect, useRef, useMemo } from 'react';
 import { Outlet, Link, useNavigate, useLocation } from 'react-router-dom';
 import { useSelector, useDispatch } from 'react-redux';
@@ -28,7 +29,9 @@ import { cartService } from '../features/cart/services/cartService.js';
 import axiosClient from '../services/axiosClient.js';
 import branchService from '../features/branches/services/branchService.js';
 import useUserLocation from '../features/branches/hooks/useUserLocation.js';
-import BranchMapModal from '../features/branches/components/BranchMapModal.jsx';
+import BranchMapModal from '../features/branches/components/LazyBranchMapModal.jsx';
+import { resetAllPosOrders } from '../store/slices/posCartSlice.js';
+
 import {
   extractBranchCoordinates,
   calculateDistanceKm,
@@ -350,12 +353,6 @@ export const StorefrontLayout = () => {
     }
   };
 
-  const formatPrice = (val) => {
-    return new Intl.NumberFormat('vi-VN', {
-      style: 'currency',
-      currency: 'VND',
-    }).format(val || 0);
-  };
 
   return (
     <div className="min-h-screen flex flex-col bg-slate-50 text-slate-900 font-sans">
@@ -678,6 +675,7 @@ export const StorefrontLayout = () => {
                     </div>
 
                     <div className="py-1">
+                      {authUser.role === 'CUSTOMER' && <>
                       <Link
                         to="/account/profile"
                         onClick={() => setIsUserDropdownOpen(false)}
@@ -694,6 +692,7 @@ export const StorefrontLayout = () => {
                         <Package className="w-4 h-4 text-blue-600" />
                         <span>Đơn hàng của tôi</span>
                       </Link>
+                      </>}
 
                       {authUser.role === 'CUSTOMER' && <Link
                         to="/account/loyalty"
@@ -725,6 +724,7 @@ export const StorefrontLayout = () => {
                           }
                           dispatch(logout());
                           dispatch(clearCart());
+                          dispatch(resetAllPosOrders());
                           setIsUserDropdownOpen(false);
                           navigate('/');
                         }}

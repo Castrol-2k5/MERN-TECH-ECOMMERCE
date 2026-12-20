@@ -1,3 +1,4 @@
+import { formatVND as formatPrice } from '../../utils/formatters.js';
 import { useState, useEffect } from 'react';
 import { useLocation, useSearchParams, Link, useNavigate } from 'react-router-dom';
 import { useSelector } from 'react-redux';
@@ -15,7 +16,7 @@ import {
   Search,
   Info
 } from 'lucide-react';
-
+import { orderService } from '../../features/orders/services/orderService.js';
 export const CheckoutSuccessPage = () => {
   const location = useLocation();
   const navigate = useNavigate();
@@ -27,7 +28,17 @@ export const CheckoutSuccessPage = () => {
   const isAuthenticated = useSelector((state) => state.auth?.isAuthenticated);
 
   // Get order data from router state or fallback to query params
-  const orderState = location.state?.order || null;
+  const [loaded, setLoaded] = useState(null);
+  const code = searchParams.get('orderCode');
+  useEffect(() => {
+    if (!isAuthenticated || location.state?.order || !code) return;
+    let active = true;
+    orderService.getMyOrderDetail(code).then((order) => {
+      if (active) setLoaded(order);
+    }).catch(() => {});
+    return () => { active = false; };
+  }, [code, isAuthenticated, location.state]);
+  const orderState = location.state?.order || (loaded?.orderCode === code ? loaded : null);
   const orderCode =
     orderState?.orderCode || searchParams.get('orderCode') || '';
   const totalAmount =
@@ -38,11 +49,11 @@ export const CheckoutSuccessPage = () => {
   const customerInfo = orderState?.customerInfo || orderState?.shippingAddress || {
     fullName: searchParams.get('customerName') || 'Khách hàng',
     phone: searchParams.get('phone') || '',
-    address: searchParams.get('address') || ''
+    address: searchParams.get('branchName') || searchParams.get('address') || ''
   };
 
   const isClickAndCollect =
-    orderState?.fulfillmentMethod === 'CLICK_COLLECT' ||
+    (orderState?.fulfillmentMethod || searchParams.get('fulfillmentMethod')) === 'CLICK_COLLECT' ||
     orderState?.orderType === 'CLICK_COLLECT' ||
     (typeof orderState?.shippingAddress === 'string' &&
       (orderState.shippingAddress.includes('Click & Collect') ||
@@ -78,12 +89,6 @@ export const CheckoutSuccessPage = () => {
     return () => window.removeEventListener('beforeunload', handleBeforeUnload);
   }, [isAuthenticated, orderCode, hasSavedCode]);
 
-  const formatPrice = (price) => {
-    return new Intl.NumberFormat('vi-VN', {
-      style: 'currency',
-      currency: 'VND'
-    }).format(price || 0);
-  };
 
   const handleCopy = () => {
     navigator.clipboard.writeText(orderCode);
@@ -272,7 +277,7 @@ export const CheckoutSuccessPage = () => {
             </div>
             <p className="text-xs text-amber-800 leading-relaxed">
               Quý khách đã đặt hàng mà không cần đăng nhập. Vui lòng chụp lại màn hình hoặc ghi nhớ{' '}
-              <strong>Mã đơn hàng ({orderCode || 'ORD-TECHONE'})</strong> và <strong>Số điện thoại ({customerInfo.phone})</strong> để tra cứu lộ trình đơn hàng bất cứ lúc nào.
+              <strong>Mã đơn hàng ({orderCode || 'ORD-TECHONE'})</strong> và <strong>Số điện thoại{customerInfo.phone ? ` (${customerInfo.phone})` : ' đặt hàng'}</strong> để tra cứu lộ trình đơn hàng bất cứ lúc nào.
             </p>
           </div>
         )}

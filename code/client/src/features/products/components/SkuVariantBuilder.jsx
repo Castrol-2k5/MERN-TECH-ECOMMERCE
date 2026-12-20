@@ -1,3 +1,4 @@
+import { confirmAction } from '../../../components/common/confirm.js';
 import { useState } from 'react';
 import {
   Plus,
@@ -172,9 +173,10 @@ export const SkuVariantBuilder = ({
           ...s,
           price: sellingPrice,
           originalPrice: sellingPrice,
-          salePrice: sellingPrice,
+          salePrice: s.salePrice && s.salePrice !== s.price ? Math.min(s.salePrice, sellingPrice) : sellingPrice,
         };
       }
+      if (field === 'salePrice') return { ...s, salePrice: rawVal === '' ? '' : Number(rawVal) };
       if (field === 'costPrice') {
         const costPrice = Math.max(0, parseInt(rawVal, 10) || 0);
         return { ...s, costPrice };
@@ -216,7 +218,7 @@ export const SkuVariantBuilder = ({
       return;
     }
     if (skus.length <= 1) {
-      window.alert('Sản phẩm phải có ít nhất 1 biến thể SKU!');
+      void confirmAction('Sản phẩm phải có ít nhất 1 biến thể SKU!', 'alert');
       return;
     }
     const updated = skus.filter((_, idx) => idx !== index);
@@ -350,6 +352,7 @@ export const SkuVariantBuilder = ({
               <th className="py-2.5 px-2 min-w-[130px]">Tổ hợp tùy chọn</th>
               <th className="py-2.5 px-2 text-right min-w-[125px]">Giá vốn (VNĐ)</th>
               <th className="py-2.5 px-2 text-right min-w-[125px]">Giá bán (VNĐ)</th>
+              <th className="py-2.5 px-2 text-right min-w-[125px]">Giá ưu đãi (VNĐ)</th>
               <th className="py-2.5 px-2 text-center w-24">Trạng thái</th>
               <th className="py-2.5 px-2 text-center w-12">Xóa</th>
             </tr>
@@ -487,7 +490,16 @@ export const SkuVariantBuilder = ({
                       className="w-full px-2 py-1.5 bg-slate-950 border border-slate-700/80 rounded-lg text-right font-mono text-emerald-400 font-bold focus:outline-none focus:border-blue-500"
                     />
                   </td>
-
+                  <td className="py-2.5 px-2 text-right">
+                    <input
+                      type="number"
+                      min="0"
+                      step="1000"
+                      aria-label="Giá ưu đãi" max={s.price} value={s.salePrice ?? ''}
+                      onChange={(e) => handleUpdateSkuField(idx, 'salePrice', e.target.value)}
+                      className="w-full px-2 py-1.5 bg-slate-950 border border-slate-700/80 rounded-lg text-right font-mono text-emerald-400 font-bold focus:outline-none focus:border-blue-500"
+                    />
+                  </td>
                   <td className="py-2.5 px-2 text-center">
                     <button
                       type="button"

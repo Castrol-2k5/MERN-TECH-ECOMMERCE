@@ -1,7 +1,10 @@
 import { useState } from 'react';
 import { X, UserPlus, Check, Eye, EyeOff, Edit2 } from 'lucide-react';
 
-export const UserFormModal = ({
+export const UserFormModal = (props) => props.isOpen
+  ? <Form key={props.editingUser?._id} {...props} /> : null;
+
+const Form = ({
   isOpen,
   onClose,
   branches = [],

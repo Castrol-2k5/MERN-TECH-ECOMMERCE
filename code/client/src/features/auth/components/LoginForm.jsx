@@ -28,7 +28,7 @@ export const LoginForm = () => {
   const [error, setError] = useState('');
 
   const infoMessage = location.state?.message || '';
-  const from = location.state?.from?.pathname || null;
+  const from = location.state?.from?.pathname && (location.state.from.pathname + (location.state.from.search || ''));
 
   const handleLoginSuccess = async (user, accessToken) => {
     dispatch(setCredentials({ user, accessToken }));
@@ -170,7 +170,7 @@ export const LoginForm = () => {
                 type={showPassword ? 'text' : 'password'}
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
-                placeholder="Nhập mật khẩu (123456)"
+                placeholder="Nhập mật khẩu"
                 className="w-full pl-10 pr-11 py-3 rounded-xl border border-slate-200 text-xs text-slate-900 placeholder:text-slate-400 focus:outline-hidden focus:border-blue-600 focus:ring-2 focus:ring-blue-100 transition-all"
                 disabled={loading}
               />
@@ -204,7 +204,7 @@ export const LoginForm = () => {
         </form>
 
         {/* Demo Fast Login Selector (Ideal for E2E Manual Testing) */}
-        <div className="mt-8 pt-6 border-t border-slate-100">
+          {import.meta.env.DEV && <div className="mt-8 pt-6 border-t border-slate-100">
           <div className="flex items-center gap-1.5 text-[11px] font-bold text-slate-500 uppercase tracking-wider mb-3">
             <ShieldCheck className="w-3.5 h-3.5 text-blue-600" />
             <span>Tài khoản kiểm thử nhanh (1-Click Fill):</span>
@@ -243,7 +243,7 @@ export const LoginForm = () => {
               🛒 Khách hàng B2C
             </button>
           </div>
-        </div>
+          </div>}
       </div>
 
       {/* Footer Register Link */}

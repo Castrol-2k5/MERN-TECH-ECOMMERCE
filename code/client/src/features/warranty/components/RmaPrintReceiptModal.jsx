@@ -1,3 +1,4 @@
+import { formatVND } from '../../../utils/formatters.js';
 import { Printer, CheckCircle, RotateCcw, X, QrCode } from 'lucide-react';
 
 export const RmaPrintReceiptModal = ({ isOpen, onClose, ticketData, onNewTicket }) => {
@@ -27,12 +28,10 @@ export const RmaPrintReceiptModal = ({ isOpen, onClose, ticketData, onNewTicket 
     staffName = 'Nhân viên Quầy Dịch vụ',
     createdAt = new Date().toISOString(),
     diagnosis = {},
-    quotation = {},
     resolution = {},
     handover = {}
   } = ticketData;
 
-  const formatVND = (v) => `${Number(v || 0).toLocaleString('vi-VN')} ₫`;
 
   return (
     <div

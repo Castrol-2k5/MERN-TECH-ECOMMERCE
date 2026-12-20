@@ -1,3 +1,4 @@
+import { formatVND } from '../../utils/formatters.js';
 import { useState, useEffect, useMemo } from 'react';
 import { useSelector } from 'react-redux';
 import {
@@ -21,7 +22,6 @@ import {
 import { analyticsService } from '../../features/analytics/services/analyticsService.js';
 import DataTablePagination from '../../components/common/DataTablePagination.jsx';
 
-const formatVND = (val) => `${Number(val || 0).toLocaleString('vi-VN')} ₫`;
 
 const RANGE_OPTIONS = [
   { id: 'today', label: 'Hôm nay' },

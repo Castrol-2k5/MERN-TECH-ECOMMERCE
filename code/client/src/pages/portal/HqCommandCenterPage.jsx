@@ -1,3 +1,4 @@
+import { formatVND as formatVnd } from '../../utils/formatters.js';
 import { useCallback, useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
@@ -10,7 +11,6 @@ import {
 } from 'lucide-react';
 import { hqService } from '../../features/hq/services/hqService.js';
 
-const formatVnd = (amount) => `${Number(amount || 0).toLocaleString('vi-VN')} ₫`;
 const formatUpdatedAt = (value) => value
   ? new Date(value).toLocaleString('vi-VN', { dateStyle: 'short', timeStyle: 'short' })
   : 'Chưa có dữ liệu';

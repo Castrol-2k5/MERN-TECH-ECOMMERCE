@@ -1,6 +1,7 @@
+import { vnd as moneyFormat } from '../../utils/formatters.js';
 import { useEffect, useState } from 'react';
 import { useSelector } from 'react-redux';
-import axiosClient from '../../services/axiosClient.js';
+import { deliveryService } from '../../features/delivery/services/deliveryService.js';
 import { branchService } from '../../features/branches/services/branchService.js';
 
 const statusLabels = {
@@ -23,7 +24,6 @@ const codLabels = {
 const fieldStyle = 'mt-1 w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white';
 const buttonStyle = 'rounded-lg border border-slate-700 px-3 py-2 text-sm font-semibold text-slate-100 hover:border-cyan-500 disabled:cursor-not-allowed disabled:opacity-50';
 const primaryStyle = 'rounded-lg bg-cyan-400 px-3 py-2 text-sm font-bold text-slate-950 hover:bg-cyan-300 disabled:cursor-not-allowed disabled:opacity-50';
-const moneyFormat = new Intl.NumberFormat('vi-VN', { style: 'currency', currency: 'VND' });
 const dateFormat = new Intl.DateTimeFormat('vi-VN', { dateStyle: 'short', timeStyle: 'short' });
 
 const actionLabels = {
@@ -234,6 +234,8 @@ export default function DeliveryPage() {
     let disposed = false;
     branchService.getBranches().then((result) => {
       if (!disposed) setBranches(result);
+    }).catch((err) => {
+      if (!disposed) setFeedback({ tone: 'error', text: err.message });
     });
     return () => { disposed = true; };
   }, [isHq]);
@@ -245,13 +247,10 @@ export default function DeliveryPage() {
     if (tab === 'jobs' && codStatus) params.codStatus = codStatus;
     if (tab === 'cod') params.codStatus = 'COLLECTED';
     if (branchId) params.branchId = branchId;
-    const endpoint = tab === 'ready' ? '/deliveries/ready-orders' : '/deliveries';
-    const shippersRequest = isShipper ? Promise.resolve(null) : axiosClient.get('/deliveries/shippers', {
-      params: branchId ? { branchId } : {}
-    });
-    Promise.all([axiosClient.get(endpoint, { params }), shippersRequest])
+    deliveryService.list(tab, params, isShipper)
       .then(([response, shippersResponse]) => {
         if (disposed) return;
+        setFeedback((prev) => prev?.tone === 'error' ? null : prev);
         setResult({
           rows: response.data.orders || response.data.deliveries,
           totalPages: response.data.pagination.totalPages,
@@ -278,9 +277,7 @@ export default function DeliveryPage() {
     setBusy(true);
     setActionError('');
     try {
-      if (['assign', 'reassign'].includes(action)) await axiosClient.post('/deliveries/assign', body);
-      else if (action === 'refund') await axiosClient.patch('/orders/' + row.orderId + '/refund-cancelled', body);
-      else await axiosClient.patch('/deliveries/' + row._id + '/' + action, body);
+      await deliveryService.perform(action, row, body);
       setFeedback({ tone: 'success', text: 'Đã lưu cập nhật vận đơn.' });
       setSelected(null);
       reload();
