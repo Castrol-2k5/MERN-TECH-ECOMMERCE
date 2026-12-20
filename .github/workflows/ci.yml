@@ -5,8 +5,8 @@ on:
     branches:
       - main
       - develop
-      - 'feature/**'
-      - 'fix/**'
+      - "feature/**"
+      - "fix/**"
   pull_request:
     branches:
       - main
@@ -34,8 +34,8 @@ jobs:
       - name: Setup Node.js 22.x
         uses: actions/setup-node@v4
         with:
-          node-version: '22.x'
-          cache: 'npm'
+          node-version: "22.x"
+          cache: "npm"
           cache-dependency-path: code/server/package-lock.json
 
       - name: Install Dependencies
@@ -83,8 +83,8 @@ jobs:
       - name: Setup Node.js 22.x
         uses: actions/setup-node@v4
         with:
-          node-version: '22.x'
-          cache: 'npm'
+          node-version: "22.x"
+          cache: "npm"
           cache-dependency-path: code/client/package-lock.json
 
       - name: Install Dependencies
@@ -165,13 +165,13 @@ jobs:
           cache-to: type=gha,mode=max
 
       - name: Scan Docker Image for Vulnerabilities (Trivy)
-        uses: aquasecurity/trivy-action@0.28.0
+        uses: aquasecurity/trivy-action@0.36.0
         with:
           image-ref: ${{ steps.prep.outputs.image_sha }}
-          format: 'table'
-          exit-code: '0'
+          format: "table"
+          exit-code: "0"
           ignore-unfixed: true
-          severity: 'CRITICAL,HIGH'
+          severity: "CRITICAL,HIGH"
 
   # ============================================================================
   # STAGE 6 (CD): Auto-Deploy to Render & Post-Deploy Smoke Health Check
