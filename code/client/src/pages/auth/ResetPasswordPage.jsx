@@ -1,4 +1,4 @@
-import { useState, useMemo } from 'react';
+import { useEffect, useRef, useState, useMemo } from 'react';
 import { useSearchParams, useNavigate, Link } from 'react-router-dom';
 import {
   Lock,
@@ -15,6 +15,8 @@ import axiosClient from '../../services/axiosClient.js';
 export const ResetPasswordPage = () => {
   const [searchParams] = useSearchParams();
   const navigate = useNavigate();
+  const redirectTimer = useRef();
+  useEffect(() => () => clearTimeout(redirectTimer.current), []);
 
   const tokenParam = searchParams.get('token') || '';
   const [token, setToken] = useState(tokenParam);
@@ -68,7 +70,7 @@ export const ResetPasswordPage = () => {
       });
 
       setSuccess(true);
-      setTimeout(() => {
+      redirectTimer.current = setTimeout(() => {
         navigate('/login', {
           state: { message: 'Mật khẩu đã được cập nhật thành công! Vui lòng đăng nhập lại.' }
         });

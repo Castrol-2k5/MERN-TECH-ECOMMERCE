@@ -1,4 +1,4 @@
-import { useState, useMemo, useEffect } from 'react';
+import { useRef, useState, useMemo, useEffect } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
 import { useDispatch } from 'react-redux';
 import {
@@ -22,6 +22,8 @@ import { cartService } from '../../cart/services/cartService.js';
 
 export const RegisterForm = () => {
   const navigate = useNavigate();
+  const redirectTimer = useRef();
+  useEffect(() => () => clearTimeout(redirectTimer.current), []);
   const dispatch = useDispatch();
 
   const [formData, setFormData] = useState({
@@ -179,7 +181,7 @@ export const RegisterForm = () => {
       }
 
       setSuccess(true);
-      setTimeout(() => {
+      redirectTimer.current = setTimeout(() => {
         navigate(user && accessToken ? '/' : '/login', {
           replace: true,
           state: { message: 'Xác thực OTP và đăng ký tài khoản thành công!' }

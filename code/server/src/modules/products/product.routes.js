@@ -10,6 +10,7 @@ import { validateDto } from '../../middlewares/validate.middleware.js';
 import { protect, attachUserIfAuthenticated } from '../../middlewares/auth.middleware.js';
 import { authorize } from '../../middlewares/rbac.middleware.js';
 import { uploadProductImages } from '../../middlewares/upload.middleware.js';
+import { uploadRateLimiter } from '../../middlewares/rateLimiter.middleware.js';
 import { USER_ROLES } from '../users/user.model.js';
 
 const router = Router();
@@ -19,6 +20,7 @@ router.post(
   '/upload-images',
   protect,
   authorize(USER_ROLES.SUPER_ADMIN),
+  uploadRateLimiter,
   uploadProductImages,
   ProductController.uploadImages
 );

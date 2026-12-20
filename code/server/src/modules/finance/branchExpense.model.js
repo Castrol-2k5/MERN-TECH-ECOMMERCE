@@ -97,4 +97,6 @@ const branchExpenseSchema = new Schema(
 
 branchExpenseSchema.index({ branchId: 1, monthKey: 1, status: 1 });
 
+branchExpenseSchema.index({ status: 1, monthKey: 1, branchId: 1 });
+
 export const BranchExpense = mongoose.model('BranchExpense', branchExpenseSchema);

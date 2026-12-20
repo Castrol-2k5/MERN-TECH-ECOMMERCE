@@ -149,6 +149,7 @@ export class CategoryService {
    * Update category (with circular hierarchy protection)
    */
   static async updateCategory(categoryId, updateData) {
+    if (updateData.isActive === false) await this.assertUnused(categoryId);
     // Prevent setting self as parent
     if (updateData.parentId && updateData.parentId.toString() === categoryId.toString()) {
       throw new AppError(
@@ -170,7 +171,10 @@ export class CategoryService {
       }
 
       let cursorParentId = parent.parentId;
+      const visited = new Set();
       while (cursorParentId) {
+        if (visited.has(String(cursorParentId))) throw new AppError('Danh mục tạo thành vòng lặp.', 400, 'CATEGORY_CYCLE');
+        visited.add(String(cursorParentId));
         if (cursorParentId.toString() === categoryId.toString()) {
           throw new AppError(
             'Không thể chọn danh mục con trực thuộc làm danh mục cha (vòng lặp phân cấp).',
@@ -225,12 +229,7 @@ export class CategoryService {
   /**
    * Soft delete category (UC-AD04 5.2 & 5.a: Block deletion if active products or child categories exist)
    */
-  static async deleteCategory(categoryId) {
-    const existing = await Category.findOne({ _id: categoryId, isActive: true }).lean();
-    if (!existing) {
-      throw new AppError('Không tìm thấy danh mục cần xóa.', 404, 'CATEGORY_NOT_FOUND');
-    }
-
+  static async assertUnused(categoryId) {
     const [childCount, productCount] = await Promise.all([
       Category.countDocuments({ parentId: categoryId, isActive: true }),
       Product.countDocuments({ categoryId, isActive: true })
@@ -243,6 +242,15 @@ export class CategoryService {
         'CATEGORY_IN_USE'
       );
     }
+  }
+
+  static async deleteCategory(categoryId) {
+    const existing = await Category.findOne({ _id: categoryId, isActive: true }).lean();
+    if (!existing) {
+      throw new AppError('Không tìm thấy danh mục cần xóa.', 404, 'CATEGORY_NOT_FOUND');
+    }
+
+    await this.assertUnused(categoryId);
 
     const category = await Category.findOneAndUpdate(
       { _id: categoryId, isActive: true },

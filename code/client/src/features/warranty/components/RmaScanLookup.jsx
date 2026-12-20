@@ -1,14 +1,11 @@
-import { useState, useEffect } from 'react';
+import { useState } from 'react';
 import { ScanBarcode, Search, ShieldCheck, AlertTriangle, User, Calendar, MapPin, Receipt, History } from 'lucide-react';
 
-export const RmaScanLookup = ({ onLookup, result, loading = false, initialSerial = '' }) => {
+export const RmaScanLookup = (props) => <Lookup key={props.initialSerial} {...props} />;
+
+const Lookup = ({ onLookup, result, loading = false, initialSerial = '' }) => {
   const [serialInput, setSerialInput] = useState(initialSerial);
 
-  useEffect(() => {
-    if (initialSerial) {
-      setSerialInput(initialSerial);
-    }
-  }, [initialSerial]);
 
   const handleSubmit = (e) => {
     e.preventDefault();

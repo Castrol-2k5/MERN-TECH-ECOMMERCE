@@ -20,7 +20,7 @@ export class UserController {
   });
 
   static getUserById = catchAsync(async (req, res) => {
-    const user = await UserService.getUserById(req.params.id);
+    const user = await UserService.getUserById(req.params.id, req.user);
     return sendSuccess(res, {
       statusCode: 200,
       message: 'Lấy thông tin người dùng thành công',
@@ -56,7 +56,7 @@ export class UserController {
   });
 
   static deleteUser = catchAsync(async (req, res) => {
-    const result = await UserService.deleteUser(req.params.id);
+    const result = await UserService.deleteUser(req.params.id, req.user);
     return sendSuccess(res, {
       statusCode: 200,
       message: result.message,

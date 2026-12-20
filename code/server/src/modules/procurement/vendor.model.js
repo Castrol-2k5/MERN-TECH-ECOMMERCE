@@ -73,7 +73,7 @@ const vendorSchema = new Schema(
     }
   },
   {
-    timestamps: true,
+    optimisticConcurrency: true, timestamps: true,
     collection: 'vendors'
   }
 );

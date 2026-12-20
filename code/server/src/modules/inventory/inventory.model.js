@@ -52,4 +52,6 @@ branchInventorySchema.index({ branchId: 1, productSkuId: 1 }, { unique: true });
 // Single Index: productId
 branchInventorySchema.index({ productId: 1 });
 
+branchInventorySchema.index({ productSkuId: 1 });
+
 export const BranchInventory = mongoose.model('BranchInventory', branchInventorySchema);

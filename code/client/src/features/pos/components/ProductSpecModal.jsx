@@ -1,8 +1,8 @@
+import { formatVND as formatPrice } from '../../../utils/formatters.js';
 import { X, Cpu, Tag, Plus, PackageCheck, Hash, Package } from 'lucide-react';
 import { usePosDisplayPrefs } from '../utils/posDisplayConfig.js';
 import PosDisplayOptionsButton from './PosDisplayOptionsButton.jsx';
 
-const formatPrice = (p) => new Intl.NumberFormat('vi-VN', { style: 'currency', currency: 'VND' }).format(p || 0);
 
 const ATTRIBUTE_LABELS = {
   cpu: 'Vi xử lý (CPU)',

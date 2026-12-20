@@ -64,6 +64,8 @@ const accountSchema = new Schema({
   reconciledAt: { type: Date, default: null }
 }, { timestamps: true, versionKey: false });
 
+accountSchema.index({ balance: 1, updatedAt: -1 });
+
 export const LoyaltyProgram = mongoose.model('LoyaltyProgram', programSchema);
 export const LoyaltyReward = mongoose.model('LoyaltyReward', rewardSchema);
 export const LoyaltyAccount = mongoose.model('LoyaltyAccount', accountSchema);

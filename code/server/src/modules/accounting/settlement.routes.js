@@ -1,3 +1,10 @@
+import { validateDto } from '../../middlewares/validate.middleware.js';
+import {
+  settlePaymentSchema,
+  batchSettleSchema,
+  reportDiscrepancySchema,
+  resolveDiscrepancySchema
+} from './settlement.dto.js';
 import { Router } from 'express';
 import { SettlementController } from './settlement.controller.js';
 import { protect } from '../../middlewares/auth.middleware.js';
@@ -11,9 +18,9 @@ router.use(protect);
 router.use(authorize(USER_ROLES.BRANCH_MANAGER, USER_ROLES.SUPER_ADMIN));
 
 router.get('/', SettlementController.getSettlements);
-router.post('/batch-settle', authorize(USER_ROLES.SUPER_ADMIN), SettlementController.batchSettle);
-router.post('/:id/settle', authorize(USER_ROLES.SUPER_ADMIN), SettlementController.settlePayment);
-router.post('/:id/report-discrepancy', SettlementController.reportDiscrepancy);
-router.patch('/:id/resolve-discrepancy', authorize(USER_ROLES.SUPER_ADMIN), SettlementController.resolveDiscrepancy);
+router.post('/batch-settle', authorize(USER_ROLES.SUPER_ADMIN), validateDto(batchSettleSchema), SettlementController.batchSettle);
+router.post('/:id/settle', authorize(USER_ROLES.SUPER_ADMIN), validateDto(settlePaymentSchema), SettlementController.settlePayment);
+router.post('/:id/report-discrepancy', validateDto(reportDiscrepancySchema), SettlementController.reportDiscrepancy);
+router.patch('/:id/resolve-discrepancy', authorize(USER_ROLES.SUPER_ADMIN), validateDto(resolveDiscrepancySchema), SettlementController.resolveDiscrepancy);
 
 export default router;

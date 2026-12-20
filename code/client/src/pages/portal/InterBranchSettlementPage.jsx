@@ -1,3 +1,4 @@
+import { formatVND } from '../../utils/formatters.js';
 import { Fragment, useState, useEffect, useCallback } from 'react';
 import { useSelector } from 'react-redux';
 import { useNavigate, useSearchParams } from 'react-router-dom';
@@ -23,7 +24,6 @@ import settlementService from '../../features/accounting/services/settlementServ
 import { branchService } from '../../features/branches/services/branchService.js';
 import DataTablePagination from '../../components/common/DataTablePagination.jsx';
 
-const formatVND = (val) => `${Number(val || 0).toLocaleString('vi-VN')} ₫`;
 
 const SETTLEMENT_TYPE_META = {
   CLICK_AND_COLLECT_PAYOUT: {
@@ -95,25 +95,25 @@ export const InterBranchSettlementPage = () => {
     fetchBranches();
   }, []);
 
+  const buildSettlementParams = useCallback((page, limit) => {
+    const params = { page, limit };
+    const settlementId = searchParams.get('settlementId');
+    if (settlementId) params.settlementId = settlementId;
+    if (selectedBranchId !== 'ALL') params.branchId = selectedBranchId;
+    if (statusFilter === 'FLAGGED') params.flaggedOnly = 'true';
+    else if (statusFilter !== 'ALL') params.status = statusFilter;
+    if (typeFilter !== 'ALL') params.type = typeFilter;
+    if (startDate) params.startDate = startDate;
+    if (endDate) params.endDate = endDate;
+    if (searchTerm.trim()) params.search = searchTerm.trim();
+    return params;
+  }, [selectedBranchId, statusFilter, typeFilter, startDate, endDate, searchTerm, searchParams]);
+
   const loadSettlements = useCallback(async () => {
     setLoading(true);
     setError('');
     try {
-      const params = {
-        page: currentPage,
-        limit: pageSize
-      };
-      const settlementId = searchParams.get('settlementId');
-      if (settlementId) params.settlementId = settlementId;
-      if (selectedBranchId !== 'ALL') params.branchId = selectedBranchId;
-      if (statusFilter === 'FLAGGED') params.flaggedOnly = 'true';
-      else if (statusFilter !== 'ALL') params.status = statusFilter;
-      if (typeFilter !== 'ALL') params.type = typeFilter;
-      if (startDate) params.startDate = startDate;
-      if (endDate) params.endDate = endDate;
-      if (searchTerm.trim()) params.search = searchTerm.trim();
-
-      const data = await settlementService.getSettlements(params);
+      const data = await settlementService.getSettlements(buildSettlementParams(currentPage, pageSize));
       const nextSettlements = data?.settlements || [];
       setSettlements(nextSettlements);
       const targetId = searchParams.get('settlementId');
@@ -126,29 +126,24 @@ export const InterBranchSettlementPage = () => {
     } finally {
       setLoading(false);
     }
-  }, [currentPage, pageSize, selectedBranchId, statusFilter, typeFilter, startDate, endDate, searchTerm, searchParams]);
+  }, [buildSettlementParams, currentPage, pageSize, searchParams]);
 
   useEffect(() => {
-    loadSettlements();
+    const timer = setTimeout(loadSettlements, 200);
+    return () => clearTimeout(timer);
   }, [loadSettlements]);
-
-  // Reset page on filter change
-  useEffect(() => {
-    setCurrentPage(1);
-  }, [selectedBranchId, statusFilter, typeFilter, startDate, endDate, searchTerm]);
 
   const handleExportCsv = async () => {
     setExportingCsv(true);
     try {
-      const params = { page: 1, limit: 1000 };
-      if (selectedBranchId !== 'ALL') params.branchId = selectedBranchId;
-      if (statusFilter !== 'ALL') params.status = statusFilter;
-      if (typeFilter !== 'ALL') params.type = typeFilter;
-      if (startDate) params.startDate = startDate;
-      if (endDate) params.endDate = endDate;
-
-      const data = await settlementService.getSettlements(params);
-      const exportRows = data?.settlements || settlements;
+      const exportRows = [];
+      let page = 1;
+      let pages;
+      do {
+        const data = await settlementService.getSettlements(buildSettlementParams(page, 100));
+        exportRows.push(...data.settlements);
+        pages = data.pagination?.totalPages || 1;
+      } while (++page <= pages);
       if (exportRows.length === 0) return;
 
       const headers = [
@@ -417,7 +412,7 @@ export const InterBranchSettlementPage = () => {
             <input
               type="text"
               value={searchTerm}
-              onChange={(e) => setSearchTerm(e.target.value)}
+              onChange={(e) => { setCurrentPage(1); setSearchTerm(e.target.value); }}
               placeholder="Tìm mã phiếu, đơn, mã FT..."
               className="pl-8 pr-3 py-1.5 bg-slate-900 border border-slate-700 rounded-xl text-xs text-slate-100 placeholder-slate-500 w-52 focus:outline-none focus:border-blue-500"
             />
@@ -429,7 +424,7 @@ export const InterBranchSettlementPage = () => {
               <Building2 className="w-3.5 h-3.5 text-blue-400" />
               <select
                 value={selectedBranchId}
-                onChange={(e) => setSelectedBranchId(e.target.value)}
+                onChange={(e) => { setCurrentPage(1); setSelectedBranchId(e.target.value); }}
                 className="bg-slate-900 text-slate-100 text-xs [color-scheme:dark] focus:outline-none cursor-pointer"
               >
                 <option value="ALL" className="bg-slate-900 text-slate-100">Tất cả chi nhánh</option>
@@ -447,7 +442,7 @@ export const InterBranchSettlementPage = () => {
             <ArrowLeftRight className="w-3.5 h-3.5 text-cyan-400" />
             <select
               value={typeFilter}
-              onChange={(e) => setTypeFilter(e.target.value)}
+              onChange={(e) => { setCurrentPage(1); setTypeFilter(e.target.value); }}
               className="bg-slate-900 text-slate-100 text-xs [color-scheme:dark] focus:outline-none cursor-pointer"
             >
               <option value="ALL" className="bg-slate-900 text-slate-100">Mọi loại bù trừ</option>
@@ -462,7 +457,7 @@ export const InterBranchSettlementPage = () => {
             <Filter className="w-3.5 h-3.5 text-slate-400" />
             <select
               value={statusFilter}
-              onChange={(e) => setStatusFilter(e.target.value)}
+              onChange={(e) => { setCurrentPage(1); setStatusFilter(e.target.value); }}
               className="bg-slate-900 text-slate-100 text-xs [color-scheme:dark] focus:outline-none cursor-pointer"
             >
               <option value="ALL" className="bg-slate-900 text-slate-100">Tất cả trạng thái đối soát</option>
@@ -478,7 +473,7 @@ export const InterBranchSettlementPage = () => {
             <input
               type="date"
               value={startDate}
-              onChange={(e) => setStartDate(e.target.value)}
+              onChange={(e) => { setCurrentPage(1); setStartDate(e.target.value); }}
               className="px-2.5 py-1.5 bg-slate-900 border border-slate-700 rounded-xl text-slate-100 [color-scheme:dark] focus:outline-none focus:border-blue-500"
               title="Từ ngày"
             />
@@ -486,7 +481,7 @@ export const InterBranchSettlementPage = () => {
             <input
               type="date"
               value={endDate}
-              onChange={(e) => setEndDate(e.target.value)}
+              onChange={(e) => { setCurrentPage(1); setEndDate(e.target.value); }}
               className="px-2.5 py-1.5 bg-slate-900 border border-slate-700 rounded-xl text-slate-100 [color-scheme:dark] focus:outline-none focus:border-blue-500"
               title="Đến ngày"
             />
@@ -501,7 +496,8 @@ export const InterBranchSettlementPage = () => {
                 setTypeFilter('ALL');
                 setStartDate('');
                 setEndDate('');
-                setSearchTerm('');
+                setCurrentPage(1);
+                  setSearchTerm('');
               }}
               className="px-2.5 py-1.5 rounded-xl bg-rose-500/15 text-rose-300 border border-rose-500/30 text-xs font-semibold cursor-pointer"
             >

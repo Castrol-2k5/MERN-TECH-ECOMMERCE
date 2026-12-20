@@ -109,7 +109,8 @@ export const BranchReportHubTab = ({ branchId = '', branchLabel = 'Chi nhánh' }
   }, [reportType, range, branchId, customStart, customEnd]);
 
   useEffect(() => {
-    loadReport();
+    const timer = setTimeout(loadReport, 150);
+    return () => clearTimeout(timer);
   }, [loadReport]);
 
   const rows = report?.rows || [];
@@ -143,6 +144,14 @@ export const BranchReportHubTab = ({ branchId = '', branchLabel = 'Chi nhánh' }
     URL.revokeObjectURL(url);
   };
 
+  const escapeHtml = (val) =>
+    String(val ?? '')
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;');
+
   const handlePrintPdf = () => {
     if (!report) return;
     const win = window.open('', '_blank', 'width=1024,height=768');
@@ -156,9 +165,9 @@ export const BranchReportHubTab = ({ branchId = '', branchLabel = 'Chi nhánh' }
       .map(
         (c) => `
         <div style="border:1px solid #cbd5e1;border-radius:8px;padding:10px 12px;">
-          <div style="font-size:11px;color:#475569;margin-bottom:4px;">${c.label}</div>
-          <div style="font-size:15px;font-weight:700;color:#0f172a;">${formatCell(c.value, c.format)}</div>
-          ${c.subtext ? `<div style="font-size:10px;color:#64748b;margin-top:2px;">${c.subtext}</div>` : ''}
+          <div style="font-size:11px;color:#475569;margin-bottom:4px;">${escapeHtml(c.label)}</div>
+          <div style="font-size:15px;font-weight:700;color:#0f172a;">${escapeHtml(formatCell(c.value, c.format))}</div>
+          ${c.subtext ? `<div style="font-size:10px;color:#64748b;margin-top:2px;">${escapeHtml(c.subtext)}</div>` : ''}
         </div>`
       )
       .join('');
@@ -166,7 +175,7 @@ export const BranchReportHubTab = ({ branchId = '', branchLabel = 'Chi nhánh' }
     const thHtml = columns
       .map(
         (c) =>
-          `<th style="border:1px solid #cbd5e1;padding:7px 8px;background:#f1f5f9;font-size:11px;text-align:${c.align || 'left'};">${c.label}</th>`
+          `<th style="border:1px solid #cbd5e1;padding:7px 8px;background:#f1f5f9;font-size:11px;text-align:${escapeHtml(c.align || 'left')};">${escapeHtml(c.label)}</th>`
       )
       .join('');
     const trHtml = rows
@@ -175,7 +184,7 @@ export const BranchReportHubTab = ({ branchId = '', branchLabel = 'Chi nhánh' }
           `<tr>${columns
             .map(
               (c) =>
-                `<td style="border:1px solid #e2e8f0;padding:6px 8px;font-size:11px;text-align:${c.align || 'left'};">${formatCell(r[c.key], c.format)}</td>`
+                `<td style="border:1px solid #e2e8f0;padding:6px 8px;font-size:11px;text-align:${escapeHtml(c.align || 'left')};">${escapeHtml(formatCell(r[c.key], c.format))}</td>`
             )
             .join('')}</tr>`
       )
@@ -184,7 +193,7 @@ export const BranchReportHubTab = ({ branchId = '', branchLabel = 'Chi nhánh' }
     win.document.write(`
       <html>
         <head>
-          <title>${report.title}</title>
+          <title>${escapeHtml(report.title)}</title>
           <style>
             body { font-family: Arial, sans-serif; padding: 24px; color: #0f172a; }
             @media print { body { padding: 0; } }
@@ -194,11 +203,11 @@ export const BranchReportHubTab = ({ branchId = '', branchLabel = 'Chi nhánh' }
           <div style="display:flex;justify-content:space-between;align-items:flex-start;border-bottom:2px solid #0f172a;padding-bottom:12px;margin-bottom:16px;">
             <div>
               <div style="font-size:12px;font-weight:700;color:#2563eb;">TECHONE OMNICHANNEL RETAIL</div>
-              <h1 style="margin:4px 0;font-size:20px;">${report.title}</h1>
-              <div style="font-size:12px;color:#475569;">Đơn vị: ${branchLabel} • ${periodText}</div>
+              <h1 style="margin:4px 0;font-size:20px;">${escapeHtml(report.title)}</h1>
+              <div style="font-size:12px;color:#475569;">Đơn vị: ${escapeHtml(branchLabel)} • ${escapeHtml(periodText)}</div>
             </div>
             <div style="text-align:right;font-size:11px;color:#64748b;">
-              Ngày xuất: ${new Date().toLocaleString('vi-VN')}<br/>
+              Ngày xuất: ${escapeHtml(new Date().toLocaleString('vi-VN'))}<br/>
               Số dòng: ${rows.length}
             </div>
           </div>

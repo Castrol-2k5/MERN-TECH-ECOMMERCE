@@ -25,7 +25,6 @@ export const WarrantyCheckPage = () => {
     setSearchError(null);
     setActionSuccess(null);
 
-    setSearchParams({ serial: cleanSerial }, { replace: true });
 
     try {
       const data = await warrantyService.verifySerial(cleanSerial);
@@ -54,7 +53,7 @@ export const WarrantyCheckPage = () => {
     } finally {
       setIsLoading(false);
     }
-  }, [setSearchParams]);
+  }, []);
 
   const handleSearchRma = useCallback(async (ticketCode, phone) => {
     if (!ticketCode || !phone) return;
@@ -64,7 +63,6 @@ export const WarrantyCheckPage = () => {
     setSearchError(null);
     setActionSuccess(null);
 
-    setSearchParams({ ticket: cleanCode, phone: cleanPhone }, { replace: true });
 
     try {
       const ticket = await warrantyService.trackTicketPublic(cleanCode, cleanPhone);
@@ -90,7 +88,8 @@ export const WarrantyCheckPage = () => {
           saleDate: serialMeta?.soldAt || serialMeta?.saleDate || ticket.createdAt,
           warrantyEndDate:
             serialMeta?.warrantyExpiresAt || serialMeta?.warrantyEndDate || ticket.estimatedReturnDate || ticket.createdAt,
-          daysRemaining: serialMeta?.daysRemaining ?? 0,
+        isExpired: serialMeta?.isExpired,
+        daysRemaining: serialMeta?.daysRemaining ?? 0,
           statusLabel: `PHIẾU RMA: ${ticket.status}`,
           history: [
             {
@@ -139,7 +138,7 @@ export const WarrantyCheckPage = () => {
     } finally {
       setIsLoading(false);
     }
-  }, [setSearchParams]);
+  }, []);
 
   // Customer online approval / rejection
   const handleApproveQuotation = async (ticketCode, payload) => {
@@ -177,19 +176,20 @@ export const WarrantyCheckPage = () => {
 
   // Auto trigger query if query params present
   useEffect(() => {
-    if (urlSerial) {
-      handleSearchSerial(urlSerial);
-    } else if (urlTicket && urlPhone) {
-      handleSearchRma(urlTicket, urlPhone);
-    }
+    const timer = setTimeout(() => {
+      if (urlSerial) handleSearchSerial(urlSerial);
+      else if (urlTicket && urlPhone) handleSearchRma(urlTicket, urlPhone);
+    }, 0);
+    return () => clearTimeout(timer);
   }, [urlSerial, urlTicket, urlPhone, handleSearchSerial, handleSearchRma]);
 
   return (
     <div className="max-w-7xl mx-auto px-4 md:px-12 py-4">
       {/* 1. Large Hero Search Bar with Serial & RMA Tabs */}
       <WarrantySearchBar
-        onSearchSerial={handleSearchSerial}
-        onSearchRma={handleSearchRma}
+        onSearchSerial={(serial) => serial === urlSerial ? handleSearchSerial(serial) : setSearchParams({ serial }, { replace: true })}
+        onSearchRma={(ticket, phone) => ticket === urlTicket && phone === urlPhone
+          ? handleSearchRma(ticket, phone) : setSearchParams({ ticket, phone }, { replace: true })}
         initialSerial={urlSerial}
         isLoading={isLoading}
       />

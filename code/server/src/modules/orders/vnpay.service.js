@@ -1,3 +1,5 @@
+import { isIPv4 } from 'node:net';
+import { vnTimestamp } from '../../utils/vnTime.js';
 import crypto from 'crypto';
 import { env } from '../../config/environment.js';
 
@@ -27,16 +29,8 @@ export class VnpayService {
     const vnpUrl = env.VNPAY_URL;
     const returnUrl = env.VNPAY_RETURN_URL;
 
-    const pad = (n) => String(n).padStart(2, '0');
-    const now = new Date();
-    const vnTime = new Date(now.getTime() + 7 * 60 * 60 * 1000);
-    const createDate = `${vnTime.getUTCFullYear()}${pad(vnTime.getUTCMonth() + 1)}${pad(vnTime.getUTCDate())}${pad(vnTime.getUTCHours())}${pad(vnTime.getUTCMinutes())}${pad(vnTime.getUTCSeconds())}`;
-
-    // Clean IP Address
-    const cleanIp =
-      !ipAddr || ipAddr === '::1' || ipAddr === 'localhost'
-        ? '127.0.0.1'
-        : String(ipAddr).replace('::ffff:', '');
+    const ip = String(ipAddr).split(',')[0].trim().replace(/^::ffff:/, '');
+    const cleanIp = isIPv4(ip) ? ip : '127.0.0.1';
 
     // Đơn hàng thanh toán VNPay nhân 100 theo quy định VNPay
     const amount = Math.round(Number(order.totalAmount || 0) * 100);
@@ -53,7 +47,8 @@ export class VnpayService {
       vnp_Amount: amount,
       vnp_ReturnUrl: returnUrl,
       vnp_IpAddr: cleanIp,
-      vnp_CreateDate: createDate
+      vnp_CreateDate: vnTimestamp(),
+      vnp_ExpireDate: order.holdExpiresAt ? vnTimestamp(order.holdExpiresAt) : undefined
     };
 
     vnp_Params = this.sortObject(vnp_Params);
@@ -74,6 +69,7 @@ export class VnpayService {
    * @param {Object} vnp_Params - Query parameters từ VNPay GET return
    */
   static verifyReturnUrl(vnp_Params = {}) {
+    if (Object.values(vnp_Params).some((value) => typeof value !== 'string')) return { isValid: false };
     const secureHash = vnp_Params.vnp_SecureHash;
     const secretKey = env.VNPAY_HASH_SECRET;
 
@@ -91,7 +87,9 @@ export class VnpayService {
 
     // So sánh chữ ký (không phân biệt hoa thường)
     const isChecksumValid =
-      String(secureHash).toLowerCase() === String(calculatedHash).toLowerCase();
+      /^[a-f\d]{128}$/i.test(secureHash) &&
+      crypto.timingSafeEqual(Buffer.from(secureHash, 'hex'), Buffer.from(calculatedHash, 'hex')) &&
+      vnp_Params.vnp_TmnCode === env.VNPAY_TMN_CODE;
 
     // Lấy lại orderCode gốc (loại bỏ phần timestamp sau dấu _)
     const txnRef = vnp_Params.vnp_TxnRef || '';
@@ -100,7 +98,7 @@ export class VnpayService {
     return {
       isValid: isChecksumValid,
       orderCode,
-      isSuccess: isChecksumValid && vnp_Params.vnp_ResponseCode === '00',
+      isSuccess: isChecksumValid && vnp_Params.vnp_ResponseCode === '00' && vnp_Params.vnp_TransactionStatus === '00',
       responseCode: vnp_Params.vnp_ResponseCode,
       transactionNo: vnp_Params.vnp_TransactionNo || '',
       bankCode: vnp_Params.vnp_BankCode || '',

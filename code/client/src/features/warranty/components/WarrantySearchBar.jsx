@@ -8,7 +8,7 @@ export const WarrantySearchBar = ({
   isLoading = false
 }) => {
   const [searchMode, setSearchMode] = useState('SERIAL'); // 'SERIAL' | 'RMA'
-  const [serialInput, setSerialInput] = useState(initialSerial || 'C02ZQ0ABQ6L7');
+  const [serialInput, setSerialInput] = useState(initialSerial || (import.meta.env.DEV ? 'C02ZQ0ABQ6L7' : ''));
   const [ticketCodeInput, setTicketCodeInput] = useState('');
   const [phoneInput, setPhoneInput] = useState('');
 
@@ -83,7 +83,7 @@ export const WarrantySearchBar = ({
                 type="text"
                 value={serialInput}
                 onChange={(e) => setSerialInput(e.target.value)}
-                placeholder="Nhập mã Serial / IMEI (VD: C02ZQ0ABQ6L7)"
+                placeholder="Nhập mã Serial / IMEI"
                 className="w-full py-2.5 text-xs sm:text-sm text-slate-900 font-mono placeholder:text-slate-400 focus:outline-none"
               />
             </div>
@@ -122,7 +122,7 @@ export const WarrantySearchBar = ({
           </button>
         </form>
 
-        {searchMode === 'SERIAL' && (
+        {import.meta.env.DEV && searchMode === 'SERIAL' && (
           <div className="mt-3 flex flex-wrap items-center justify-center gap-2 text-xs text-slate-400">
             <span>Mã mẫu:</span>
             <button

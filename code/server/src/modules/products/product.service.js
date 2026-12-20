@@ -1,3 +1,4 @@
+import { deleteFromCloudinary, extractCloudinaryPublicId } from '../../config/cloudinary.js';
 import mongoose from 'mongoose';
 import { Product } from './product.model.js';
 import { Category } from '../categories/category.model.js';
@@ -33,7 +34,8 @@ export class ProductService {
       ...product,
       skus: product.skus.map((sku) => {
         if (!sku || typeof sku !== 'object') return sku;
-        const { costPrice: _hidden, ...rest } = sku;
+        const rest = { ...sku };
+        delete rest.costPrice;
         return rest;
       })
     };
@@ -112,6 +114,7 @@ export class ProductService {
     });
 
     const skuCodes = normalizedSkus.map((s) => s.sku);
+    await validateCodes(skuCodes);
     if (new Set(skuCodes).size !== skuCodes.length) {
       throw new AppError(
         'Mã SKU không được trùng lặp trong cùng một sản phẩm.',
@@ -266,6 +269,7 @@ export class ProductService {
     const dynamicAttributesArray = [];
     for (const [key, value] of Object.entries(queryParams)) {
       if (!reservedKeys.has(key) && value !== undefined && value !== null && value !== '') {
+        if (!String(value).split(',').some((v) => v.trim())) continue;
         dynamicAttributesArray.push({
           key: key.toLowerCase().trim(),
           value: String(value).trim()
@@ -410,9 +414,11 @@ export class ProductService {
         BranchInventory.find({ productId: { $in: productIds }, quantity: { $gt: 0 } })
           .select('productId productSkuId')
           .lean(),
-        Serial.find({ productId: { $in: productIds } })
-          .select('productId productSkuId')
-          .lean()
+        Serial.aggregate([
+          { $match: { productId: { $in: productIds } } },
+          { $group: { _id: { productId: '$productId', productSkuId: '$productSkuId' } } },
+          { $replaceRoot: { newRoot: '$_id' } }
+        ])
       ]);
 
       const inUseByProduct = new Map();
@@ -452,7 +458,8 @@ export class ProductService {
    * Lấy chi tiết sản phẩm theo slug
    */
   static async getProductBySlug(slug, currentUser = null) {
-    const product = await Product.findOne({ slug: slug.toLowerCase().trim(), isActive: true })
+    const identifier = /^[a-f\d]{24}$/i.test(slug) ? { _id: slug } : { slug: slug.toLowerCase().trim() };
+    const product = await Product.findOne({ ...identifier, isActive: true })
       .populate('categoryId', 'name slug attributeKeys')
       .lean();
 
@@ -504,6 +511,7 @@ export class ProductService {
       }
     }
 
+    if (updateData.categoryId) updateData.attributes ??= existingProduct.attributes;
     if (updateData.attributes) {
       const cat = await Category.findOne({ _id: targetCategoryId, isActive: true });
       updateData.attributes = updateData.attributes.map((attr) => ({
@@ -569,10 +577,11 @@ export class ProductService {
       updateData.skus = this.normalizeDefaultSku(
         updateData.skus.map((sku) => {
           const skuCode = sku.sku.trim().toUpperCase();
-          const prevSku = oldSkuMap.get(skuCode);
+          const prevSku = sku._id ? existingProduct.skus.find((s) => String(s._id) === String(sku._id)) : oldSkuMap.get(skuCode);
+          if (sku._id && !prevSku) throw new AppError('ID biến thể không hợp lệ.', 400, 'INVALID_SKU_ID');
           const price = Number(sku.price);
           const salePrice =
-            sku.salePrice !== undefined && sku.salePrice !== null ? Number(sku.salePrice) : price;
+            sku.salePrice ?? Math.min(price, prevSku?.salePrice ?? price);
           const costPrice =
             sku.costPrice !== undefined && sku.costPrice !== null
               ? Math.max(0, Number(sku.costPrice))
@@ -580,6 +589,7 @@ export class ProductService {
 
           return {
             ...sku,
+            _id: prevSku?._id,
             sku: skuCode,
             price,
             salePrice,
@@ -589,6 +599,7 @@ export class ProductService {
       );
 
       const skuCodes = updateData.skus.map((s) => s.sku);
+      await validateCodes(skuCodes, productId);
       if (new Set(skuCodes).size !== skuCodes.length) {
         throw new AppError(
           'Mã SKU không được trùng lặp trong cùng một sản phẩm.',
@@ -653,6 +664,7 @@ export class ProductService {
       }
     }
 
+    await cleanupImages(existingProduct, product);
     return product;
   }
 
@@ -670,6 +682,7 @@ export class ProductService {
       throw new AppError('Không tìm thấy sản phẩm cần xóa.', 404, 'PRODUCT_NOT_FOUND');
     }
 
+    await cleanupImages(product);
     return product;
   }
 
@@ -794,4 +807,30 @@ export class ProductService {
       strategy: allSeedAreAccessories ? 'COMPLEMENTARY_ACCESSORY' : 'ACCESSORY_CROSS_SELL'
     };
   }
+}
+
+async function validateCodes(codes, id) {
+  if (await Product.exists({ ...(id && { _id: { $ne: id } }), 'skus.sku': { $in: codes } })) {
+    throw new AppError('Mã SKU đã được sử dụng.', 409, 'DUPLICATE_SKU_CODE');
+  }
+}
+
+function productImages(product) {
+  return [...(product?.images || []), ...(product?.skus || []).flatMap((sku) => sku.images || [])];
+}
+
+async function cleanupImages(before, after) {
+  const retained = new Set(productImages(after).map(extractCloudinaryPublicId));
+  const removed = productImages(before).filter((url) => {
+    const id = extractCloudinaryPublicId(url);
+    return id && !retained.has(id);
+  });
+  if (!removed.length) return;
+  const shared = await Product.find({ _id: { $ne: before._id }, $or: [
+    { images: { $in: removed } }, { 'skus.images': { $in: removed } }
+  ] }).select('images skus.images').lean();
+  const used = new Set(shared.flatMap(productImages).map(extractCloudinaryPublicId));
+  const ids = [...new Set(removed.map(extractCloudinaryPublicId))].filter((id) => !used.has(id));
+  const results = await Promise.allSettled(ids.map(deleteFromCloudinary));
+  for (const result of results) if (result.status === 'rejected') console.warn('Cloudinary cleanup:', result.reason.message);
 }

@@ -3,7 +3,9 @@ import { ComplaintController } from './complaint.controller.js';
 import {
   createComplaintSchema,
   updateComplaintSchema,
-  createCustomerSupportRequestSchema
+  createCustomerSupportRequestSchema,
+  getComplaintsQuerySchema,
+  getWarrantyWatchlistQuerySchema
 } from './complaint.dto.js';
 import { validateDto } from '../../middlewares/validate.middleware.js';
 import { protect } from '../../middlewares/auth.middleware.js';
@@ -25,9 +27,19 @@ router.get('/my-requests', ComplaintController.getMyRequests);
 // Luồng nội bộ Thu ngân / Quản lý chi nhánh
 router.use(authorize(USER_ROLES.STAFF, USER_ROLES.BRANCH_MANAGER, USER_ROLES.SUPER_ADMIN));
 
-router.get('/warranty-watchlist', scopeBranch, ComplaintController.getWarrantyWatchlist);
+router.get(
+  '/warranty-watchlist',
+  scopeBranch,
+  validateDto(getWarrantyWatchlistQuerySchema, 'query'),
+  ComplaintController.getWarrantyWatchlist
+);
 
-router.get('/', scopeBranch, ComplaintController.getComplaints);
+router.get(
+  '/',
+  scopeBranch,
+  validateDto(getComplaintsQuerySchema, 'query'),
+  ComplaintController.getComplaints
+);
 
 router.post('/', scopeBranch, validateDto(createComplaintSchema), ComplaintController.createComplaint);
 

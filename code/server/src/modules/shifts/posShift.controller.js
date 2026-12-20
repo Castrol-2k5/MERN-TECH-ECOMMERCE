@@ -1,17 +1,10 @@
 import { PosShiftService } from './posShift.service.js';
-import {
-  openShiftSchema,
-  closeShiftSchema,
-  cashDropSchema,
-  cashVoucherSchema,
-  resolveDiscrepancySchema
-} from './posShift.dto.js';
 import { catchAsync } from '../../utils/catchAsync.js';
 import { sendSuccess } from '../../utils/response.js';
 
 export class PosShiftController {
   static openShift = catchAsync(async (req, res) => {
-    const validated = openShiftSchema.parse(req.body);
+    const validated = req.body;
     const meta = {
       lat: req.body?.lat,
       lng: req.body?.lng,
@@ -38,7 +31,7 @@ export class PosShiftController {
   });
 
   static recordCashDrop = catchAsync(async (req, res) => {
-    const validated = cashDropSchema.parse(req.body);
+    const validated = req.body;
     const shift = await PosShiftService.recordCashDrop(req.params.id, validated, req.user);
 
     return sendSuccess(res, {
@@ -49,7 +42,7 @@ export class PosShiftController {
   });
 
   static recordCashVoucher = catchAsync(async (req, res) => {
-    const validated = cashVoucherSchema.parse(req.body);
+    const validated = req.body;
     const shift = await PosShiftService.recordCashVoucher(req.params.id, validated, req.user);
 
     return sendSuccess(res, {
@@ -60,7 +53,7 @@ export class PosShiftController {
   });
 
   static closeShift = catchAsync(async (req, res) => {
-    const validated = closeShiftSchema.parse(req.body);
+    const validated = req.body;
     const shift = await PosShiftService.closeShift(req.params.id, validated, req.user);
 
     return sendSuccess(res, {
@@ -91,7 +84,7 @@ export class PosShiftController {
   });
 
   static resolveDiscrepancy = catchAsync(async (req, res) => {
-    const validated = resolveDiscrepancySchema.parse(req.body);
+    const validated = req.body;
     const shift = await PosShiftService.resolveDiscrepancy(req.params.id, validated, req.user);
 
     return sendSuccess(res, {

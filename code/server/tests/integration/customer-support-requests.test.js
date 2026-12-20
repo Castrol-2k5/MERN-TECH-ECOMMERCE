@@ -20,10 +20,6 @@ setupTestDB();
 describe('Customer Omnichannel Wave 4: Self-Service Warranty / Return / Complaint Requests', () => {
   let branchA;
   let branchB;
-  let managerA;
-  let managerB;
-  let customer;
-  let otherCustomer;
   let managerAToken;
   let managerBToken;
   let customerToken;
@@ -60,7 +56,7 @@ describe('Customer Omnichannel Wave 4: Self-Service Warranty / Return / Complain
       skus: [{ sku: 'MBA-SUP-16', price: 29990000, isActive: true }]
     });
 
-    [managerA, managerB, customer, otherCustomer] = await User.create([
+    await User.create([
       {
         fullName: 'Manager A',
         email: 'mgrA.sup@techstore.com',

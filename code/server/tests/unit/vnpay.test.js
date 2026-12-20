@@ -26,6 +26,7 @@ describe('Unit Test: VnpayService (HMAC-SHA512 checksum & URL builder)', () => {
 
     // Giả lập VNPay trả về mã thành công '00'
     params.vnp_ResponseCode = '00';
+    params.vnp_TransactionStatus = '00';
     params.vnp_TransactionNo = '14598001';
 
     // Tính lại chữ ký cho params vừa thêm

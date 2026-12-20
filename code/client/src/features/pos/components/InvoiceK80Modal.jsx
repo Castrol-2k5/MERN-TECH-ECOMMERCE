@@ -1,3 +1,4 @@
+import { formatVND as formatVnd } from '../../../utils/formatters.js';
 import { useSelector } from 'react-redux';
 import { Printer, CheckCircle, RotateCcw, X, QrCode } from 'lucide-react';
 
@@ -6,8 +7,6 @@ export const InvoiceK80Modal = ({ isOpen, onClose, orderData, onNewOrder }) => {
 
   if (!isOpen || !orderData) return null;
 
-  const formatVnd = (num) =>
-    new Intl.NumberFormat('vi-VN', { style: 'currency', currency: 'VND' }).format(num || 0);
 
   const handlePrint = () => {
     window.print();

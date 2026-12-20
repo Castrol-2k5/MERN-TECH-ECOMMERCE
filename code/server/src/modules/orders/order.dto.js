@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { PAYMENT_METHODS, FULFILLMENT_METHODS } from './order.model.js';
+import { PAYMENT_STATUS, PAYMENT_METHODS, FULFILLMENT_METHODS, ORDER_TYPES, ORDER_STATUS } from './order.model.js';
 
 const VIETNAMESE_PHONE_REGEX = /^(0|\+84)(3|5|7|8|9)[0-9]{8}$/;
 const OBJECT_ID_REGEX = /^[0-9a-fA-F]{24}$/;
@@ -128,8 +128,8 @@ export const b2cCheckoutSchema = z
         lng: z.number().min(-180).max(180).nullable().optional()
       })
       .strict(),
-    paymentMethod: z.enum([PAYMENT_METHODS.CASH, PAYMENT_METHODS.VNPAY, PAYMENT_METHODS.STRIPE], {
-      errorMap: () => ({ message: 'Phương thức thanh toán B2C phải là CASH, VNPAY hoặc STRIPE' })
+    paymentMethod: z.enum([PAYMENT_METHODS.CASH, PAYMENT_METHODS.VNPAY], {
+      errorMap: () => ({ message: 'Phương thức thanh toán B2C phải là CASH hoặc VNPAY' })
     }),
     couponCode: z.string().trim().max(64).optional(),
     expectedTotal: z.number().min(0).optional(),
@@ -213,7 +213,7 @@ export const exchangeOrderSkuSchema = z
       .regex(OBJECT_ID_REGEX, 'Mã SKU mới (newProductSkuId) không hợp lệ'),
     newSerialNumber: z.string().trim().optional(),
     paymentMethod: z
-      .enum([PAYMENT_METHODS.CASH, PAYMENT_METHODS.VNPAY, 'TRANSFER', 'CARD'])
+      .enum([PAYMENT_METHODS.CASH, PAYMENT_METHODS.VNPAY, 'TRANSFER', 'CARD', 'NONE', PAYMENT_METHODS.BANK_TRANSFER])
       .optional()
       .default(PAYMENT_METHODS.CASH),
     note: z.string().trim().optional().default('Đổi SKU theo yêu cầu của khách tại quầy')
@@ -308,3 +308,31 @@ export const updateMyShippingAddressSchema = z
     lng: z.number().min(-180).max(180).nullable().optional()
   })
   .strict();
+
+export const myOrdersQuerySchema = z.object({
+  page: z.coerce.number().int().min(1).optional(),
+  limit: z.coerce.number().int().min(1).max(100).optional(),
+  orderType: z.enum(Object.values(ORDER_TYPES)).optional(),
+  fulfillmentMethod: z.enum(Object.values(FULFILLMENT_METHODS)).optional(),
+  orderStatus: z.enum(Object.values(ORDER_STATUS)).optional()
+});
+
+export const branchOrdersQuerySchema = z.object({
+  from: z.string().date().optional(),
+  to: z.string().date().optional(),
+  staffId: z.union([z.literal('UNASSIGNED'), z.string().regex(OBJECT_ID_REGEX)]).optional(),
+  paymentStatus: z.enum(Object.values(PAYMENT_STATUS)).optional(),
+  paymentMethod: z.enum(Object.values(PAYMENT_METHODS)).optional(),
+  missingSerialOnly: z.enum(['true', 'false']).optional(),
+  includeStats: z.enum(['true', 'false']).optional(),
+  page: z.coerce.number().int().min(1).optional(),
+  limit: z.coerce.number().int().min(1).max(500).optional(),
+  branchId: z.string().trim().regex(OBJECT_ID_REGEX, 'Mã chi nhánh không hợp lệ').optional(),
+  orderStatus: z.string().trim().max(200).optional(),
+  excludeStatuses: z.string().trim().max(200).optional(),
+  orderType: z.enum(Object.values(ORDER_TYPES)).optional(),
+  fulfillmentMethod: z.enum(['ALL', ...Object.values(FULFILLMENT_METHODS)]).optional(),
+  slaFilter: z.enum(['ALL', 'OVERDUE', 'NO_COORDS']).optional(),
+  search: z.string().trim().max(100).optional(),
+  includeSummary: z.enum(['true', 'false']).optional()
+});

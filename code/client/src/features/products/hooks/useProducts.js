@@ -15,6 +15,7 @@ export const useProducts = (initialParams = {}) => {
   const [error, setError] = useState(null);
 
   const paramsKey = JSON.stringify(initialParams);
+  const [retry, setRetry] = useState(0);
 
   useEffect(() => {
     let isMounted = true;
@@ -22,7 +23,7 @@ export const useProducts = (initialParams = {}) => {
       setIsLoading(true);
       setError(null);
       try {
-        const data = await productService.getProducts(initialParams);
+        const data = await productService.getProducts(JSON.parse(paramsKey));
         if (isMounted) {
           setProducts(data.products || []);
           const metaData = {
@@ -45,26 +46,9 @@ export const useProducts = (initialParams = {}) => {
     return () => {
       isMounted = false;
     };
-  }, [paramsKey]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [paramsKey, retry]);
 
-  const refetch = async (params = {}) => {
-    setIsLoading(true);
-    try {
-      const data = await productService.getProducts(params);
-      setProducts(data.products || []);
-      const metaData = {
-        ...(data.meta || { total: data.products?.length || 0, page: 1, limit: 12 }),
-        availableBrands: data.availableBrands || data.meta?.availableBrands || [],
-        availableAttributes: data.availableAttributes || data.meta?.availableAttributes || [],
-        categoryInfo: data.categoryInfo || data.meta?.categoryInfo || null,
-      };
-      setMeta(metaData);
-    } catch (err) {
-      setError(err);
-    } finally {
-      setIsLoading(false);
-    }
-  };
+  const refetch = () => setRetry((count) => count + 1);
 
   return {
     products,

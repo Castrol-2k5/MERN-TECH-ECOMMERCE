@@ -1,20 +1,12 @@
+import PendingSwapList from '../../features/roster/components/PendingSwapList.jsx';
+import RosterShiftModal from '../../features/roster/components/RosterShiftModal.jsx';
+import ChangeSlotFields from '../../features/roster/components/ChangeSlotFields.jsx';
+import RejectSwapModal from '../../features/roster/components/RejectSwapModal.jsx';
+import ProxyAttendanceModal from '../../features/roster/components/ProxyAttendanceModal.jsx';
+import { confirmAction } from '../../components/common/confirm.js';
 import { useState, useEffect, useMemo } from 'react';
 import { useSelector } from 'react-redux';
-import {
-  Calendar,
-  Plus,
-  CheckCircle2,
-  AlertTriangle,
-  ChevronLeft,
-  ChevronRight,
-  LogIn,
-  LogOut,
-  ArrowLeftRight,
-  Trash2,
-  RefreshCw,
-  UserX,
-  Download
-} from 'lucide-react';
+import { Calendar, Plus, CheckCircle2, AlertTriangle, ChevronLeft, ChevronRight, LogIn, LogOut, ArrowLeftRight, RefreshCw, Download } from 'lucide-react';
 import rosterService from '../../features/roster/services/rosterService.js';
 import { getCurrentPositionOptional } from '../../utils/geoHelper.js';
 
@@ -368,7 +360,7 @@ export const BranchRosterPage = () => {
   };
 
   const handleMarkAbsent = async (id) => {
-    if (!window.confirm('Xác nhận đánh dấu nhân viên VẮNG MẶT (ABSENT) cho ca này?')) {
+    if (!await confirmAction('Xác nhận đánh dấu nhân viên VẮNG MẶT (ABSENT) cho ca này?')) {
       return false;
     }
     setBusy(true);
@@ -470,7 +462,7 @@ export const BranchRosterPage = () => {
   };
 
   const handleRemoveShift = async (id) => {
-    if (!window.confirm('Xác nhận XÓA ca làm việc này khỏi lịch tuần?')) {
+    if (!await confirmAction('Xác nhận XÓA ca làm việc này khỏi lịch tuần?')) {
       return false;
     }
     setBusy(true);
@@ -809,66 +801,15 @@ export const BranchRosterPage = () => {
       )}
 
       {/* Pending Swap Requests */}
-      {isManagerOrAdmin && pendingSwaps.length > 0 && (
-        <div className="bg-amber-950/20 border border-amber-500/40 rounded-2xl p-4 space-y-2">
-          <p className="text-xs font-bold text-amber-300 flex items-center gap-1.5">
-            <ArrowLeftRight className="w-4 h-4" />
-            Yêu cầu đổi ca / xin phép chờ duyệt ({pendingSwaps.length})
-          </p>
-          <div className="space-y-2">
-            {pendingSwaps.map((sw) => (
-              <div
-                key={sw._id}
-                className="p-3 rounded-xl bg-slate-900 border border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs"
-              >
-                <div>
-                  <span className="font-bold text-white">{sw.staffId?.fullName}</span>
-                  <span className="text-slate-400">
-                    {' '}• {sw.dateStr} ({SHIFT_LABEL[sw.shiftType]?.name})
-                  </span>
-                  <p className="text-slate-300 mt-0.5">
-                    Lý do: {sw.swapRequest?.requestedNote}
-                    {sw.swapRequest?.mode === 'SWAP_WITH_SHIFT' && sw.swapRequest?.targetScheduleId ? (
-                      <span className="text-cyan-300 font-semibold">
-                        {' '}↔ Đổi chéo với ca của {sw.swapRequest.targetScheduleId.staffId?.fullName || sw.swapRequest?.targetStaffId?.fullName} ({sw.swapRequest.targetScheduleId.dateStr} • {SHIFT_LABEL[sw.swapRequest.targetScheduleId.shiftType]?.name})
-                      </span>
-                    ) : sw.swapRequest?.mode === 'CHANGE_SLOT' && sw.swapRequest?.desiredDateStr ? (
-                      <span className="text-cyan-300 font-semibold">
-                        {' '}→ Chuyển sang: {sw.swapRequest.desiredDateStr} ({SHIFT_LABEL[sw.swapRequest.desiredShiftType]?.name})
-                      </span>
-                    ) : sw.swapRequest?.targetStaffId?.fullName ? (
-                      <span className="text-cyan-300 font-semibold">
-                        {' '}→ Chuyển ca cho: {sw.swapRequest.targetStaffId.fullName}
-                      </span>
-                    ) : null}
-                  </p>
-                </div>
-                <div className="flex items-center gap-2 shrink-0">
-                  <button
-                    type="button"
-                    disabled={busy}
-                    onClick={() => handleReviewSwap(sw._id, 'APPROVED')}
-                    className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-bold cursor-pointer"
-                  >
-                    Duyệt
-                  </button>
-                  <button
-                    type="button"
-                    disabled={busy}
-                    onClick={() => {
-                      setRejectSwapTarget(sw);
-                      setRejectSwapNote('');
-                    }}
-                    className="px-3 py-1.5 rounded-lg bg-rose-500/20 text-rose-300 font-bold cursor-pointer"
-                  >
-                    Từ chối
-                  </button>
-                </div>
-              </div>
-            ))}
-          </div>
-        </div>
-      )}
+      <PendingSwapList
+        isManagerOrAdmin={isManagerOrAdmin}
+        pendingSwaps={pendingSwaps}
+        SHIFT_LABEL={SHIFT_LABEL}
+        busy={busy}
+        handleReviewSwap={handleReviewSwap}
+        setRejectSwapTarget={setRejectSwapTarget}
+        setRejectSwapNote={setRejectSwapNote}
+      />
 
       {/* Google Calendar Style Time-Grid (Vertical: Hours 07:00-23:00, Horizontal: Mon-Sun) */}
       <div className="bg-slate-900 border border-slate-800 rounded-2xl overflow-hidden shadow-xl">
@@ -1112,192 +1053,23 @@ export const BranchRosterPage = () => {
       </div>
 
       {/* Shift Quick Detail & Actions Modal (when clicking a block on Calendar) */}
-      {activeShiftModal && (() => {
-        const modalShiftMeta = getShiftDisplayMeta(activeShiftModal);
-        const isModalMine = String(activeShiftModal.staffId?._id || activeShiftModal.staffId) === String(myUserId);
-        return (
-          <div
-            onClick={() => setActiveShiftModal(null)}
-            className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-sm"
-          >
-            <div
-              onClick={(e) => e.stopPropagation()}
-              className="bg-slate-900 border border-slate-700 rounded-2xl max-w-md w-full p-5 space-y-4 text-xs"
-            >
-              <div className="flex items-center justify-between border-b border-slate-800 pb-3">
-                <div>
-                  <h3 className="text-sm font-bold text-white">
-                    {modalShiftMeta.name} • {activeShiftModal.dateStr}
-                  </h3>
-                  <p className="text-[11px] text-slate-400">
-                    {modalShiftMeta.hours}
-                  </p>
-                </div>
-                <span className={`px-2 py-0.5 rounded text-[11px] font-bold ${ATT_META[activeShiftModal.attendanceStatus]?.cls}`}>
-                  {ATT_META[activeShiftModal.attendanceStatus]?.label}
-                </span>
-              </div>
-
-              <div className="space-y-1.5 bg-slate-950 p-3.5 rounded-xl border border-slate-800">
-                <div className="flex justify-between">
-                  <span className="text-slate-400">Nhân viên:</span>
-                  <span className="font-bold text-white">{activeShiftModal.staffId?.fullName}</span>
-                </div>
-                {activeShiftModal.actualCheckInAt && (
-                  <div className="flex justify-between">
-                    <span className="text-slate-400">Check-in thực tế:</span>
-                    <span className="font-mono text-emerald-400">
-                      {new Date(activeShiftModal.actualCheckInAt).toLocaleString('vi-VN')}
-                    </span>
-                  </div>
-                )}
-                {activeShiftModal.actualCheckOutAt && (
-                  <div className="flex justify-between">
-                    <span className="text-slate-400">Check-out thực tế:</span>
-                    <span className="font-mono text-blue-400">
-                      {new Date(activeShiftModal.actualCheckOutAt).toLocaleString('vi-VN')}
-                    </span>
-                  </div>
-                )}
-                {activeShiftModal.checkInMeta?.distanceMeters !== null &&
-                  activeShiftModal.checkInMeta?.distanceMeters !== undefined && (
-                    <div className="flex justify-between">
-                      <span className="text-slate-400">Khoảng cách GPS lúc Check-in:</span>
-                      <span className="font-mono text-cyan-300">
-                        {activeShiftModal.checkInMeta.distanceMeters} m
-                      </span>
-                    </div>
-                  )}
-                {activeShiftModal.proxyCheckInReason && (
-                  <div className="flex justify-between gap-3">
-                    <span className="text-slate-400 shrink-0">Lý do Check-in hộ:</span>
-                    <span className="text-amber-300 text-right">{activeShiftModal.proxyCheckInReason}</span>
-                  </div>
-                )}
-                {activeShiftModal.proxyCheckOutReason && (
-                  <div className="flex justify-between gap-3">
-                    <span className="text-slate-400 shrink-0">Lý do Check-out hộ:</span>
-                    <span className="text-amber-300 text-right">{activeShiftModal.proxyCheckOutReason}</span>
-                  </div>
-                )}
-              </div>
-
-              <div className="flex flex-wrap items-center justify-end gap-2 pt-1">
-                {isModalMine && activeShiftModal.attendanceStatus === 'SCHEDULED' && (
-                  <button
-                    type="button"
-                    disabled={busy}
-                    onClick={async () => {
-                      const ok = await handleCheckIn(activeShiftModal._id, false);
-                      if (ok) setActiveShiftModal(null);
-                    }}
-                    className="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold inline-flex items-center gap-1 cursor-pointer"
-                  >
-                    <LogIn className="w-3.5 h-3.5" />
-                    Check-in
-                  </button>
-                )}
-                {!isModalMine && isManagerOrAdmin && activeShiftModal.attendanceStatus === 'SCHEDULED' && (
-                  <button
-                    type="button"
-                    disabled={busy}
-                    onClick={() => {
-                      setProxyActionTarget({ schedule: activeShiftModal, action: 'CHECK_IN' });
-                      setProxyReason('');
-                      setActiveShiftModal(null);
-                    }}
-                    className="px-3 py-1.5 rounded-xl bg-emerald-700/80 hover:bg-emerald-600 text-white font-bold inline-flex items-center gap-1 cursor-pointer"
-                  >
-                    <LogIn className="w-3.5 h-3.5" />
-                    Check-in hộ (Quản lý)
-                  </button>
-                )}
-                {isModalMine && ['CHECKED_IN', 'LATE'].includes(activeShiftModal.attendanceStatus) && (
-                  <button
-                    type="button"
-                    disabled={busy}
-                    onClick={async () => {
-                      const ok = await handleCheckOut(activeShiftModal._id, false);
-                      if (ok) setActiveShiftModal(null);
-                    }}
-                    className="px-3 py-1.5 rounded-xl bg-blue-600 hover:bg-blue-500 text-white font-bold inline-flex items-center gap-1 cursor-pointer"
-                  >
-                    <LogOut className="w-3.5 h-3.5" />
-                    Check-out
-                  </button>
-                )}
-                {!isModalMine && isManagerOrAdmin && ['CHECKED_IN', 'LATE'].includes(activeShiftModal.attendanceStatus) && (
-                  <button
-                    type="button"
-                    disabled={busy}
-                    onClick={() => {
-                      setProxyActionTarget({ schedule: activeShiftModal, action: 'CHECK_OUT' });
-                      setProxyReason('');
-                      setActiveShiftModal(null);
-                    }}
-                    className="px-3 py-1.5 rounded-xl bg-blue-700/80 hover:bg-blue-600 text-white font-bold inline-flex items-center gap-1 cursor-pointer"
-                  >
-                    <LogOut className="w-3.5 h-3.5" />
-                    Check-out hộ (Quản lý)
-                  </button>
-                )}
-                {isManagerOrAdmin &&
-                  activeShiftModal.attendanceStatus === 'SCHEDULED' &&
-                  activeShiftModal.dateStr <= todayYmd && (
-                    <button
-                      type="button"
-                      disabled={busy}
-                      onClick={async () => {
-                        const ok = await handleMarkAbsent(activeShiftModal._id);
-                        if (ok) setActiveShiftModal(null);
-                      }}
-                      className="px-3 py-1.5 rounded-xl bg-amber-600/20 hover:bg-amber-600/30 text-amber-300 font-bold inline-flex items-center gap-1 cursor-pointer"
-                    >
-                      <UserX className="w-3.5 h-3.5" />
-                      Đánh dấu vắng (ABSENT)
-                    </button>
-                  )}
-                {isModalMine &&
-                  activeShiftModal.attendanceStatus === 'SCHEDULED' &&
-                  activeShiftModal.swapRequest?.status !== 'PENDING' && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        openSwapModal(activeShiftModal);
-                        setActiveShiftModal(null);
-                      }}
-                      className="px-3 py-1.5 rounded-xl bg-amber-600 hover:bg-amber-500 text-white font-bold cursor-pointer inline-flex items-center gap-1"
-                    >
-                      <ArrowLeftRight className="w-3.5 h-3.5" />
-                      Xin đổi ca
-                    </button>
-                  )}
-                {isManagerOrAdmin && activeShiftModal.attendanceStatus === 'SCHEDULED' && (
-                  <button
-                    type="button"
-                    disabled={busy}
-                    onClick={async () => {
-                      const ok = await handleRemoveShift(activeShiftModal._id);
-                      if (ok) setActiveShiftModal(null);
-                    }}
-                    className="px-3 py-1.5 rounded-xl bg-rose-500/20 hover:bg-rose-500/30 text-rose-300 font-bold inline-flex items-center gap-1 cursor-pointer"
-                  >
-                    <Trash2 className="w-3.5 h-3.5" />
-                    Xóa ca
-                  </button>
-                )}
-                <button
-                  type="button"
-                  onClick={() => setActiveShiftModal(null)}
-                  className="px-3 py-1.5 rounded-xl bg-slate-800 text-slate-300 font-semibold cursor-pointer"
-                >
-                  Đóng
-                </button>
-              </div>
-            </div>
-          </div>
-        );
-      })()}
+      <RosterShiftModal
+        activeShiftModal={activeShiftModal}
+        getShiftDisplayMeta={getShiftDisplayMeta}
+        myUserId={myUserId}
+        setActiveShiftModal={setActiveShiftModal}
+        ATT_META={ATT_META}
+        busy={busy}
+        handleCheckIn={handleCheckIn}
+        isManagerOrAdmin={isManagerOrAdmin}
+        setProxyActionTarget={setProxyActionTarget}
+        setProxyReason={setProxyReason}
+        handleCheckOut={handleCheckOut}
+        todayYmd={todayYmd}
+        handleMarkAbsent={handleMarkAbsent}
+        openSwapModal={openSwapModal}
+        handleRemoveShift={handleRemoveShift}
+      />
 
       {/* Swap Request Modal */}
       {swapTargetShift && (() => {
@@ -1412,63 +1184,17 @@ export const BranchRosterPage = () => {
                   </div>
                 )}
 
-                {swapMode === 'CHANGE_SLOT' && (
-                  <div className="space-y-2">
-                    <div className="grid grid-cols-2 gap-2">
-                      <div>
-                        <label className="text-[11px] font-semibold text-slate-300 block mb-1">
-                          Ngày muốn chuyển tới:
-                        </label>
-                        <input
-                          type="date"
-                          required
-                          value={swapDesiredDate}
-                          onChange={(e) => setSwapDesiredDate(e.target.value)}
-                          className="w-full px-3 py-2 bg-slate-900 border border-slate-700 rounded-xl text-slate-100 [color-scheme:dark]"
-                        />
-                      </div>
-                      <div>
-                        <label className="text-[11px] font-semibold text-slate-300 block mb-1">
-                          Khung giờ mới:
-                        </label>
-                        <select
-                          value={swapDesiredShiftType}
-                          onChange={(e) => setSwapDesiredShiftType(e.target.value)}
-                          className="w-full px-3 py-2 bg-slate-900 border border-slate-700 rounded-xl text-slate-100 [color-scheme:dark]"
-                        >
-                          <option value="MORNING" className="bg-slate-900 text-slate-100">Ca Sáng (08:00 - 14:00)</option>
-                          <option value="AFTERNOON" className="bg-slate-900 text-slate-100">Ca Chiều (14:00 - 22:00)</option>
-                          <option value="SPLIT" className="bg-slate-900 text-slate-100">Ca Gãy (10:00 - 20:00)</option>
-                          <option value="CUSTOM" className="bg-slate-900 text-slate-100">Ca Linh Động (Tùy chỉnh)</option>
-                        </select>
-                      </div>
-                    </div>
-                    {swapDesiredShiftType === 'CUSTOM' && (
-                      <div className="grid grid-cols-2 gap-2">
-                        <div>
-                          <label className="text-[11px] font-semibold text-slate-300 block mb-1">Từ giờ:</label>
-                          <input
-                            type="time"
-                            required
-                            value={swapDesiredCustomStart}
-                            onChange={(e) => setSwapDesiredCustomStart(e.target.value)}
-                            className="w-full px-3 py-2 bg-slate-900 border border-slate-700 rounded-xl text-slate-100 [color-scheme:dark]"
-                          />
-                        </div>
-                        <div>
-                          <label className="text-[11px] font-semibold text-slate-300 block mb-1">Đến giờ:</label>
-                          <input
-                            type="time"
-                            required
-                            value={swapDesiredCustomEnd}
-                            onChange={(e) => setSwapDesiredCustomEnd(e.target.value)}
-                            className="w-full px-3 py-2 bg-slate-900 border border-slate-700 rounded-xl text-slate-100 [color-scheme:dark]"
-                          />
-                        </div>
-                      </div>
-                    )}
-                  </div>
-                )}
+                <ChangeSlotFields
+                  swapMode={swapMode}
+                  swapDesiredDate={swapDesiredDate}
+                  setSwapDesiredDate={setSwapDesiredDate}
+                  swapDesiredShiftType={swapDesiredShiftType}
+                  setSwapDesiredShiftType={setSwapDesiredShiftType}
+                  swapDesiredCustomStart={swapDesiredCustomStart}
+                  setSwapDesiredCustomStart={setSwapDesiredCustomStart}
+                  swapDesiredCustomEnd={swapDesiredCustomEnd}
+                  setSwapDesiredCustomEnd={setSwapDesiredCustomEnd}
+                />
 
                 <div>
                   <label className="text-[11px] font-semibold text-slate-300 block mb-1">
@@ -1508,135 +1234,26 @@ export const BranchRosterPage = () => {
       })()}
 
       {/* Reject Swap Request Modal (with reviewNote) */}
-      {rejectSwapTarget && (
-        <div
-          onClick={() => setRejectSwapTarget(null)}
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-sm"
-        >
-          <div
-            onClick={(e) => e.stopPropagation()}
-            className="bg-slate-900 border border-slate-700 rounded-2xl max-w-md w-full p-5 space-y-4 text-xs"
-          >
-            <div>
-              <h3 className="text-sm font-bold text-white">Từ chối yêu cầu đổi ca</h3>
-              <p className="text-[11px] text-slate-400 mt-0.5">
-                Nhân viên: <strong className="text-slate-200">{rejectSwapTarget.staffId?.fullName}</strong> •{' '}
-                {rejectSwapTarget.dateStr} ({getShiftDisplayMeta(rejectSwapTarget).name})
-              </p>
-            </div>
-            <div>
-              <label className="text-[11px] font-semibold text-slate-300 block mb-1">
-                Lý do từ chối (gửi cho nhân viên):
-              </label>
-              <textarea
-                rows={3}
-                value={rejectSwapNote}
-                onChange={(e) => setRejectSwapNote(e.target.value)}
-                placeholder="VD: Ca ngày mai đã đủ nhân sự trực hoặc cần giữ nguyên vị trí..."
-                className="w-full px-3 py-2 bg-slate-950 border border-slate-700 rounded-xl text-white"
-              />
-            </div>
-            <div className="flex justify-end gap-2">
-              <button
-                type="button"
-                onClick={() => setRejectSwapTarget(null)}
-                className="px-3.5 py-2 rounded-xl bg-slate-800 text-slate-300 font-semibold cursor-pointer"
-              >
-                Hủy
-              </button>
-              <button
-                type="button"
-                disabled={busy}
-                onClick={() => handleReviewSwap(rejectSwapTarget._id, 'REJECTED', rejectSwapNote.trim())}
-                className="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-500 text-white font-bold cursor-pointer disabled:opacity-50"
-              >
-                Xác nhận từ chối
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
+      <RejectSwapModal
+        rejectSwapTarget={rejectSwapTarget}
+        setRejectSwapTarget={setRejectSwapTarget}
+        getShiftDisplayMeta={getShiftDisplayMeta}
+        rejectSwapNote={rejectSwapNote}
+        setRejectSwapNote={setRejectSwapNote}
+        busy={busy}
+        handleReviewSwap={handleReviewSwap}
+      />
 
       {/* Proxy Check-in / Check-out Reason Modal */}
-      {proxyActionTarget && (
-        <div
-          onClick={() => setProxyActionTarget(null)}
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-sm"
-        >
-          <form
-            onSubmit={handleSubmitProxyAction}
-            onClick={(e) => e.stopPropagation()}
-            className="bg-slate-900 border border-slate-700 rounded-2xl max-w-md w-full p-5 space-y-4 text-xs"
-          >
-            <div>
-              <h3 className="text-sm font-bold text-white">
-                {proxyActionTarget.action === 'CHECK_IN' ? 'Check-in hộ nhân viên' : 'Check-out hộ nhân viên'}
-              </h3>
-              <p className="text-[11px] text-slate-400 mt-0.5">
-                Nhân viên: <strong className="text-slate-200">{proxyActionTarget.schedule.staffId?.fullName}</strong> •{' '}
-                {proxyActionTarget.schedule.dateStr} ({getShiftDisplayMeta(proxyActionTarget.schedule).name})
-              </p>
-            </div>
-
-            <div className="space-y-1.5">
-              <span className="text-[11px] font-semibold text-slate-400 block">Chọn nhanh lý do phổ biến:</span>
-              <div className="flex flex-wrap gap-1.5">
-                {[
-                  'Nhân viên quên chấm công',
-                  'Lỗi thiết bị / GPS tại quầy',
-                  'Mở/đóng quầy gấp phục vụ khách',
-                  'Về sớm do sự cố đột xuất'
-                ].map((preset) => (
-                  <button
-                    key={preset}
-                    type="button"
-                    onClick={() => setProxyReason(preset)}
-                    className="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-[11px] border border-slate-700 cursor-pointer"
-                  >
-                    {preset}
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            <div>
-              <label className="text-[11px] font-semibold text-slate-300 block mb-1">
-                Lý do chấm công hộ (lưu vào AuditLog):
-              </label>
-              <textarea
-                rows={3}
-                required
-                minLength={3}
-                value={proxyReason}
-                onChange={(e) => setProxyReason(e.target.value)}
-                placeholder="Nhập lý do cụ thể (tối thiểu 3 ký tự)..."
-                className="w-full px-3 py-2 bg-slate-950 border border-slate-700 rounded-xl text-white"
-              />
-            </div>
-
-            <div className="flex justify-end gap-2">
-              <button
-                type="button"
-                onClick={() => setProxyActionTarget(null)}
-                className="px-3.5 py-2 rounded-xl bg-slate-800 text-slate-300 font-semibold cursor-pointer"
-              >
-                Hủy
-              </button>
-              <button
-                type="submit"
-                disabled={busy}
-                className={`px-4 py-2 rounded-xl text-white font-bold cursor-pointer disabled:opacity-50 ${
-                  proxyActionTarget.action === 'CHECK_IN'
-                    ? 'bg-emerald-600 hover:bg-emerald-500'
-                    : 'bg-blue-600 hover:bg-blue-500'
-                }`}
-              >
-                {proxyActionTarget.action === 'CHECK_IN' ? 'Xác nhận Check-in hộ' : 'Xác nhận Check-out hộ'}
-              </button>
-            </div>
-          </form>
-        </div>
-      )}
+      <ProxyAttendanceModal
+        proxyActionTarget={proxyActionTarget}
+        setProxyActionTarget={setProxyActionTarget}
+        handleSubmitProxyAction={handleSubmitProxyAction}
+        getShiftDisplayMeta={getShiftDisplayMeta}
+        setProxyReason={setProxyReason}
+        proxyReason={proxyReason}
+        busy={busy}
+      />
     </div>
   );
 };

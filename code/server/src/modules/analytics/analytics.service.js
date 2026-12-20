@@ -1,16 +1,9 @@
+import { REVENUE_MATCH, UNIT_COST } from '../../utils/reportingCriteria.js';
 import mongoose from 'mongoose';
-import { Order, ORDER_STATUS, PAYMENT_STATUS } from '../orders/order.model.js';
+import { Order, ORDER_STATUS } from '../orders/order.model.js';
 import { Branch } from '../branches/branch.model.js';
 
-const ANALYTICS_REVENUE_MATCH = {
-  $or: [
-    { orderStatus: { $in: [ORDER_STATUS.COMPLETED, ORDER_STATUS.PARTIALLY_RETURNED] } },
-    {
-      paymentStatus: PAYMENT_STATUS.PAID,
-      orderStatus: { $nin: [ORDER_STATUS.CANCELLED, ORDER_STATUS.RETURNED] }
-    }
-  ]
-};
+
 
 const RETURN_ELIGIBLE_STATUSES = [ORDER_STATUS.COMPLETED, ORDER_STATUS.PARTIALLY_RETURNED, ORDER_STATUS.RETURNED];
 
@@ -98,23 +91,23 @@ export class AnalyticsService {
 
     const revenueFilter = {
       ...matchFilter,
-      ...ANALYTICS_REVENUE_MATCH
+      ...REVENUE_MATCH
     };
     const filterSpanDays = startDate && endDate
       ? (new Date(endDate).getTime() - new Date(startDate).getTime()) / (24 * 60 * 60 * 1000)
       : Number.POSITIVE_INFINITY;
-    const chartDateFormat = filterSpanDays > 45 ? '%Y-%m' : '%d/%m';
+    const chartDateFormat = filterSpanDays > 45 ? '%Y-%m' : '%Y-%m-%d';
 
     const currentWindowRevenueFilter = {
       ...(branchId && branchId !== 'ALL' ? { branchId: new mongoose.Types.ObjectId(branchId) } : {}),
       createdAt: { $gte: currStart, $lte: currEnd },
-      ...ANALYTICS_REVENUE_MATCH
+      ...REVENUE_MATCH
     };
 
     const previousWindowRevenueFilter = {
       ...(branchId && branchId !== 'ALL' ? { branchId: new mongoose.Types.ObjectId(branchId) } : {}),
       createdAt: { $gte: prevStart, $lte: prevEnd },
-      ...ANALYTICS_REVENUE_MATCH
+      ...REVENUE_MATCH
     };
 
     const [
@@ -175,7 +168,7 @@ export class AnalyticsService {
         {
           $group: {
             _id: {
-              day: { $dateToString: { format: chartDateFormat, date: '$createdAt' } },
+              day: { $dateToString: { format: chartDateFormat, date: '$createdAt', timezone: 'Asia/Ho_Chi_Minh' } },
               orderType: '$orderType'
             },
             revenue: {
@@ -203,7 +196,7 @@ export class AnalyticsService {
         {
           $project: {
             _id: 0,
-            day: '$_id',
+            day: filterSpanDays > 45 ? '$_id' : { $concat: [{ $substr: ['$_id', 8, 2] }, '/', { $substr: ['$_id', 5, 2] }] },
             online: { $round: [{ $divide: ['$online', 1000000] }, 1] },
             pos: { $round: [{ $divide: ['$pos', 1000000] }, 1] },
             total: { $round: [{ $divide: ['$total', 1000000] }, 1] }
@@ -263,10 +256,10 @@ export class AnalyticsService {
       Order.aggregate([
         { $match: revenueFilter },
         { $unwind: '$items' },
-        { $project: { branchId: 1, keptQuantity: { $max: [0, { $subtract: ['$items.quantity', { $ifNull: ['$items.returnedQuantity', 0] }] }] }, unitCost: { $ifNull: ['$items.costPrice', 0] } } },
-        { $group: { _id: '$branchId', cogs: { $sum: { $multiply: ['$keptQuantity', '$unitCost'] } }, cogsLines: { $sum: { $cond: [{ $gt: ['$keptQuantity', 0] }, 1, 0] } }, missingCostLines: { $sum: { $cond: [{ $and: [{ $gt: ['$keptQuantity', 0] }, { $lte: ['$unitCost', 0] }] }, 1, 0] } } } }
+        { $project: { branchId: 1, keptQuantity: { $max: [0, { $subtract: ['$items.quantity', { $ifNull: ['$items.returnedQuantity', 0] }] }] }, unitCost: UNIT_COST, rawCost: { $ifNull: ['$items.costPrice', 0] } } },
+        { $group: { _id: '$branchId', cogs: { $sum: { $multiply: ['$keptQuantity', '$unitCost'] } }, cogsLines: { $sum: { $cond: [{ $gt: ['$keptQuantity', 0] }, 1, 0] } }, missingCostLines: { $sum: { $cond: [{ $and: [{ $gt: ['$keptQuantity', 0] }, { $lte: ['$rawCost', 0] }] }, 1, 0] } } } }
       ]),
-      Branch.find().lean(),
+      Branch.find(branchId && branchId !== 'ALL' ? { _id: branchId } : {}).lean(),
       Order.aggregate([
         { $match: revenueFilter },
         { $project: { totalAmount: 1, refundedAmount: 1, items: 1 } },

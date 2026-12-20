@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import { RosterController } from './roster.controller.js';
-import { assignShiftSchema, swapRequestSchema, reviewSwapSchema, markAbsentSchema } from './roster.dto.js';
+import { attendanceSchema, assignShiftSchema, swapRequestSchema, reviewSwapSchema, markAbsentSchema } from './roster.dto.js';
 import { validateDto } from '../../middlewares/validate.middleware.js';
 import { protect } from '../../middlewares/auth.middleware.js';
 import { authorize, scopeBranch } from '../../middlewares/rbac.middleware.js';
@@ -27,8 +27,8 @@ router.delete(
   RosterController.removeShift
 );
 
-router.post('/:id/check-in', RosterController.checkInShift);
-router.post('/:id/check-out', RosterController.checkOutShift);
+router.post('/:id/check-in', validateDto(attendanceSchema), RosterController.checkInShift);
+router.post('/:id/check-out', validateDto(attendanceSchema), RosterController.checkOutShift);
 router.post('/:id/swap-request', validateDto(swapRequestSchema), RosterController.requestSwap);
 
 router.patch(

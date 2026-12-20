@@ -176,6 +176,25 @@ describe('Order & POS Checkout Module Integration Tests', () => {
     managerAToken = managerALogin.body.data.accessToken;
   });
 
+  test('Phân trang theo chi nhánh vẫn thống kê đủ 101 đơn theo ngày Việt Nam', async () => {
+    const records = Array.from({ length: 102 }, (_, i) => ({
+      orderCode: `ORD-PAGE-${i}`, branchId: i === 101 ? branchB._id : branchA._id,
+      createdAt: new Date('2026-01-31T17:00:00Z'), totalAmount: 100000,
+      orderType: ORDER_TYPES.B2C_ONLINE, paymentMethod: PAYMENT_METHODS.CASH, paymentStatus: PAYMENT_STATUS.PENDING,
+      orderStatus: ORDER_STATUS.PROCESSING, items: [{ quantity: 1, serialsAssigned: [] }]
+    }));
+    await Order.collection.insertMany(records);
+    const load = page => request(app).get('/api/v1/orders/branch').set('Authorization', `Bearer ${managerAToken}`)
+      .query({ from: '2026-02-01', to: '2026-02-01', page, limit: 100, includeStats: true,
+        missingSerialOnly: true, paymentStatus: PAYMENT_STATUS.PENDING, paymentMethod: PAYMENT_METHODS.CASH }).expect(200);
+    const first = (await load(1)).body;
+    const last = (await load(2)).body;
+    expect(last.meta).toMatchObject({ total: 101, totalPages: 2 });
+    expect(last.data.stats).toMatchObject({ b2cCount: 101, totalRevenue: 10100000 });
+    expect(last.data.orders).toHaveLength(1);
+    expect(first.data.orders.map(o => o._id)).not.toContain(last.data.orders[0]._id);
+  });
+
   describe('POST /api/v1/orders/pos/checkout (Web POS Checkout)', () => {
     let validSerial1;
     let validSerial2;
@@ -256,7 +275,7 @@ describe('Order & POS Checkout Module Integration Tests', () => {
       expect(res.body.data.order.orderStatus).toBe(ORDER_STATUS.COMPLETED);
       expect(res.body.data.order.paymentStatus).toBe(PAYMENT_STATUS.PAID);
       expect(res.body.data.order.totalAmount).toBe(skuIpad.salePrice * 2);
-      expect(res.body.data.order.orderCode).toMatch(/^ORD-\d{8}-[A-F0-9]{4}$/);
+      expect(res.body.data.order.orderCode).toMatch(/^ORD-\d{8}-[A-F0-9]{8}$/);
 
       // Xác nhận tồn kho Branch A bị trừ từ 5 xuống 3
       const updatedInv = await BranchInventory.findOne({
@@ -438,7 +457,7 @@ describe('Order & POS Checkout Module Integration Tests', () => {
           phone: '0977888999',
           address: '99 Tran Hung Dao'
         },
-        paymentMethod: PAYMENT_METHODS.STRIPE
+        paymentMethod: PAYMENT_METHODS.CASH
       };
 
       const res = await request(app)
@@ -698,10 +717,9 @@ describe('Order & POS Checkout Module Integration Tests', () => {
   });
 
   describe('GET /api/v1/orders/track (Public Order Tracking)', () => {
-    let trackedOrder;
 
     beforeEach(async () => {
-      trackedOrder = await Order.create({
+      await Order.create({
         orderCode: 'ORD-B2C-TRACK01',
         orderType: ORDER_TYPES.B2C_ONLINE,
         branchId: branchA._id,
@@ -852,6 +870,9 @@ describe('Order & POS Checkout Module Integration Tests', () => {
     });
 
     test('Happy Path: Quản lý chi nhánh (BRANCH_MANAGER) hủy đơn hàng giữ máy không đến nhận -> HTTP 200, hoàn kho, Serial quay lại IN_STOCK', async () => {
+      await Serial.updateOne({ _id: pickupSerial._id }, {
+        $set: { status: SERIAL_STATUS.RESERVED, orderId: clickCollectOrder._id }
+      });
       const invBefore = await BranchInventory.findOne({ branchId: branchA._id, productSkuId: skuIpad._id });
       const initialStock = invBefore.quantity;
 
@@ -1501,6 +1522,26 @@ describe('Order & POS Checkout Module Integration Tests', () => {
 
       const invAfter = await BranchInventory.findOne({ branchId: branchA._id, productSkuId: skuIpad._id }).lean();
       expect(invAfter.quantity).toBe(5);
+
+
+      const exchange = () => request(app).patch(`/api/v1/orders/${ordA._id}/exchange-sku`)
+        .set('Authorization', `Bearer ${staffAToken}`)
+        .send({ oldProductSkuId: String(skuIpad._id), newProductSkuId: String(skuIpad._id), paymentMethod: 'CASH' });
+      const setDiscount = (amount) => Product.updateOne({ _id: productIpad._id }, {
+        $set: { 'skus.0.salePrice': skuIpad.salePrice - amount }
+      });
+      try {
+        await setDiscount(5_000_000);
+        expect((await exchange().expect(403)).body.errorCode).toBe('APPROVAL_REQUIRED');
+        await setDiscount(1_000_000);
+        await exchange().expect(200);
+        const updated = await Order.findById(ordA._id);
+        expect(updated.totalAmount).toBe(skuIpad.salePrice - 1_000_000);
+        expect(updated.paymentEntries).toHaveLength(0);
+        expect(updated.exchangeHistory[0].paymentMethod).toBe('NONE');
+      } finally {
+        await setDiscount(0);
+      }
     });
 
     test('processReturn trên đơn có discountAmount không hoàn lố totalAmount & chặn CASH return khi chưa mở ca (SHIFT_NOT_OPEN)', async () => {
@@ -1566,7 +1607,7 @@ describe('Order & POS Checkout Module Integration Tests', () => {
         paymentStatus: PAYMENT_STATUS.PAID,
         orderStatus: ORDER_STATUS.COMPLETED
       });
-      const noShiftRes = await request(app)
+      const returnBeforeShift = () => request(app)
         .post(`/api/v1/orders/${ordB._id}/return`)
         .set('Authorization', `Bearer ${staffBToken}`)
         .send({
@@ -1574,6 +1615,10 @@ describe('Order & POS Checkout Module Integration Tests', () => {
           refundMethod: 'CASH',
           reason: 'Hoàn tiền mặt ngoài ca'
         });
+      expect((await returnBeforeShift()).body.errorCode).toBe('SERIAL_NOT_ELIGIBLE_FOR_RETURN');
+      expect((await BranchInventory.findOne({ branchId: branchB._id, productSkuId: skuIpad._id })).quantity).toBe(2);
+      await Serial.updateOne({ _id: serB2._id }, { $set: { orderId: ordB._id } });
+      const noShiftRes = await returnBeforeShift();
       expect(noShiftRes.status).toBe(400);
       expect(noShiftRes.body.errorCode).toBe('SHIFT_NOT_OPEN');
     });

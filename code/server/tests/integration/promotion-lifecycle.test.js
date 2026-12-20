@@ -1,3 +1,9 @@
+import { ProductService } from '../../src/modules/products/product.service.js';
+import { updateProductSchema } from '../../src/modules/products/product.dto.js';
+import { LoyaltyService } from '../../src/modules/loyalty/loyalty.service.js';
+import { LoyaltyAccount } from '../../src/modules/loyalty/loyalty.model.js';
+import { createHmac } from 'node:crypto';
+import { env } from '../../src/config/environment.js';
 import mongoose from 'mongoose';
 import { MongoMemoryReplSet } from 'mongodb-memory-server';
 import request from 'supertest';
@@ -308,4 +314,83 @@ describe('Discount codes and automatic campaigns', () => {
     expect(exchangeRes.body.data.newOrder.totalAmount).toBe(200_000);
     expect(exchangeRes.body.data.netDelta).toBe(0);
   });
+});
+
+test('VNPay IPN verifies merchant and amount, confirms once and releases committed rewards on cancellation', async () => {
+  const branch = await Branch.create({
+    branchCode: 'IPN-TEST', name: 'Quầy VNPay', phone: '0901234557',
+    address: 'Quận 1, TP.HCM', location: { type: 'Point', coordinates: [106.6983, 10.7719] }
+  });
+  const product = await Product.create({
+    name: 'Loa VNPay', slug: 'loa-vnpay', brand: 'TechOne', categoryId, isSerialManaged: false,
+    skus: [{ sku: 'IPN-SPEAKER', price: 350000, salePrice: 300000 }]
+  });
+  const sku = product.skus[0];
+  await BranchInventory.create({ branchId: branch._id, productId: product._id, productSkuId: sku._id, quantity: 3 });
+  await makePromotion({ branchIds: [branch._id], skuIds: [sku._id] });
+  const checkout = (paymentMethod) => request(app).post('/api/v1/orders/b2c/checkout').send({
+    branchId: String(branch._id), items: [{ productId: String(product._id), productSkuId: String(sku._id), quantity: 1 }],
+    fulfillmentMethod: 'CLICK_COLLECT', paymentMethod, couponCode: 'TECH10',
+    shippingAddress: { fullName: 'Khách thử ưu đãi', phone: '0901234567', address: 'Quận 1, TP.HCM' }
+  });
+  await checkout('STRIPE').expect(400);
+  const { body: { data: { order } } } = await checkout('VNPAY').expect(201);
+  const url = '/api/v1/orders/' + order._id + '/vnpay-url';
+  await request(app).post(url).send({}).expect(403);
+  await request(app).post(url).send({ paymentToken: order.paymentToken }).expect(200);
+  const sign = (extra = {}) => {
+    const fields = {
+      vnp_TmnCode: env.VNPAY_TMN_CODE, vnp_TxnRef: order.orderCode + '_123', vnp_Amount: String(order.totalAmount * 100),
+      vnp_TransactionNo: '1234567', vnp_ResponseCode: '00', vnp_TransactionStatus: '00', ...extra
+    };
+    const params = new URLSearchParams(fields);
+    params.sort();
+    fields.vnp_SecureHash = createHmac('sha512', env.VNPAY_HASH_SECRET).update(params.toString()).digest('hex');
+    return fields;
+  };
+  const ipn = async (params) => (await request(app).get('/api/v1/orders/vnpay-ipn').query(params)).body.RspCode;
+  expect(await ipn({ ...sign(), vnp_SecureHash: 'bad' })).toBe('97');
+  expect(await ipn(sign({ vnp_TmnCode: 'OTHER' }))).toBe('97');
+  expect(await ipn(sign({ vnp_Amount: '1' }))).toBe('04');
+  expect(await ipn(sign())).toBe('00');
+  expect(await ipn(sign())).toBe('02');
+  const result = await request(app).get('/api/v1/orders/vnpay-return').query(sign()).expect(302);
+  expect(result.headers.location).toContain('fulfillmentMethod=CLICK_COLLECT');
+  expect((await Order.findById(order._id)).paymentEntries).toHaveLength(1);
+  const redemption = () => PromotionRedemption.findOne({ orderId: order._id });
+  expect((await redemption()).status).toBe('COMMITTED');
+  await OrderService.cancelReservedOrder({ _id: order._id }, { reason: 'Hủy đơn thử nghiệm', cancelledAt: new Date() });
+  expect((await redemption()).status).toBe('RELEASED');
+});
+
+test('Cập nhật SKU theo mã giữ nguyên ID và giá vốn khi bỏ trống hai trường', async () => {
+  const product = await Product.create({
+    name: 'Loa thử giá vốn', slug: 'loa-gia-von', brand: 'TechOne', categoryId,
+    skus: [{ sku: 'COST-A', price: 300000, costPrice: 175000 }]
+  });
+  await ProductService.updateProduct(product._id, updateProductSchema.parse({
+    skus: [{ sku: 'cost-a', price: 320000, salePrice: 290000 }]
+  }));
+  const [sku] = (await Product.findById(product._id)).skus;
+  expect(sku._id).toEqual(product.skus[0]._id);
+  expect(sku.costPrice).toBe(175000);
+  expect(sku.salePrice).toBe(290000);
+});
+
+test('Không khấu trừ tiền hoàn cho voucher đã thu hồi hoặc hết hạn chưa dùng', async () => {
+  const customerId = id();
+  const order = { _id: id(), orderCode: 'ORD-RECLAIM', branchId, customerId, totalAmount: 500000 };
+  await makePromotion({ code: 'REWARD-A', ownerCustomerId: customerId });
+  await makePromotion({ code: 'REWARD-B', ownerCustomerId: customerId, endsAt: new Date(Date.now() - 1000) });
+  await LoyaltyAccount.collection.insertOne({
+    _id: customerId, balance: 0, version: 0,
+    accruals: { [order._id]: { points: 200, minOrderAmount: 0, spendPerPoint: 2500 } },
+    entries: ['REWARD-A', 'REWARD-B'].map(voucherCode => ({
+      _id: id(), type: 'REDEEM', points: -50, discountAmount: 10000, voucherCode
+    }))
+  });
+  expect(await LoyaltyService.reclaimForReturn(order, 500000, true)).toEqual({
+    clawbackAmount: 0, clawbackPoints: 0, revokedVoucherCodes: ['REWARD-A']
+  });
+  expect((await LoyaltyAccount.findById(customerId)).balance).toBe(50);
 });

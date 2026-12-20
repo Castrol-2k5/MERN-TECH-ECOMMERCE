@@ -22,7 +22,7 @@ export const importSerialsSchema = z
           .min(1, 'Mã Serial/IMEI không được để trống')
           .transform((val) => val.toUpperCase())
       )
-      .min(1, 'Danh sách serials phải có tối thiểu 1 mã Serial/IMEI')
+      .max(2000).min(1, 'Danh sách serials phải có tối thiểu 1 mã Serial/IMEI')
       .refine(
         (items) => {
           const uppers = items.map((s) => s.trim().toUpperCase());
@@ -60,8 +60,9 @@ export const getSerialsQuerySchema = z.object({
     .trim()
     .regex(/^[0-9a-fA-F]{24}$/, 'Mã biến thể SKU (productSkuId) không hợp lệ')
     .optional(),
+  search: z.string().trim().max(100).optional(),
   status: z
-    .enum(['IN_STOCK', 'RESERVED', 'SOLD', 'WARRANTY', 'TRANSIT'], {
+    .enum(['IN_STOCK', 'RESERVED', 'SOLD', 'WARRANTY', 'TRANSIT', 'DEFECTIVE', 'RETIRED'], {
       errorMap: () => ({ message: 'Trạng thái Serial không hợp lệ' })
     })
     .optional(),

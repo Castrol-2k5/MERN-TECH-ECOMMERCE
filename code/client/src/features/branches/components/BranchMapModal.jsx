@@ -1,3 +1,4 @@
+import 'leaflet/dist/leaflet.css';
 import { useEffect, useRef, useState } from 'react';
 import L from 'leaflet';
 import {
@@ -10,9 +11,7 @@ import {
   ExternalLink,
   Store,
   Compass,
-  Layers,
   Crosshair,
-  Maximize2
 } from 'lucide-react';
 import {
   extractBranchCoordinates,
@@ -30,6 +29,10 @@ export const BranchMapModal = ({ isOpen, onClose, branch, userCoords, onSelectBr
   const [mapLayerType, setMapLayerType] = useState('streets'); // 'streets' | 'satellite' | 'google_embed'
 
   const branchCoords = extractBranchCoordinates(branch);
+  const lat = branchCoords?.lat;
+  const lng = branchCoords?.lng;
+  const branchTitle = branch?.branchName || branch?.name || '';
+  const branchAddress = branch?.address || '';
   const userLat = userCoords?.lat;
   const userLng = userCoords?.lng;
 
@@ -71,7 +74,7 @@ export const BranchMapModal = ({ isOpen, onClose, branch, userCoords, onSelectBr
 
   // Initialize Leaflet Map
   useEffect(() => {
-    if (!isOpen || mapLayerType === 'google_embed' || !mapContainerRef.current || !branchCoords) return;
+    if (!isOpen || mapLayerType === 'google_embed' || !mapContainerRef.current || lat == null || lng == null) return;
 
     // Destroy existing map if any
     if (mapInstanceRef.current) {
@@ -79,7 +82,6 @@ export const BranchMapModal = ({ isOpen, onClose, branch, userCoords, onSelectBr
       mapInstanceRef.current = null;
     }
 
-    const { lat, lng } = branchCoords;
 
     // Initialize Leaflet map
     const map = L.map(mapContainerRef.current, {
@@ -133,14 +135,27 @@ export const BranchMapModal = ({ isOpen, onClose, branch, userCoords, onSelectBr
     });
 
     const branchMarker = L.marker([lat, lng], { icon: branchIcon }).addTo(map);
-    branchMarker
-      .bindPopup(
-        `<div style="font-family: inherit; font-size: 13px; line-height: 1.4; padding: 2px;">
-          <b style="color: #1e3a8a; font-size: 14px; display: block; margin-bottom: 2px;">${branch.branchName || branch.name}</b>
-          <span style="color: #475569; font-size: 12px;">${branch.address}</span>
-        </div>`
-      )
-      .openPopup();
+    const popupRoot = document.createElement('div');
+    popupRoot.style.fontFamily = 'inherit';
+    popupRoot.style.fontSize = '13px';
+    popupRoot.style.lineHeight = '1.4';
+    popupRoot.style.padding = '2px';
+
+    const titleEl = document.createElement('b');
+    titleEl.style.color = '#1e3a8a';
+    titleEl.style.fontSize = '14px';
+    titleEl.style.display = 'block';
+    titleEl.style.marginBottom = '2px';
+      titleEl.textContent = branchTitle;
+
+    const addrEl = document.createElement('span');
+    addrEl.style.color = '#475569';
+    addrEl.style.fontSize = '12px';
+      addrEl.textContent = branchAddress;
+
+    popupRoot.appendChild(titleEl);
+    popupRoot.appendChild(addrEl);
+    branchMarker.bindPopup(popupRoot).openPopup();
 
     // If User Coordinates are available, place a Blue Pin and draw route line
     if (userLat && userLng) {
@@ -204,7 +219,7 @@ export const BranchMapModal = ({ isOpen, onClose, branch, userCoords, onSelectBr
         mapInstanceRef.current = null;
       }
     };
-  }, [isOpen, branchCoords, userLat, userLng, branch, mapLayerType]);
+  }, [isOpen, lat, lng, userLat, userLng, branchTitle, branchAddress, mapLayerType]);
 
   const handleCenterStore = () => {
     if (mapInstanceRef.current && branchCoords) {

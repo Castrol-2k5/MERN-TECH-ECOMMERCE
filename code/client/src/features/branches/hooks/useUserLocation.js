@@ -24,10 +24,14 @@ export const useUserLocation = (autoRequest = false) => {
 
   // Check initial permission status if Permission API is available
   useEffect(() => {
+    let permission;
+    let cancelled = false;
     if (typeof navigator !== 'undefined' && navigator.permissions?.query) {
       navigator.permissions
         .query({ name: 'geolocation' })
         .then((result) => {
+          if (cancelled) return;
+          permission = result;
           setPermissionStatus(result.state);
           result.onchange = () => {
             setPermissionStatus(result.state);
@@ -37,6 +41,10 @@ export const useUserLocation = (autoRequest = false) => {
           // Permissions API query not supported or failed
         });
     }
+    return () => {
+      cancelled = true;
+      if (permission) permission.onchange = null;
+    };
   }, []);
 
   const requestLocation = useCallback(() => {
@@ -88,7 +96,8 @@ export const useUserLocation = (autoRequest = false) => {
 
   useEffect(() => {
     if (autoRequest && !userCoords && permissionStatus !== 'denied') {
-      requestLocation();
+      const timer = setTimeout(requestLocation, 0);
+      return () => clearTimeout(timer);
     }
   }, [autoRequest, userCoords, permissionStatus, requestLocation]);
 

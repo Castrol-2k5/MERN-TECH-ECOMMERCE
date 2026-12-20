@@ -1,4 +1,6 @@
-import crypto from 'crypto';
+import { docCode } from '../../utils/docCode.js';
+import { runMutation } from '../../config/transaction.js';
+import { productsById } from '../products/productLookup.js';
 import mongoose from 'mongoose';
 import { Stocktake, STOCKTAKE_STATUS } from './stocktake.model.js';
 import { TransferRequest, TRANSFER_REQUEST_STATUS } from './transferRequest.model.js';
@@ -6,7 +8,6 @@ import { RmaOutbound, RMA_OUTBOUND_STATUS, RMA_RESOLUTION_TYPES } from './rmaOut
 import { BranchInventory } from './inventory.model.js';
 import { InventoryService } from './inventory.service.js';
 import { Serial, SERIAL_STATUS } from '../serials/serial.model.js';
-import { Product } from '../products/product.model.js';
 import { Branch } from '../branches/branch.model.js';
 import { AppError } from '../../utils/appError.js';
 import { USER_ROLES } from '../users/user.model.js';
@@ -15,10 +16,7 @@ import { AUDIT_ACTIONS } from '../audit/auditLog.model.js';
 
 export class InventoryControlService {
   static generateCode(prefix) {
-    const now = new Date();
-    const dateStr = `${now.getFullYear()}${String(now.getMonth() + 1).padStart(2, '0')}${String(now.getDate()).padStart(2, '0')}`;
-    const rand = crypto.randomBytes(2).toString('hex').toUpperCase();
-    return `${prefix}-${dateStr}-${rand}`;
+    return docCode(prefix);
   }
 
   static resolveTargetBranch(requestedBranchId, currentUser) {
@@ -31,8 +29,7 @@ export class InventoryControlService {
   static assertSameBranchAccess(entityBranchId, currentUser) {
     if (
       currentUser.role !== USER_ROLES.SUPER_ADMIN &&
-      currentUser.branchId &&
-      entityBranchId.toString() !== currentUser.branchId.toString()
+      (!currentUser.branchId || entityBranchId.toString() !== currentUser.branchId.toString())
     ) {
       throw new AppError(
         'Bạn không có quyền truy cập chứng từ kho của chi nhánh khác.',
@@ -304,7 +301,7 @@ export class InventoryControlService {
         ? ` | Hàng SL: ${doc.summary.quantityCountedTotal}/${doc.summary.quantityExpectedTotal} (Lệch ${doc.summary.quantityDiscrepancyCount} SKU)`
         : '';
 
-    AuditLogService.record({
+    await AuditLogService.record({
       actor: currentUser,
       action: AUDIT_ACTIONS.STOCKTAKE_COMPLETE,
       target: {
@@ -347,8 +344,9 @@ export class InventoryControlService {
     }
 
     const enrichedItems = [];
+    const products = await productsById(payload.items);
     for (const item of payload.items) {
-      const prod = await Product.findById(item.productId).lean();
+      const prod = products.get(String(item.productId));
       if (!prod) {
         throw new AppError('Sản phẩm yêu cầu không tồn tại.', 404, 'PRODUCT_NOT_FOUND');
       }
@@ -377,7 +375,7 @@ export class InventoryControlService {
       reason: payload.reason
     });
 
-    AuditLogService.record({
+    await AuditLogService.record({
       actor: currentUser,
       action: AUDIT_ACTIONS.TRANSFER_REQUEST_CREATE,
       target: {
@@ -427,77 +425,79 @@ export class InventoryControlService {
   }
 
   static async approveTransferRequest(requestId, payload, currentUser) {
-    if (!mongoose.Types.ObjectId.isValid(requestId)) {
-      throw new AppError('Mã yêu cầu điều chuyển không hợp lệ.', 400, 'INVALID_ID');
-    }
-
-    const reqDoc = await TransferRequest.findById(requestId);
-    if (!reqDoc) {
-      throw new AppError('Không tìm thấy yêu cầu xin cấp hàng.', 404, 'TRANSFER_REQUEST_NOT_FOUND');
-    }
-
-    if (
-      currentUser.role !== USER_ROLES.SUPER_ADMIN &&
-      reqDoc.sourceBranchId.toString() !== currentUser.branchId?.toString()
-    ) {
-      throw new AppError('Chỉ chi nhánh nguồn hoặc HQ Admin mới có quyền duyệt xuất cấp hàng.', 403, 'CROSS_BRANCH_ACCESS_DENIED');
-    }
-
-    if (reqDoc.status !== TRANSFER_REQUEST_STATUS.PENDING) {
-      throw new AppError(`Yêu cầu này đã được xử lý (${reqDoc.status}).`, 400, 'ALREADY_REVIEWED');
-    }
-
-    let linkedTransfer = null;
-    if (payload.dispatchTransfer) {
-      const transferItems = reqDoc.items.map((it) => ({
-        productId: it.productId.toString(),
-        productSkuId: it.productSkuId.toString(),
-        quantity: it.quantity,
-        serialNumbers: payload.serialsMap?.[it.productSkuId.toString()] || []
-      }));
-
-      linkedTransfer = await InventoryService.createTransfer(
-        {
-          sourceBranchId: reqDoc.sourceBranchId.toString(),
-          destinationBranchId: reqDoc.requestingBranchId.toString(),
-          items: transferItems,
-          notes: `Xuất theo yêu cầu ${reqDoc.requestCode}: ${reqDoc.reason}`
-        },
-        currentUser
-      );
-      reqDoc.linkedTransferId = linkedTransfer._id;
-    }
-
-    reqDoc.status = TRANSFER_REQUEST_STATUS.APPROVED;
-    reqDoc.reviewedBy = {
-      userId: currentUser.id,
-      fullName: currentUser.fullName || 'Quản lý kho nguồn'
-    };
-    reqDoc.reviewedAt = new Date();
-    reqDoc.reviewNote = payload.reviewNote || '';
-    await reqDoc.save();
-
-    AuditLogService.record({
-      actor: currentUser,
-      action: AUDIT_ACTIONS.TRANSFER_REQUEST_APPROVE,
-      target: {
-        model: 'TransferRequest',
-        entityId: reqDoc._id,
-        code: reqDoc.requestCode,
-        name: `Duyệt xin cấp hàng ${reqDoc.requestCode}`
-      },
-      changes: {
-        after: {
-          status: TRANSFER_REQUEST_STATUS.APPROVED,
-          linkedTransferId: reqDoc.linkedTransferId
-        }
-      },
-      context: {
-        reason: reqDoc.reviewNote || reqDoc.reason
+    return runMutation('inventoryControl:' + requestId, async () => {
+      if (!mongoose.Types.ObjectId.isValid(requestId)) {
+        throw new AppError('Mã yêu cầu điều chuyển không hợp lệ.', 400, 'INVALID_ID');
       }
-    });
 
-    return { request: reqDoc, transfer: linkedTransfer };
+      const reqDoc = await TransferRequest.findById(requestId);
+      if (!reqDoc) {
+        throw new AppError('Không tìm thấy yêu cầu xin cấp hàng.', 404, 'TRANSFER_REQUEST_NOT_FOUND');
+      }
+
+      if (
+        currentUser.role !== USER_ROLES.SUPER_ADMIN &&
+        reqDoc.sourceBranchId.toString() !== currentUser.branchId?.toString()
+      ) {
+        throw new AppError('Chỉ chi nhánh nguồn hoặc HQ Admin mới có quyền duyệt xuất cấp hàng.', 403, 'CROSS_BRANCH_ACCESS_DENIED');
+      }
+
+      if (reqDoc.status !== TRANSFER_REQUEST_STATUS.PENDING) {
+        throw new AppError(`Yêu cầu này đã được xử lý (${reqDoc.status}).`, 400, 'ALREADY_REVIEWED');
+      }
+
+      let linkedTransfer = null;
+      if (payload.dispatchTransfer) {
+        const transferItems = reqDoc.items.map((it) => ({
+          productId: it.productId.toString(),
+          productSkuId: it.productSkuId.toString(),
+          quantity: it.quantity,
+          serialNumbers: payload.serialsMap?.[it.productSkuId.toString()] || []
+        }));
+
+        linkedTransfer = await InventoryService.createTransfer(
+          {
+            sourceBranchId: reqDoc.sourceBranchId.toString(),
+            destinationBranchId: reqDoc.requestingBranchId.toString(),
+            items: transferItems,
+            notes: `Xuất theo yêu cầu ${reqDoc.requestCode}: ${reqDoc.reason}`
+          },
+          currentUser
+        );
+        reqDoc.linkedTransferId = linkedTransfer._id;
+      }
+
+      reqDoc.status = TRANSFER_REQUEST_STATUS.APPROVED;
+      reqDoc.reviewedBy = {
+        userId: currentUser.id,
+        fullName: currentUser.fullName || 'Quản lý kho nguồn'
+      };
+      reqDoc.reviewedAt = new Date();
+      reqDoc.reviewNote = payload.reviewNote || '';
+      await reqDoc.save();
+
+      await AuditLogService.record({
+        actor: currentUser,
+        action: AUDIT_ACTIONS.TRANSFER_REQUEST_APPROVE,
+        target: {
+          model: 'TransferRequest',
+          entityId: reqDoc._id,
+          code: reqDoc.requestCode,
+          name: `Duyệt xin cấp hàng ${reqDoc.requestCode}`
+        },
+        changes: {
+          after: {
+            status: TRANSFER_REQUEST_STATUS.APPROVED,
+            linkedTransferId: reqDoc.linkedTransferId
+          }
+        },
+        context: {
+          reason: reqDoc.reviewNote || reqDoc.reason
+        }
+      });
+
+      return { request: reqDoc, transfer: linkedTransfer };
+    });
   }
 
   static async rejectTransferRequest(requestId, payload, currentUser) {
@@ -610,228 +610,236 @@ export class InventoryControlService {
   }
 
   static async createRmaOutbound(payload, currentUser) {
-    const branchId = this.resolveTargetBranch(payload.branchId, currentUser);
-    if (!branchId) {
-      throw new AppError('Không xác định được chi nhánh xuất trả RMA.', 400, 'BRANCH_REQUIRED');
-    }
-
-    const cleanSerials = [...new Set(payload.serialNumbers.map((s) => s.trim().toUpperCase()).filter(Boolean))];
-    const found = await Serial.find({
-      serialNumber: { $in: cleanSerials },
-      branchId,
-      status: SERIAL_STATUS.DEFECTIVE
-    })
-      .populate('productId', 'name skus')
-      .lean();
-
-    if (found.length !== cleanSerials.length) {
-      throw new AppError(
-        'Một số mã Serial không thuộc chi nhánh này hoặc không ở trạng thái hàng lỗi (DEFECTIVE).',
-        400,
-        'INVALID_DEFECTIVE_SERIALS'
-      );
-    }
-
-    const items = found.map((sn) => {
-      const prod = sn.productId;
-      const skuObj = prod?.skus?.find((s) => s._id.toString() === sn.productSkuId.toString());
-      return {
-        serialNumber: sn.serialNumber,
-        productId: prod?._id || sn.productId,
-        productSkuId: sn.productSkuId,
-        sku: skuObj?.sku || '',
-        productName: prod?.name || 'Thiết bị lỗi'
-      };
-    });
-
-    await Serial.updateMany(
-      { _id: { $in: found.map((f) => f._id) } },
-      { $set: { status: SERIAL_STATUS.WARRANTY } }
-    );
-
-    const doc = await RmaOutbound.create({
-      rmaCode: this.generateCode('RMA'),
-      branchId,
-      createdBy: {
-        userId: currentUser.id,
-        fullName: currentUser.fullName || 'Quản lý chi nhánh'
-      },
-      destinationType: payload.destinationType || 'HQ_CENTER',
-      destinationName: payload.destinationName,
-      trackingNumber: payload.trackingNumber || '',
-      reason: payload.reason,
-      items
-    });
-
-    AuditLogService.record({
-      actor: currentUser,
-      action: AUDIT_ACTIONS.RMA_OUTBOUND_CREATE,
-      target: {
-        model: 'RmaOutbound',
-        entityId: doc._id,
-        code: doc.rmaCode,
-        name: `Xuất lô RMA ${doc.rmaCode} (${items.length} máy)`
-      },
-      changes: {
-        after: {
-          serials: cleanSerials,
-          destinationName: doc.destinationName
-        }
-      },
-      context: {
-        reason: doc.reason,
-        notes: `Chuyển ${items.length} Serial DEFECTIVE -> WARRANTY tới ${doc.destinationName}`
+    return runMutation('inventoryControl:' + payload.branchId, async () => {
+      const branchId = this.resolveTargetBranch(payload.branchId, currentUser);
+      if (!branchId) {
+        throw new AppError('Không xác định được chi nhánh xuất trả RMA.', 400, 'BRANCH_REQUIRED');
       }
-    });
 
-    return doc;
+      const cleanSerials = [...new Set(payload.serialNumbers.map((s) => s.trim().toUpperCase()).filter(Boolean))];
+      const found = await Serial.find({
+        serialNumber: { $in: cleanSerials },
+        branchId,
+        status: SERIAL_STATUS.DEFECTIVE
+      })
+        .populate('productId', 'name skus')
+        .lean();
+
+      if (found.length !== cleanSerials.length) {
+        throw new AppError(
+          'Một số mã Serial không thuộc chi nhánh này hoặc không ở trạng thái hàng lỗi (DEFECTIVE).',
+          400,
+          'INVALID_DEFECTIVE_SERIALS'
+        );
+      }
+
+      const items = found.map((sn) => {
+        const prod = sn.productId;
+        const skuObj = prod?.skus?.find((s) => s._id.toString() === sn.productSkuId.toString());
+        return {
+          serialNumber: sn.serialNumber,
+          productId: prod?._id || sn.productId,
+          productSkuId: sn.productSkuId,
+          sku: skuObj?.sku || '',
+          productName: prod?.name || 'Thiết bị lỗi'
+        };
+      });
+
+      const sent = await Serial.updateMany({
+        _id: { $in: found.map((f) => f._id) }, branchId, status: SERIAL_STATUS.DEFECTIVE,
+        productSkuId: { $in: items.map((it) => it.productSkuId) }
+      }, { $set: { status: SERIAL_STATUS.WARRANTY } });
+      if (sent.modifiedCount !== items.length) throw new AppError('Serial đã thay đổi.', 409, 'SERIAL_CONFLICT');
+
+      const doc = await RmaOutbound.create({
+        rmaCode: this.generateCode('RMA'),
+        branchId,
+        createdBy: {
+          userId: currentUser.id,
+          fullName: currentUser.fullName || 'Quản lý chi nhánh'
+        },
+        destinationType: payload.destinationType || 'HQ_CENTER',
+        destinationName: payload.destinationName,
+        trackingNumber: payload.trackingNumber || '',
+        reason: payload.reason,
+        items
+      });
+
+      await AuditLogService.record({
+        actor: currentUser,
+        action: AUDIT_ACTIONS.RMA_OUTBOUND_CREATE,
+        target: {
+          model: 'RmaOutbound',
+          entityId: doc._id,
+          code: doc.rmaCode,
+          name: `Xuất lô RMA ${doc.rmaCode} (${items.length} máy)`
+        },
+        changes: {
+          after: {
+            serials: cleanSerials,
+            destinationName: doc.destinationName
+          }
+        },
+        context: {
+          reason: doc.reason,
+          notes: `Chuyển ${items.length} Serial DEFECTIVE -> WARRANTY tới ${doc.destinationName}`
+        }
+      });
+
+      return doc;
+    });
   }
 
   static async completeRmaOutbound(rmaId, payload, currentUser) {
-    if (!mongoose.Types.ObjectId.isValid(rmaId)) {
-      throw new AppError('Mã phiếu RMA không hợp lệ.', 400, 'INVALID_ID');
-    }
-
-    const doc = await RmaOutbound.findById(rmaId);
-    if (!doc) {
-      throw new AppError('Không tìm thấy phiếu xuất trả RMA.', 404, 'RMA_NOT_FOUND');
-    }
-
-    this.assertSameBranchAccess(doc.branchId, currentUser);
-
-    if (doc.status === RMA_OUTBOUND_STATUS.COMPLETED) {
-      throw new AppError('Phiếu RMA này đã được xác nhận hoàn tất trước đó.', 400, 'RMA_ALREADY_COMPLETED');
-    }
-
-    const resolutionType = payload.resolutionType;
-    const resolutionNote = String(payload.resolutionNote || '').trim();
-
-    if (resolutionType === RMA_RESOLUTION_TYPES.RETURNED_TO_STOCK && Array.isArray(doc.items) && doc.items.length > 0) {
-      const serialNumbers = doc.items.map((it) => it.serialNumber).filter(Boolean);
-      if (serialNumbers.length > 0) {
-        await Serial.updateMany(
-          { serialNumber: { $in: serialNumbers }, branchId: doc.branchId },
-          { $set: { status: SERIAL_STATUS.IN_STOCK } }
-        );
+    return runMutation('inventoryControl:' + rmaId, async () => {
+      if (!mongoose.Types.ObjectId.isValid(rmaId)) {
+        throw new AppError('Mã phiếu RMA không hợp lệ.', 400, 'INVALID_ID');
       }
 
-      const qtyBySku = new Map();
-      for (const it of doc.items) {
-        const skuKey = it.productSkuId?.toString();
-        if (!skuKey) continue;
-        const cur = qtyBySku.get(skuKey) || { productId: it.productId, productSkuId: it.productSkuId, count: 0 };
-        cur.count += 1;
-        qtyBySku.set(skuKey, cur);
+      const doc = await RmaOutbound.findById(rmaId);
+      if (!doc) {
+        throw new AppError('Không tìm thấy phiếu xuất trả RMA.', 404, 'RMA_NOT_FOUND');
       }
 
-      for (const entry of qtyBySku.values()) {
-        await BranchInventory.findOneAndUpdate(
-          {
-            branchId: doc.branchId,
-            productId: entry.productId,
-            productSkuId: entry.productSkuId
-          },
-          { $inc: { quantity: entry.count } },
-          { upsert: true, new: true, setDefaultsOnInsert: true }
-        );
-      }
-    }
+      this.assertSameBranchAccess(doc.branchId, currentUser);
 
-    doc.status = RMA_OUTBOUND_STATUS.COMPLETED;
-    doc.resolutionType = resolutionType;
-    doc.resolutionNote = resolutionNote;
-    doc.completedBy = {
-      userId: currentUser.id,
-      fullName: currentUser.fullName || 'Quản lý chi nhánh'
-    };
-    doc.completedAt = new Date();
-    await doc.save();
-
-    AuditLogService.record({
-      actor: currentUser,
-      action: AUDIT_ACTIONS.RMA_OUTBOUND_COMPLETE,
-      target: {
-        model: 'RmaOutbound',
-        entityId: doc._id,
-        code: doc.rmaCode,
-        name: `Hoàn tất RMA ${doc.rmaCode}`
-      },
-      changes: {
-        before: { status: RMA_OUTBOUND_STATUS.IN_PROGRESS },
-        after: { status: doc.status, resolutionType, resolutionNote }
-      },
-      context: {
-        reason: resolutionNote,
-        notes:
-          resolutionType === RMA_RESOLUTION_TYPES.RETURNED_TO_STOCK
-            ? `Khôi phục ${doc.items?.length || 0} Serial về IN_STOCK tại chi nhánh`
-            : `Đóng lô RMA (${doc.items?.length || 0} máy đã thu hồi / bồi hoàn)`
+      if (doc.status === RMA_OUTBOUND_STATUS.COMPLETED) {
+        throw new AppError('Phiếu RMA này đã được xác nhận hoàn tất trước đó.', 400, 'RMA_ALREADY_COMPLETED');
       }
+
+      const resolutionType = payload.resolutionType;
+      const resolutionNote = String(payload.resolutionNote || '').trim();
+
+      const restock = resolutionType === RMA_RESOLUTION_TYPES.RETURNED_TO_STOCK;
+      if (doc.items.length) {
+        const updated = await Serial.updateMany({
+          branchId: doc.branchId, status: SERIAL_STATUS.WARRANTY,
+          $or: doc.items.map(({ productSkuId, serialNumber }) => ({ productSkuId, serialNumber }))
+        }, { $set: { status: restock ? SERIAL_STATUS.IN_STOCK : SERIAL_STATUS.RETIRED } });
+        if (updated.modifiedCount !== doc.items.length) throw new AppError('Serial đã thay đổi.', 409, 'SERIAL_CONFLICT');
+      }
+      if (restock) {
+
+        const qtyBySku = new Map();
+        for (const it of doc.items) {
+          const skuKey = it.productSkuId?.toString();
+          if (!skuKey) continue;
+          const cur = qtyBySku.get(skuKey) || { productId: it.productId, productSkuId: it.productSkuId, count: 0 };
+          cur.count += 1;
+          qtyBySku.set(skuKey, cur);
+        }
+
+        for (const entry of qtyBySku.values()) {
+          await BranchInventory.findOneAndUpdate(
+            {
+              branchId: doc.branchId,
+              productId: entry.productId,
+              productSkuId: entry.productSkuId
+            },
+            { $inc: { quantity: entry.count } },
+            { upsert: true, new: true, setDefaultsOnInsert: true }
+          );
+        }
+      }
+
+      doc.status = RMA_OUTBOUND_STATUS.COMPLETED;
+      doc.resolutionType = resolutionType;
+      doc.resolutionNote = resolutionNote;
+      doc.completedBy = {
+        userId: currentUser.id,
+        fullName: currentUser.fullName || 'Quản lý chi nhánh'
+      };
+      doc.completedAt = new Date();
+      await doc.save();
+
+      await AuditLogService.record({
+        actor: currentUser,
+        action: AUDIT_ACTIONS.RMA_OUTBOUND_COMPLETE,
+        target: {
+          model: 'RmaOutbound',
+          entityId: doc._id,
+          code: doc.rmaCode,
+          name: `Hoàn tất RMA ${doc.rmaCode}`
+        },
+        changes: {
+          before: { status: RMA_OUTBOUND_STATUS.IN_PROGRESS },
+          after: { status: doc.status, resolutionType, resolutionNote }
+        },
+        context: {
+          reason: resolutionNote,
+          notes:
+            resolutionType === RMA_RESOLUTION_TYPES.RETURNED_TO_STOCK
+              ? `Khôi phục ${doc.items?.length || 0} Serial về IN_STOCK tại chi nhánh`
+              : `Đóng lô RMA (${doc.items?.length || 0} máy đã thu hồi / bồi hoàn)`
+        }
+      });
+
+      return doc;
     });
-
-    return doc;
   }
 
   static async markSerialDefective(payload, currentUser) {
-    const branchId = this.resolveTargetBranch(payload.branchId, currentUser);
-    if (!branchId) {
-      throw new AppError('Không xác định được chi nhánh báo hỏng.', 400, 'BRANCH_REQUIRED');
-    }
-
-    const serialNumber = String(payload.serialNumber || '').trim().toUpperCase();
-    const serial = await Serial.findOne({ serialNumber, branchId });
-    if (!serial) {
-      throw new AppError(
-        `Không tìm thấy mã Serial '${serialNumber}' thuộc chi nhánh này.`,
-        404,
-        'SERIAL_NOT_FOUND'
-      );
-    }
-
-    if (serial.status !== SERIAL_STATUS.IN_STOCK) {
-      throw new AppError(
-        `Chỉ có thể báo hỏng Serial đang ở trạng thái IN_STOCK tại chi nhánh (hiện tại: ${serial.status}).`,
-        400,
-        'INVALID_SERIAL_STATUS'
-      );
-    }
-
-    await BranchInventory.findOneAndUpdate(
-      {
-        branchId,
-        productSkuId: serial.productSkuId,
-        quantity: { $gte: 1 }
-      },
-      { $inc: { quantity: -1 } }
-    );
-
-    serial.status = SERIAL_STATUS.DEFECTIVE;
-    await serial.save();
-
-    const defectType = String(payload.defectType || 'Lỗi kỹ thuật').trim();
-    const reason = String(payload.reason || '').trim();
-
-    AuditLogService.record({
-      actor: currentUser,
-      action: AUDIT_ACTIONS.SERIAL_MARK_DEFECTIVE,
-      target: {
-        model: 'Serial',
-        entityId: serial._id,
-        code: serial.serialNumber,
-        name: `Báo hỏng Serial ${serial.serialNumber}`
-      },
-      changes: {
-        before: { status: SERIAL_STATUS.IN_STOCK },
-        after: { status: SERIAL_STATUS.DEFECTIVE, defectType }
-      },
-      context: {
-        branchId,
-        reason,
-        notes: `[${defectType}] ${reason} (Đã tách 1 máy khỏi tồn kho bán)`
+    return runMutation('inventoryControl:' + payload.serialNumber, async () => {
+      const branchId = this.resolveTargetBranch(payload.branchId, currentUser);
+      if (!branchId) {
+        throw new AppError('Không xác định được chi nhánh báo hỏng.', 400, 'BRANCH_REQUIRED');
       }
-    });
 
-    return serial;
+      const serialNumber = String(payload.serialNumber || '').trim().toUpperCase();
+      const serial = await Serial.findOne({ serialNumber, branchId });
+      if (!serial) {
+        throw new AppError(
+          `Không tìm thấy mã Serial '${serialNumber}' thuộc chi nhánh này.`,
+          404,
+          'SERIAL_NOT_FOUND'
+        );
+      }
+
+      if (serial.status !== SERIAL_STATUS.IN_STOCK) {
+        throw new AppError(
+          `Chỉ có thể báo hỏng Serial đang ở trạng thái IN_STOCK tại chi nhánh (hiện tại: ${serial.status}).`,
+          400,
+          'INVALID_SERIAL_STATUS'
+        );
+      }
+
+      await BranchInventory.findOneAndUpdate(
+        {
+          branchId,
+          productSkuId: serial.productSkuId,
+          quantity: { $gte: 1 }
+        },
+        { $inc: { quantity: -1 } }
+      );
+
+      serial.status = SERIAL_STATUS.DEFECTIVE;
+      await serial.save();
+
+      const defectType = String(payload.defectType || 'Lỗi kỹ thuật').trim();
+      const reason = String(payload.reason || '').trim();
+
+      await AuditLogService.record({
+        actor: currentUser,
+        action: AUDIT_ACTIONS.SERIAL_MARK_DEFECTIVE,
+        target: {
+          model: 'Serial',
+          entityId: serial._id,
+          code: serial.serialNumber,
+          name: `Báo hỏng Serial ${serial.serialNumber}`
+        },
+        changes: {
+          before: { status: SERIAL_STATUS.IN_STOCK },
+          after: { status: SERIAL_STATUS.DEFECTIVE, defectType }
+        },
+        context: {
+          branchId,
+          reason,
+          notes: `[${defectType}] ${reason} (Đã tách 1 máy khỏi tồn kho bán)`
+        }
+      });
+
+      return serial;
+    });
   }
 }
 

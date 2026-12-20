@@ -1,9 +1,12 @@
-import { useState, useEffect } from 'react';
+import { useState } from 'react';
 import { X, Hash, ScanBarcode, Check, Plus, AlertTriangle, RefreshCw } from 'lucide-react';
-import apiClient from '../../../services/api';
+import apiClient from '../../../services/axiosClient.js';
 import usePosAudio from '../hooks/usePosAudio.js';
 
-export const SerialAssignmentModal = ({
+export const SerialAssignmentModal = (props) => props.isOpen && props.item ?
+  <Form key={props.order?._id || props.item?.productSkuId} {...props} /> : null;
+
+const Form = ({
   isOpen,
   onClose,
   item,
@@ -11,7 +14,7 @@ export const SerialAssignmentModal = ({
   onSaveSerials
 }) => {
   const [inputSerial, setInputSerial] = useState('');
-  const [serials, setSerials] = useState([]);
+  const [serials, setSerials] = useState(item?.serialsAssigned || []);
   const [errorMsg, setErrorMsg] = useState('');
   const [isVerifying, setIsVerifying] = useState(false);
 
@@ -19,13 +22,6 @@ export const SerialAssignmentModal = ({
   const playSuccessBeep = audio.playSuccessBeep || audio.playSuccess || (() => {});
   const playErrorBeep = audio.playErrorBeep || audio.playError || (() => {});
 
-  useEffect(() => {
-    if (isOpen && item) {
-      setSerials(Array.isArray(item.serialsAssigned) ? item.serialsAssigned : []);
-      setInputSerial('');
-      setErrorMsg('');
-    }
-  }, [isOpen, item]);
 
   if (!isOpen || !item) return null;
 

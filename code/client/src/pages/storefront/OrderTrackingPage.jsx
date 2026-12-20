@@ -1,3 +1,4 @@
+import { formatVND as formatPrice } from '../../utils/formatters.js';
 import { useState, useEffect, useEffectEvent } from 'react';
 import { useSearchParams, Link } from 'react-router-dom';
 import {
@@ -102,12 +103,6 @@ export const OrderTrackingPage = () => {
     if (!error) setLookup({ code, phone: cleanPhone });
   };
 
-  const formatPrice = (price) => {
-    return new Intl.NumberFormat('vi-VN', {
-      style: 'currency',
-      currency: 'VND'
-    }).format(price || 0);
-  };
 
   const formatDate = (dateStr) => {
     if (!dateStr) return '';
@@ -259,7 +254,6 @@ export const OrderTrackingPage = () => {
                 >
                   {order.orderStatus === 'PENDING' && 'Tiếp nhận đơn'}
                   {order.orderStatus === 'PROCESSING' && 'Đang chuẩn bị hàng'}
-                  {order.orderStatus === 'READY_FOR_PICKUP' && 'Sẵn sàng nhận tại quầy'}
                   {order.orderStatus === 'READY_FOR_SHIPPING' && 'Sẵn sàng giao / nhận'}
                   {order.orderStatus === 'READY_FOR_PICKUP' && 'Sẵn sàng nhận tại cửa hàng'}
                   {order.orderStatus === 'SHIPPING' && 'Đang vận chuyển'}
@@ -344,7 +338,7 @@ export const OrderTrackingPage = () => {
               </div>
               <p className="text-sm text-slate-700">Vận đơn <strong className="break-all">{order.delivery.trackingCode}</strong></p>
               <ol className="space-y-2 border-l-2 border-blue-200 pl-3 text-sm text-slate-700">
-                {[...order.delivery.events].reverse().map((entry, index) => (
+                {[...(order.delivery?.events || [])].reverse().map((entry, index) => (
                   <li key={entry.at + index}>
                     <span>{DELIVERY_LABELS[entry.status] || 'Cửa hàng đang xử lý vận đơn'}</span>
                     <time dateTime={entry.at} className="block text-xs text-slate-500">{formatDate(entry.at)}</time>
@@ -392,7 +386,7 @@ export const OrderTrackingPage = () => {
                   <span className="inline-flex items-center gap-1 font-bold">
                     {order.paymentMethod === 'VNPAY' ? (
                       <>
-                        <CreditCard className="w-3.5 h-3.5 text-blue-600" /> VNPAY Sandbox
+                        <CreditCard className="w-3.5 h-3.5 text-blue-600" /> VNPAY
                       </>
                     ) : (
                       <>
@@ -438,7 +432,7 @@ export const OrderTrackingPage = () => {
                           {serials.map((sn) => (
                             <Link
                               key={sn}
-                              to={`/warranty-check?serial=${sn}`}
+                              to={`/warranty-check?serial=${encodeURIComponent(sn)}`}
                               title="Bấm để kiểm tra bảo hành điện tử chính hãng"
                               className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-emerald-50 hover:bg-emerald-100 border border-emerald-300 font-mono font-bold text-emerald-700 text-xs transition-colors shadow-2xs"
                             >

@@ -5,7 +5,6 @@ import app from '../../src/app.js';
 import { setupTestDB } from '../setup.js';
 import { User, USER_ROLES } from '../../src/modules/users/user.model.js';
 import { Branch } from '../../src/modules/branches/branch.model.js';
-import { PosShift } from '../../src/modules/shifts/posShift.model.js';
 import { AuditLog, AUDIT_ACTIONS } from '../../src/modules/audit/auditLog.model.js';
 import { InterBranchSettlement, SETTLEMENT_STATUS, SETTLEMENT_TYPE } from '../../src/modules/accounting/interBranchSettlement.model.js';
 import { Order, ORDER_TYPES, ORDER_STATUS, PAYMENT_METHODS, PAYMENT_STATUS } from '../../src/modules/orders/order.model.js';
@@ -17,8 +16,6 @@ describe('POS Shifts & Inter-Branch Settlement Integration Tests', () => {
   let cashierToken;
   let branchQ1;
   let branchTD;
-  let cashierUser;
-  let adminUser;
 
   beforeEach(async () => {
     // 1. Tạo chi nhánh
@@ -41,7 +38,7 @@ describe('POS Shifts & Inter-Branch Settlement Integration Tests', () => {
     });
 
     // 2. Tạo User Super Admin
-    adminUser = await User.create({
+    await User.create({
       fullName: 'Super Admin',
       email: 'admin.shift@techstore.com',
       phone: '0901000999',
@@ -57,7 +54,7 @@ describe('POS Shifts & Inter-Branch Settlement Integration Tests', () => {
     adminToken = adminLogin.body.data.accessToken;
 
     // 3. Tạo User Cashier Staff tại chi nhánh Thủ Đức
-    cashierUser = await User.create({
+    await User.create({
       fullName: 'Thu Ngân Thủ Đức',
       email: 'cashier.td@techstore.com',
       phone: '0902000888',

@@ -100,6 +100,7 @@ export class OrderController {
       message: 'Lấy danh sách đơn hàng chi nhánh thành công',
       data: {
         orders: result.orders,
+        ...(result.stats && { stats: result.stats }),
         ...(result.summary ? { summary: result.summary } : {})
       },
       meta: {
@@ -236,7 +237,7 @@ export class OrderController {
       req.socket?.remoteAddress ||
       '127.0.0.1';
 
-    const paymentUrl = await OrderService.createVnpayPaymentUrl(id, ipAddr);
+    const paymentUrl = await OrderService.createVnpayPaymentUrl(id, ipAddr, req.user, req.body?.paymentToken);
 
     return sendSuccess(res, {
       statusCode: 200,
@@ -244,6 +245,16 @@ export class OrderController {
       data: { paymentUrl }
     });
   });
+
+  static handleVnpayIpn = async (req, res) => {
+    try {
+      const { RspCode, Message } = await OrderService.applyVnpayCallback(req.query);
+      return res.json({ RspCode, Message });
+    } catch (error) {
+      console.error('VNPay IPN', error.message);
+      return res.json({ RspCode: '99', Message: 'Unknown error' });
+    }
+  };
 
   static handleVnpayReturn = catchAsync(async (req, res) => {
     const redirectUrl = await OrderService.handleVnpayReturn(req.query);

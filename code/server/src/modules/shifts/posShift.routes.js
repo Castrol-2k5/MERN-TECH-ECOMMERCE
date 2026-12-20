@@ -1,3 +1,11 @@
+import { validateDto } from '../../middlewares/validate.middleware.js';
+import {
+  openShiftSchema,
+  closeShiftSchema,
+  cashDropSchema,
+  cashVoucherSchema,
+  resolveDiscrepancySchema
+} from './posShift.dto.js';
 import { Router } from 'express';
 import { PosShiftController } from './posShift.controller.js';
 import { protect } from '../../middlewares/auth.middleware.js';
@@ -10,7 +18,7 @@ const router = Router();
 router.use(protect);
 router.use(authorize(USER_ROLES.STAFF, USER_ROLES.BRANCH_MANAGER, USER_ROLES.SUPER_ADMIN));
 
-router.post('/open', PosShiftController.openShift);
+router.post('/open', validateDto(openShiftSchema), PosShiftController.openShift);
 router.get('/current', PosShiftController.getCurrentShift);
 router.get('/history', PosShiftController.getShiftHistory);
 router.get('/:id/detail', PosShiftController.getShiftDetail);
@@ -20,13 +28,13 @@ router.get(
   PosShiftController.getLiveCashMonitor
 );
 
-router.post('/:id/drop', PosShiftController.recordCashDrop);
-router.post('/:id/vouchers', PosShiftController.recordCashVoucher);
-router.post('/:id/close', PosShiftController.closeShift);
+router.post('/:id/drop', validateDto(cashDropSchema), PosShiftController.recordCashDrop);
+router.post('/:id/vouchers', validateDto(cashVoucherSchema), PosShiftController.recordCashVoucher);
+router.post('/:id/close', validateDto(closeShiftSchema), PosShiftController.closeShift);
 router.patch(
   '/:id/resolve-discrepancy',
   authorize(USER_ROLES.BRANCH_MANAGER, USER_ROLES.SUPER_ADMIN),
-  PosShiftController.resolveDiscrepancy
+  validateDto(resolveDiscrepancySchema), PosShiftController.resolveDiscrepancy
 );
 
 export default router;

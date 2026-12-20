@@ -1,4 +1,4 @@
-import apiClient from '../../../services/api';
+import apiClient from '../../../services/axiosClient.js';
 
 const normalizeBranchStock = (item) => {
   if (!item) return null;

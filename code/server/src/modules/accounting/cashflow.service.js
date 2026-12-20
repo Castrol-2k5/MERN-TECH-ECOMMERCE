@@ -1,4 +1,4 @@
-import crypto from 'crypto';
+import { docCode } from '../../utils/docCode.js';
 import mongoose from 'mongoose';
 import { AppError } from '../../utils/appError.js';
 import { Branch } from '../branches/branch.model.js';
@@ -19,7 +19,9 @@ const MONEY_ACCOUNTS = {
   [PAYMENT_METHODS.BANK_TRANSFER]: 'BANK',
   [PAYMENT_METHODS.STRIPE]: 'GATEWAY'
 };
-const GATEWAY_METHODS = [PAYMENT_METHODS.VNPAY, PAYMENT_METHODS.STRIPE];
+import { CENTRALIZED_PAYMENT_METHODS } from '../../utils/reportingCriteria.js';
+import { runMutation } from '../../config/transaction.js';
+const GATEWAY_METHODS = [...CENTRALIZED_PAYMENT_METHODS];
 const HOUR = 60 * 60 * 1000;
 const DAY = 24 * HOUR;
 
@@ -47,15 +49,34 @@ export async function createSafeDeposit(payload, actor) {
     throw new AppError('Vui lòng chọn chi nhánh thực hiện nộp két ra ngân hàng.', 400, 'BRANCH_REQUIRED');
   }
 
-  const branch = await Branch.findById(targetBranchId).select('branchCode name isActive').lean();
+  return runMutation('safe:' + targetBranchId, () => depositSafeFunds(targetBranchId, payload, actor));
+}
+
+async function depositSafeFunds(targetBranchId, payload, actor) {
+  const branch = await Branch.findOneAndUpdate({ _id: targetBranchId }, { $inc: { __v: 1 } }, { new: true })
+    .select('branchCode name isActive').lean();
   if (!branch) {
     throw new AppError('Không tìm thấy chi nhánh.', 404, 'BRANCH_NOT_FOUND');
   }
+  const reference = payload.bankReference.trim().toUpperCase();
+  if (await BranchCashDeposit.exists({ branchId: targetBranchId, bankReference: reference })) {
+    throw new AppError('Mã nộp ngân hàng đã tồn tại.', 409, 'DUPLICATE_BANK_REFERENCE');
+  }
+  const sum = async (model, field, unwind) => {
+    const [result] = await model.aggregate([
+      { $match: { branchId: targetBranchId } },
+      ...(unwind ? [{ $unwind: unwind }] : []),
+      { $group: { _id: null, total: { $sum: field } } }
+    ]);
+    return result?.total || 0;
+  };
+  const available = await sum(PosShift, '$cashDrops.amount', '$cashDrops')
+    + await sum(Delivery, '$codRemitted') - await sum(BranchCashDeposit, '$amount');
+  if (available < payload.amount) throw new AppError('Số dư két sắt không đủ.', 409, 'INSUFFICIENT_SAFE_CASH');
 
   const now = new Date();
   const depositedAt = payload.depositedAt ? new Date(payload.depositedAt) : now;
-  const dateStr = new Date(depositedAt.getTime() + 7 * HOUR).toISOString().slice(0, 10).replace(/-/g, '');
-  const depositCode = `DEP-${dateStr}-${crypto.randomBytes(2).toString('hex').toUpperCase()}`;
+  const depositCode = docCode('DEP', depositedAt);
 
   let deposit;
   try {
@@ -196,7 +217,7 @@ export async function getBranchCashflow(query, actor) {
     if (
       hqBranchId &&
       order.orderType === ORDER_TYPES.B2C_ONLINE &&
-      MONEY_ACCOUNTS[method] === 'GATEWAY'
+      CENTRALIZED_PAYMENT_METHODS.has(method)
     ) {
       return { ...order, branchId: hqBranchId };
     }
@@ -234,7 +255,7 @@ export async function getBranchCashflow(query, actor) {
       });
     }
     for (const refund of order.returnHistory || []) {
-      add(order, { kind: 'ORDER_REFUND', account: refund.refundMethod === 'CASH' ? 'DRAWER' : 'BANK', amount: -refund.refundAmount, at: refund.returnedAt, code: refund.returnCode, actorId: refund.processedById, reference: order.orderCode, key: refund._id });
+      add(resolveOrderMoneyOwner(order, refund.refundMethod === 'CASH' ? 'CASH' : order.paymentMethod), { kind: 'ORDER_REFUND', account: refund.refundMethod === 'CASH' ? 'DRAWER' : 'BANK', amount: -refund.refundAmount, at: refund.returnedAt, code: refund.returnCode, actorId: refund.processedById, reference: order.orderCode, key: refund._id });
     }
     if (order.orderStatus === ORDER_STATUS.CANCELLED && order.paymentStatus === PAYMENT_STATUS.REFUNDED &&
         !order.returnHistory?.length && !entriesInOrder.some((entry) => entry.amount < 0)) {

@@ -7,6 +7,11 @@ import { Branch } from '../branches/branch.model.js';
 const MAX_ITEM_QTY = 50;
 
 export class CartService {
+  static async activeBranch(id) {
+    return id && mongoose.isObjectIdOrHexString(id) && await Branch.exists({ _id: id, isActive: true })
+      ? String(id) : null;
+  }
+
   /**
    * Chuẩn hóa và gộp các dòng trùng (cùng productId + productSkuId)
    */
@@ -45,9 +50,7 @@ export class CartService {
    */
   static async hydrateCartItems(rawItems = [], branchId = null) {
     const normalized = CartService.normalizeRawItems(rawItems);
-    const selectedBranchId = branchId && mongoose.Types.ObjectId.isValid(String(branchId))
-      ? String(branchId)
-      : null;
+    const selectedBranchId = await CartService.activeBranch(branchId);
 
     if (normalized.length === 0) {
       return {
@@ -130,7 +133,7 @@ export class CartService {
       }
 
       totalQuantity += entry.quantity;
-      totalAmount += unitPrice * entry.quantity;
+      if (isActive) totalAmount += unitPrice * entry.quantity;
 
       items.push({
         productId: entry.productId,
@@ -181,7 +184,7 @@ export class CartService {
       ...(existingCart?.items || []),
       ...(Array.isArray(localItems) ? localItems : [])
     ];
-    const mergedItems = CartService.normalizeRawItems(combinedRaw);
+    const mergedItems = CartService.normalizeRawItems(combinedRaw).slice(0, 50);
 
     const updateDoc = {
       items: mergedItems.map((i) => ({
@@ -193,7 +196,7 @@ export class CartService {
     };
 
     if (branchId !== undefined) {
-      updateDoc.selectedBranchId = branchId ? new mongoose.Types.ObjectId(branchId) : null;
+      updateDoc.selectedBranchId = await CartService.activeBranch(branchId);
     }
 
     const updatedCart = await Cart.findOneAndUpdate(
@@ -222,7 +225,7 @@ export class CartService {
     };
 
     if (branchId !== undefined) {
-      updateDoc.selectedBranchId = branchId ? new mongoose.Types.ObjectId(branchId) : null;
+      updateDoc.selectedBranchId = await CartService.activeBranch(branchId);
     }
 
     const updatedCart = await Cart.findOneAndUpdate(

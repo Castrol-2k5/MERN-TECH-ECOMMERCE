@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import { AuditLogController } from './auditLog.controller.js';
-import { getAuditLogsQuerySchema } from './auditLog.dto.js';
+import { getAuditLogsQuerySchema, getAuditLogStatsQuerySchema } from './auditLog.dto.js';
 import { validateDto } from '../../middlewares/validate.middleware.js';
 import { protect } from '../../middlewares/auth.middleware.js';
 import { authorize, scopeBranch } from '../../middlewares/rbac.middleware.js';
@@ -13,7 +13,7 @@ router.use(protect);
 router.use(authorize(USER_ROLES.SUPER_ADMIN, USER_ROLES.BRANCH_MANAGER));
 router.use(scopeBranch);
 
-router.get('/stats', AuditLogController.getStats);
+router.get('/stats', validateDto(getAuditLogStatsQuerySchema, 'query'), AuditLogController.getStats);
 router.get('/entity/:model/:entityId', AuditLogController.getEntityTimeline);
 router.get('/:id', AuditLogController.getLogById);
 router.get('/', validateDto(getAuditLogsQuerySchema, 'query'), AuditLogController.getLogs);

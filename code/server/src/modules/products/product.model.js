@@ -164,6 +164,8 @@ productSchema.index({ brand: 1 });
 // Multikey Compound Index for fast dynamic filtering
 productSchema.index({ 'attributes.key': 1, 'attributes.value': 1 });
 // Single Index on embedded SKU code
-productSchema.index({ 'skus.sku': 1 });
+productSchema.index({ 'skus.sku': 1 }, {
+  name: 'unique_product_sku', unique: true, partialFilterExpression: { 'skus.sku': { $type: 'string' } }
+});
 
 export const Product = mongoose.model('Product', productSchema);

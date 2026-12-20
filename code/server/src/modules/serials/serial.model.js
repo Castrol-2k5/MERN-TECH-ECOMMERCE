@@ -8,7 +8,8 @@ export const SERIAL_STATUS = {
   SOLD: 'SOLD',
   WARRANTY: 'WARRANTY',
   TRANSIT: 'TRANSIT',
-  DEFECTIVE: 'DEFECTIVE'
+  DEFECTIVE: 'DEFECTIVE',
+  RETIRED: 'RETIRED'
 };
 
 const serialSchema = new Schema(
@@ -60,7 +61,7 @@ const serialSchema = new Schema(
     }
   },
   {
-    timestamps: true,
+    optimisticConcurrency: true, timestamps: true,
     collection: 'serials'
   }
 );
@@ -69,5 +70,9 @@ const serialSchema = new Schema(
 serialSchema.index({ serialNumber: 1 }, { unique: true });
 // Compound Index for POS scanner fast availability check
 serialSchema.index({ branchId: 1, status: 1, productSkuId: 1 });
+
+serialSchema.index({ orderId: 1 });
+serialSchema.index({ status: 1, createdAt: 1 });
+serialSchema.index({ branchId: 1, createdAt: -1 });
 
 export const Serial = mongoose.model('Serial', serialSchema);

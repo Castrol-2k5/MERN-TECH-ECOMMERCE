@@ -1,3 +1,5 @@
+import { formatVND as formatPrice } from '../../utils/formatters.js';
+import { defaultSku as chooseSku } from '../../features/products/utils/defaultSku.js';
 import { useState, useEffect, useMemo } from 'react';
 import { useParams, Link, useNavigate } from 'react-router-dom';
 import { useDispatch } from 'react-redux';
@@ -29,21 +31,25 @@ import Spinner from '../../components/common/Spinner.jsx';
 
 export const ProductDetailPage = () => {
   const { slug } = useParams();
+  return <ProductContent key={slug} slug={slug} />;
+};
+
+const ProductContent = ({ slug }) => {
   const navigate = useNavigate();
   const dispatch = useDispatch();
   const { product, isLoading } = useProductDetail(slug);
 
   const [userSelectedOptions, setUserSelectedOptions] = useState({});
   const [activeTab, setActiveTab] = useState('specs');
-  const [selectedBranch, setSelectedBranch] = useState(null);
+  const [branchChoice, setSelectedBranch] = useState(null);
   const [toastInfo, setToastInfo] = useState(null);
   const [relatedProducts, setRelatedProducts] = useState([]);
-  const [stockSummary, setStockSummary] = useState({ totalStock: null, branches: [] });
+  const [stock, setStockSummary] = useState(null);
   const [productReviews, setProductReviews] = useState([]);
   const [reviewSummary, setReviewSummary] = useState({ totalReviews: 0, avgRating: 0 });
 
   const defaultOptions = useMemo(() => {
-    const defaultSku = product?.skus?.find((s) => s.isDefault) || product?.skus?.[0];
+    const defaultSku = chooseSku(product?.skus);
     if (defaultSku?.options && Object.keys(defaultSku.options).length > 0) {
       return defaultSku.options;
     }
@@ -63,18 +69,22 @@ export const ProductDetailPage = () => {
 
   const matchedSku = useMemo(() => {
     if (!product?.skus || product.skus.length === 0) return null;
-    const defaultSku = product.skus.find((s) => s.isDefault) || product.skus[0];
+    const defaultSku = chooseSku(product.skus);
     if (!product?.options || product.options.length === 0) return defaultSku;
     return (
       product.skus.find((s) => {
-        if (!s.options || Object.keys(s.options).length === 0) return false;
+      if (s.isActive === false || !s.options || Object.keys(s.options).length === 0) return false;
         return Object.entries(selectedOptions).every(([k, v]) => s.options[k] === v);
       }) || null
     );
   }, [product, selectedOptions]);
 
   const isVariantAvailable = Boolean(matchedSku);
-  const activeSku = matchedSku || product?.skus?.find((s) => s.isDefault) || product?.skus?.[0];
+  const activeSku = matchedSku || chooseSku(product?.skus);
+  const stockSummary = stock?.skuId && stock.skuId === matchedSku?._id
+    ? stock : { totalStock: null, branches: [] };
+  const selectedBranch = stockSummary.branches.find((b) => b.branchId === branchChoice?.branchId);
+  const canReserve = Boolean(selectedBranch?.quantity > 0 && isVariantAvailable);
 
   const currentPrice =
     activeSku?.salePrice && activeSku.salePrice > 0
@@ -105,12 +115,6 @@ export const ProductDetailPage = () => {
     }));
   };
 
-  const formatPrice = (val) => {
-    return new Intl.NumberFormat('vi-VN', {
-      style: 'currency',
-      currency: 'VND',
-    }).format(val || 0);
-  };
 
   const showToast = (title, subtitle) => {
     setToastInfo({ title, subtitle });
@@ -146,7 +150,7 @@ export const ProductDetailPage = () => {
   };
 
   const handleReserveClickCollect = () => {
-    if (!product || !isVariantAvailable || isOutOfStockAllBranches) return;
+    if (!canReserve || isOutOfStockAllBranches) return;
     const effectiveBranch =
       selectedBranch ||
       (stockSummary.branches || []).find((b) => Number(b.quantity || 0) > 0) ||
@@ -173,6 +177,7 @@ export const ProductDetailPage = () => {
             address: effectiveBranch.address || '',
           })
         );
+        window.dispatchEvent(new Event('techone-branch-changed'));
       } catch {
         // ignore
       }
@@ -405,7 +410,7 @@ export const ProductDetailPage = () => {
 
             <button
               onClick={handleReserveClickCollect}
-              disabled={!isVariantAvailable || isOutOfStockAllBranches}
+              disabled={!canReserve || isOutOfStockAllBranches}
               className="py-3.5 px-6 rounded-2xl bg-white hover:bg-blue-50 text-blue-600 border-2 border-blue-600 font-black text-sm flex flex-col items-center justify-center transition-all cursor-pointer shadow-xs disabled:opacity-50 disabled:cursor-not-allowed"
             >
               <span>ĐẶT GIỮ HÀNG (CLICK & COLLECT)</span>
@@ -442,12 +447,15 @@ export const ProductDetailPage = () => {
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start mb-12">
         <div className="lg:col-span-7">
-          <MultiBranchStockBox
-            skuId={activeSku?._id || product.skus?.[0]?._id}
-            selectedBranchId={selectedBranch?.branchId}
-            onSelectBranch={setSelectedBranch}
-            onStockSummaryChange={setStockSummary}
-          />
+          {matchedSku?._id && (
+            <MultiBranchStockBox
+              key={matchedSku._id}
+              skuId={matchedSku._id}
+              selectedBranchId={branchChoice?.branchId}
+              onSelectBranch={setSelectedBranch}
+              onStockSummaryChange={setStockSummary}
+            />
+          )}
         </div>
 
         <div className="lg:col-span-5 bg-white rounded-2xl border border-slate-200/80 p-5 space-y-4 shadow-xs">

@@ -1,8 +1,8 @@
+import { formatVND as formatPrice } from '../../../utils/formatters.js';
 import { useMemo } from 'react';
 import { Package, Hash, AlertTriangle, Info, Layers } from 'lucide-react';
 
 export const PosProductCatalog = ({ products = [], onSelectProduct, onViewSpec, loading = false }) => {
-  const formatPrice = (p) => new Intl.NumberFormat('vi-VN', { style: 'currency', currency: 'VND' }).format(p || 0);
 
   // Gom nhóm các SKU cùng một sản phẩm thành 1 thẻ sản phẩm chung
   const groupedProducts = useMemo(() => {

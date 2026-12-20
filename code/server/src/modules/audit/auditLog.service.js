@@ -1,3 +1,4 @@
+import { currentSession } from '../../config/transaction.js';
 import { AuditLog, AUDIT_ACTIONS, AUDIT_SEVERITY } from './auditLog.model.js';
 import { AppError } from '../../utils/appError.js';
 
@@ -114,7 +115,7 @@ export class AuditLogService {
     context = {},
     status = 'SUCCESS',
     errorMessage = null,
-    session = null
+    session = currentSession()
   }) {
     const executeWrite = async () => {
       try {

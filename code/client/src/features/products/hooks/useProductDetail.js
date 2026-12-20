@@ -8,19 +8,21 @@ export const useProductDetail = (slug) => {
 
   useEffect(() => {
     if (!slug) return;
+    let cancelled = false;
     const fetchDetail = async () => {
       setIsLoading(true);
       setError(null);
       try {
         const data = await productService.getProductBySlug(slug);
-        setProduct(data);
+        if (!cancelled) setProduct(data);
       } catch (err) {
-        setError(err);
+        if (!cancelled) setError(err);
       } finally {
-        setIsLoading(false);
+        if (!cancelled) setIsLoading(false);
       }
     };
     fetchDetail();
+    return () => { cancelled = true; };
   }, [slug]);
 
   return { product, isLoading, error };

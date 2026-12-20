@@ -1,4 +1,4 @@
-import crypto from 'crypto';
+import { docCode } from '../../utils/docCode.js';
 import mongoose from 'mongoose';
 import { PosShift, SHIFT_STATUS, VOUCHER_TYPES, NON_OPEX_CASH_OUT_CATEGORIES } from './posShift.model.js';
 import { Order, ORDER_STATUS, PAYMENT_METHODS } from '../orders/order.model.js';
@@ -45,9 +45,7 @@ export class PosShiftService {
 
     const openingBalance = Number(payload.openingBalance) || 0;
     const now = new Date();
-    const dateStr = `${now.getFullYear()}${String(now.getMonth() + 1).padStart(2, '0')}${String(now.getDate()).padStart(2, '0')}`;
-    const randomSuffix = crypto.randomBytes(2).toString('hex').toUpperCase();
-    const shiftCode = `SHF-${dateStr}-${randomSuffix}`;
+    const shiftCode = docCode('SHF', now);
 
     const shift = await PosShift.create({
       shiftCode,
@@ -83,7 +81,11 @@ export class PosShiftService {
       }
     });
 
-    await RosterService.autoCheckInTodayShift(currentUser, meta);
+    try {
+      await RosterService.autoCheckInTodayShift(currentUser, meta);
+    } catch (error) {
+      console.warn('Không thể tự chấm công', error.message);
+    }
 
     return shift;
   }
@@ -92,7 +94,14 @@ export class PosShiftService {
    * Lấy ca hiện tại của thu ngân hoặc chi nhánh
    */
   static async getCurrentShift(currentUser, query = {}) {
-    const branchId = query.branchId || currentUser.branchId;
+    const branchId =
+      currentUser.role === USER_ROLES.SUPER_ADMIN
+        ? query.branchId || currentUser.branchId
+        : currentUser.branchId;
+
+    if (currentUser.role !== USER_ROLES.SUPER_ADMIN && !branchId) {
+      throw new AppError('Tài khoản chưa được gán chi nhánh làm việc.', 403, 'BRANCH_REQUIRED');
+    }
 
     // Tìm ca mở của chính thu ngân này trước
     let currentShift = await PosShift.findOne({
@@ -147,7 +156,7 @@ export class PosShiftService {
   static async resolveOpenShiftId(branchId, cashierId) {
     if (cashierId) {
       const ownShift = await PosShift.findOne({
-        cashierId,
+        branchId, cashierId,
         status: SHIFT_STATUS.OPEN
       }).select('_id').lean();
       if (ownShift) return ownShift._id;
@@ -257,7 +266,12 @@ export class PosShiftService {
 
     PosShiftService.recalculateExpectedBalance(shift);
 
-    await shift.save();
+    const saved = await PosShift.findOneAndUpdate(
+      { _id: shiftId, status: SHIFT_STATUS.OPEN, __v: shift.__v, expectedEndingBalance: currentExpected },
+      { ...shift.getChanges(), $inc: { __v: 1 } },
+      { new: true, runValidators: true }
+    );
+    if (!saved) throw new AppError('Số dư hoặc trạng thái ca đã thay đổi. Vui lòng tải lại.', 409, 'SHIFT_CHANGED');
 
     AuditLogService.record({
       actor: currentUser,
@@ -279,7 +293,7 @@ export class PosShiftService {
     });
 
 
-    return shift;
+    return saved;
   }
 
   /**
@@ -330,8 +344,7 @@ export class PosShiftService {
     }
 
     const now = new Date();
-    const dateStr = `${now.getFullYear()}${String(now.getMonth() + 1).padStart(2, '0')}${String(now.getDate()).padStart(2, '0')}`;
-    const voucherCode = `VCH-${dateStr}-${crypto.randomBytes(2).toString('hex').toUpperCase()}`;
+    const voucherCode = docCode('VCH', now);
 
     shift.cashVouchers.push({
       voucherCode,
@@ -346,7 +359,12 @@ export class PosShiftService {
     });
 
     const newExpected = PosShiftService.recalculateExpectedBalance(shift);
-    await shift.save();
+    const saved = await PosShift.findOneAndUpdate(
+      { _id: shiftId, status: SHIFT_STATUS.OPEN, __v: shift.__v, expectedEndingBalance: currentExpected },
+      { ...shift.getChanges(), $inc: { __v: 1 } },
+      { new: true, runValidators: true }
+    );
+    if (!saved) throw new AppError('Số dư hoặc trạng thái ca đã thay đổi. Vui lòng tải lại.', 409, 'SHIFT_CHANGED');
 
     AuditLogService.record({
       actor: currentUser,
@@ -376,7 +394,7 @@ export class PosShiftService {
     });
 
 
-    return shift;
+    return saved;
   }
 
   /**
@@ -442,7 +460,12 @@ export class PosShiftService {
       shift.approvedById = currentUser.id;
     }
 
-    await shift.save();
+    const saved = await PosShift.findOneAndUpdate(
+      { _id: shiftId, status: SHIFT_STATUS.OPEN, __v: shift.__v, expectedEndingBalance: expected },
+      { ...shift.getChanges(), $inc: { __v: 1 } },
+      { new: true, runValidators: true }
+    );
+    if (!saved) throw new AppError('Số dư hoặc trạng thái ca đã thay đổi. Vui lòng tải lại.', 409, 'SHIFT_CHANGED');
 
     AuditLogService.record({
       actor: currentUser,
@@ -471,7 +494,7 @@ export class PosShiftService {
     });
 
 
-    return shift;
+    return saved;
   }
 
   /**
@@ -544,7 +567,7 @@ export class PosShiftService {
     }
 
     const pageNum = Math.max(1, Number(page) || 1);
-    const limitNum = Math.max(1, Number(limit) || 20);
+    const limitNum = Math.min(100, Math.max(1, Number(limit) || 20));
     const skip = (pageNum - 1) * limitNum;
 
     const [shifts, total, summaryDocs, cashierIds] = await Promise.all([
@@ -640,7 +663,7 @@ export class PosShiftService {
     const cashOrdersSummary = { count: 0, totalAmount: 0 };
 
     for (const ord of orders) {
-      if (ord.orderStatus === ORDER_STATUS.CANCELLED) continue;
+      if (ord.orderStatus === ORDER_STATUS.CANCELLED || ord.paymentStatus !== 'PAID') continue;
       const net = Math.max(0, Number(ord.totalAmount || 0) - Number(ord.refundedAmount || 0));
       if (ord.paymentMethod === PAYMENT_METHODS.BANK_TRANSFER) {
         bankTransferSummary.count += 1;
@@ -674,18 +697,16 @@ export class PosShiftService {
       filter.branchId = query.branchId;
     }
 
-    const [openShifts, unresolvedShifts] = await Promise.all([
+    const unresolved = { ...filter, status: SHIFT_STATUS.CLOSED, discrepancy: { $ne: 0 },
+      'discrepancyResolution.status': { $ne: 'RESOLVED' } };
+    const [unresolvedDiscrepancyCount, openShifts, unresolvedShifts] = await Promise.all([
+      PosShift.countDocuments(unresolved),
       PosShift.find({ ...filter, status: SHIFT_STATUS.OPEN })
         .sort({ openedAt: -1 })
         .populate('branchId', 'name branchCode')
         .populate('cashierId', 'fullName email phone')
         .lean(),
-      PosShift.find({
-        ...filter,
-        status: SHIFT_STATUS.CLOSED,
-        discrepancy: { $ne: 0 },
-        'discrepancyResolution.status': { $ne: 'RESOLVED' }
-      })
+      PosShift.find(unresolved)
         .sort({ closedAt: -1 })
         .limit(10)
         .populate('branchId', 'name branchCode')
@@ -702,7 +723,7 @@ export class PosShiftService {
       openShiftsCount: openShifts.length,
       totalLiveCashInDrawers,
       openShifts,
-      unresolvedDiscrepancyCount: unresolvedShifts.length,
+      unresolvedDiscrepancyCount,
       unresolvedShifts
     };
   }

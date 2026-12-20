@@ -402,7 +402,7 @@ export const HqSupplyChainPage = () => {
 
       {toastMsg && (
         <div
-          className={`p-3 rounded-xl border text-xs font-semibold flex items-center justify-between ${
+          className={`fixed top-6 right-6 z-[100] max-w-md shadow-lg p-3 rounded-xl border text-xs font-semibold flex items-center justify-between ${
             toastMsg.type === 'success'
               ? 'bg-emerald-950/70 border-emerald-500/40 text-emerald-300'
               : 'bg-rose-950/70 border-rose-500/40 text-rose-300'

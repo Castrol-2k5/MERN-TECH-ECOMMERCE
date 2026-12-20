@@ -1,4 +1,4 @@
-import apiClient from '../../../services/api';
+import apiClient from '../../../services/axiosClient.js';
 
 export const auditLogService = {
   getLogs: async (params = {}) => {

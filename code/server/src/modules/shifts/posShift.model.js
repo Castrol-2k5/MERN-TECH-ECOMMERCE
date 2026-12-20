@@ -38,7 +38,7 @@ const cashVoucherSchema = new Schema(
     type: { type: String, enum: Object.values(VOUCHER_TYPES), required: true },
     category: { type: String, trim: true, default: 'Chi phí vận hành quầy' },
     isOpex: { type: Boolean, default: true },
-    amount: { type: Number, required: true, min: [1000, 'Số tiền phiếu thu/chi tối thiểu 1.000 ₫'] },
+    amount: { type: Number, required: true, min: 1 },
     reason: { type: String, required: true, trim: true },
     performedAt: { type: Date, default: Date.now },
     performedById: { type: Schema.Types.ObjectId, ref: 'User' },
@@ -196,5 +196,8 @@ const posShiftSchema = new Schema(
 posShiftSchema.index({ branchId: 1, status: 1 });
 posShiftSchema.index({ cashierId: 1, status: 1 });
 posShiftSchema.index({ createdAt: -1 });
+
+posShiftSchema.index({ branchId: 1, status: 1, openedAt: -1 });
+posShiftSchema.index({ status: 1, closedAt: -1 });
 
 export const PosShift = mongoose.model('PosShift', posShiftSchema);

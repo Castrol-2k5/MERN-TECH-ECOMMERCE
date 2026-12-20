@@ -1,6 +1,6 @@
+import { formatVND as formatVnd } from '../../../utils/formatters.js';
 import { X, Printer, FileText } from 'lucide-react';
 
-const formatVnd = (n) => `${Number(n || 0).toLocaleString('vi-VN')} ₫`;
 
 const STATUS_LABEL = {
   DRAFT: 'Nháp',

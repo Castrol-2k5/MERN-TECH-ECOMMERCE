@@ -150,9 +150,9 @@ export const ProfilePage = () => {
         setLoading(true);
         const data = await userService.getMyProfile();
         if (!ignore && data) {
-          setFullName(data.fullName || authUser?.fullName || '');
-          setPhone(data.phone || authUser?.phone || '');
-          setEmail(data.email || authUser?.email || '');
+          setFullName(data.fullName || '');
+          setPhone(data.phone || '');
+          setEmail(data.email || '');
           const rawAddresses = Array.isArray(data.addresses) ? data.addresses : [];
           if (rawAddresses.length === 0 && data.address) {
             setAddresses([
@@ -181,7 +181,7 @@ export const ProfilePage = () => {
     return () => {
       ignore = true;
     };
-  }, [authUser]);
+  }, [authUser?._id]);
 
   // Load Purchased Devices for E-Warranty Tab
   useEffect(() => {
@@ -339,6 +339,11 @@ export const ProfilePage = () => {
     }
 
     if (editingAddressIndex !== null) {
+      const original = addresses[editingAddressIndex];
+      if (original.address?.trim() === newEntry.address && original.lat != null && original.lng != null) {
+        newEntry.lat = original.lat;
+        newEntry.lng = original.lng;
+      }
       updatedList[editingAddressIndex] = newEntry;
     } else {
       // If first address, automatically make it default

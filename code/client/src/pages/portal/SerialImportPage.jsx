@@ -12,7 +12,7 @@ import SerialBatchImportCard from '../../features/inventory/components/SerialBat
 import SerialParserTextarea from '../../features/inventory/components/SerialParserTextarea';
 import ImportSummaryModal from '../../features/inventory/components/ImportSummaryModal';
 import ExcelBulkImportPanel from '../../features/inventory/components/ExcelBulkImportPanel';
-import apiClient from '../../services/api';
+import apiClient from '../../services/axiosClient.js';
 import branchService from '../../features/branches/services/branchService';
 import productService from '../../features/products/services/productService';
 import inventoryService from '../../features/inventory/services/inventoryService';

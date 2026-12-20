@@ -1,4 +1,4 @@
-import apiClient from '../../../services/api';
+import apiClient from '../../../services/axiosClient.js';
 
 export const posService = {
   // Quét barcode (có thể là Serial/IMEI cụ thể hoặc mã SKU sản phẩm)
@@ -6,7 +6,7 @@ export const posService = {
     const clean = String(barcode).trim();
 
     try {
-      const res = await apiClient.get(`/serials/scan/${encodeURIComponent(clean)}`);
+      const res = await apiClient.get(`/serials/scan/${encodeURIComponent(clean)}`, { params: { branchId: branchId || undefined } });
       const data = res?.data || res;
 
       if (data && data.serialNumber) {

@@ -1,8 +1,8 @@
+import { formatVND as formatVnd } from '../../../utils/formatters.js';
 import { useEffect, useMemo, useState } from 'react';
 import { X, Search, RotateCcw, RefreshCw, AlertCircle, ArrowRight } from 'lucide-react';
 import { orderService } from '../../orders/services/orderService.js';
 
-const formatVnd = (n) => `${Number(n || 0).toLocaleString('vi-VN')} ₫`;
 
 export const PosReturnOrdersModal = ({ isOpen, onClose, branchId, onSelectOrderToTab }) => {
   const [orders, setOrders] = useState([]);

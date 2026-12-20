@@ -1,4 +1,4 @@
-import axiosClient from '../../../services/axiosClient.js';
+import axiosClient, { sessionVersion } from '../../../services/axiosClient.js';
 
 const toSyncPayload = (items = [], branchId = undefined) => {
   const cleanItems = (items || [])
@@ -16,21 +16,36 @@ const toSyncPayload = (items = [], branchId = undefined) => {
   return payload;
 };
 
+let pendingWrite = Promise.resolve();
+function enqueue(write) {
+  const session = sessionVersion();
+  const next = pendingWrite.then(async () => {
+    const result = await write({ sessionVersion: session });
+    if (session !== sessionVersion()) throw new Error('Phiên đăng nhập đã thay đổi.');
+    return result;
+  });
+  pendingWrite = next.catch(() => {});
+  return next;
+}
+
 export const cartService = {
   getMyCart: async (branchId = null) => {
+    const session = sessionVersion();
+    await pendingWrite;
     const res = await axiosClient.get('/cart', {
+      sessionVersion: session,
       params: branchId ? { branchId } : {},
     });
     return res?.data?.cart || null;
   },
 
   mergeCart: async (items = [], branchId = undefined) => {
-    const res = await axiosClient.post('/cart/merge', toSyncPayload(items, branchId));
+    const res = await enqueue(config => axiosClient.post('/cart/merge', toSyncPayload(items, branchId), config));
     return res?.data?.cart || null;
   },
 
   syncCart: async (items = [], branchId = undefined) => {
-    const res = await axiosClient.put('/cart', toSyncPayload(items, branchId));
+    const res = await enqueue(config => axiosClient.put('/cart', toSyncPayload(items, branchId), config));
     return res?.data?.cart || null;
   },
 

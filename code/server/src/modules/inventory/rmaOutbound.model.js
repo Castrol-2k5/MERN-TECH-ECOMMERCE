@@ -93,7 +93,7 @@ const rmaOutboundSchema = new Schema(
     }
   },
   {
-    timestamps: true,
+    optimisticConcurrency: true, timestamps: true,
     collection: 'rma_outbounds'
   }
 );

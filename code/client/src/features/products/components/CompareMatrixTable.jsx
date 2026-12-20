@@ -1,3 +1,5 @@
+import { formatVND as formatPrice } from '../../../utils/formatters.js';
+import { defaultSku } from '../utils/defaultSku.js';
 import { useMemo } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
 import { Link } from 'react-router-dom';
@@ -50,12 +52,6 @@ export const CompareMatrixTable = ({ onAddProductClick }) => {
   const dispatch = useDispatch();
   const { products, highlightDifferences } = useSelector((state) => state.compare);
 
-  const formatPrice = (val) => {
-    return new Intl.NumberFormat('vi-VN', {
-      style: 'currency',
-      currency: 'VND',
-    }).format(val || 0);
-  };
 
   // Trích xuất danh sách thuộc tính động từ Sản phẩm 1 (Anchor Product) & Category attributeKeys
   const attributesList = useMemo(() => {
@@ -66,6 +62,7 @@ export const CompareMatrixTable = ({ onAddProductClick }) => {
 
     // 1. Thêm từ attributeKeys của danh mục (nếu có)
     const categoryKeys =
+      products[0]?.categoryObj?.attributeKeys ||
       products[0]?.categoryId?.attributeKeys ||
       products[0]?.category?.attributeKeys ||
       [];
@@ -117,7 +114,7 @@ export const CompareMatrixTable = ({ onAddProductClick }) => {
   const handleAddToCart = (product) => {
     const item = createCartItem({
       product,
-      activeSku: product.skus?.[0],
+      activeSku: defaultSku(product.skus),
       quantity: 1,
     });
     dispatch(addToCart(item));
@@ -125,9 +122,9 @@ export const CompareMatrixTable = ({ onAddProductClick }) => {
 
   const checkRowHasDifferences = (key) => {
     if (products.length <= 1) return false;
-    const firstVal = (products[0]?.attributes?.[key] || '').toString().trim();
+    const firstVal = (readAttribute(products[0], key) || '').toString().trim();
     return products.some(
-      (p) => (p.attributes?.[key] || '').toString().trim() !== firstVal
+      (p) => (readAttribute(p, key) || '').toString().trim() !== firstVal
     );
   };
 
@@ -252,7 +249,7 @@ export const CompareMatrixTable = ({ onAddProductClick }) => {
                     </td>
 
                     {products.map((product) => {
-                      const value = product.attributes?.[attr.key] || '—';
+                      const value = readAttribute(product, attr.key) || '—';
                       return (
                         <td
                           key={product._id || product.id}
@@ -280,3 +277,9 @@ export const CompareMatrixTable = ({ onAddProductClick }) => {
 };
 
 export default CompareMatrixTable;
+
+function readAttribute(product, key) {
+  const match = Object.entries(product?.attributes || {}).find(([name]) =>
+    name.trim().toLowerCase() === key.trim().toLowerCase());
+  return match?.[1];
+}

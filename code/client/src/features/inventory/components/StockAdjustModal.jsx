@@ -2,7 +2,10 @@ import { useState } from 'react';
 import { useSelector } from 'react-redux';
 import { X, SlidersHorizontal, AlertCircle, Plus, Minus, Check } from 'lucide-react';
 
-export const StockAdjustModal = ({ isOpen, onClose, item, onSubmit }) => {
+export const StockAdjustModal = (props) => props.isOpen
+  ? <Form key={props.item?.productSkuId} {...props} /> : null;
+
+const Form = ({ isOpen, onClose, item, onSubmit }) => {
   const authUser = useSelector((state) => state.auth?.user);
   const [adjustmentType, setAdjustmentType] = useState('INCREASE'); // 'INCREASE' | 'DECREASE'
   const [delta, setDelta] = useState(1);

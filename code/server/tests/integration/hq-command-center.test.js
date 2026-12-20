@@ -5,7 +5,6 @@ import { setupTestDB } from '../setup.js';
 import { User, USER_ROLES } from '../../src/modules/users/user.model.js';
 import { Branch, BRANCH_REGIONS } from '../../src/modules/branches/branch.model.js';
 import { Category } from '../../src/modules/categories/category.model.js';
-import { Product } from '../../src/modules/products/product.model.js';
 import { BranchInventory } from '../../src/modules/inventory/inventory.model.js';
 import { Serial, SERIAL_STATUS } from '../../src/modules/serials/serial.model.js';
 import { PosShift, SHIFT_STATUS } from '../../src/modules/shifts/posShift.model.js';
@@ -15,7 +14,6 @@ import { AuditLog, AUDIT_ACTIONS } from '../../src/modules/audit/auditLog.model.
 setupTestDB();
 
 describe('HQ Chain Director Wave 1: Scalability, SKU Cost Price Security & Command Center', () => {
-  let hqBranch;
   let branchQ1;
   let category;
   let product;
@@ -26,7 +24,7 @@ describe('HQ Chain Director Wave 1: Scalability, SKU Cost Price Security & Comma
   let staffUser;
 
   beforeEach(async () => {
-    hqBranch = await Branch.create({
+    await Branch.create({
       branchCode: 'BR-HQ',
       name: 'Kho Tổng Trung Tâm HQ',
       address: '01 Lê Duẩn, Quận 1, TP.HCM',

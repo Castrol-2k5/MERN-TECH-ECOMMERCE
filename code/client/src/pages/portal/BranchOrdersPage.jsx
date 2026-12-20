@@ -1,3 +1,9 @@
+import ExchangePriceComparison from '../../features/orders/components/ExchangePriceComparison.jsx';
+import ExchangeSerialPicker from '../../features/orders/components/ExchangeSerialPicker.jsx';
+import VoidOrderModal from '../../features/orders/components/VoidOrderModal.jsx';
+import CancelOrderModal from '../../features/orders/components/CancelOrderModal.jsx';
+import { formatVND } from '../../utils/formatters.js';
+import { confirmAction } from '../../components/common/confirm.js';
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import { useSelector } from 'react-redux';
 import { useNavigate, useSearchParams } from 'react-router-dom';
@@ -37,10 +43,8 @@ import Toast from '../../components/common/Toast';
 import DataTablePagination from '../../components/common/DataTablePagination';
 import PickPackSlipModal from '../../features/orders/components/PickPackSlipModal.jsx';
 import OrderSerialAssignDrawer from '../../features/orders/components/OrderSerialAssignDrawer.jsx';
-import approvalService from '../../features/approvals/services/approvalService.js';
 import { Printer, Ban } from 'lucide-react';
 
-const formatVND = (val) => `${Number(val || 0).toLocaleString('vi-VN')} ₫`;
 
 const ORDER_STATUS_META = {
   PENDING: {
@@ -187,7 +191,25 @@ export const BranchOrdersPage = () => {
   }, []);
 
   const ordersRequest = useMemo(() => {
-    const params = { limit: 500 };
+    const params = {
+      limit: pageSize, page: currentPage, includeStats: true, search: searchQuery.trim(),
+      paymentStatus: paymentStatusFilter, paymentMethod: paymentMethodFilter, staffId: staffFilter,
+      missingSerialOnly
+    };
+    const interval = (year, firstMonth, months) => {
+      const iso = (month, day) => new Date(Date.UTC(year, month, day)).toISOString().slice(0, 10);
+      params.from = iso(firstMonth, 1);
+      params.to = iso(firstMonth + months, 0);
+    };
+    if (timeMode === 'TODAY') params.from = params.to = todayStr;
+    if (timeMode === 'DAY') params.from = params.to = filterDate;
+    if (timeMode === 'MONTH' && filterMonth) {
+      const [year, month] = filterMonth.split('-').map(Number);
+      interval(year, month - 1, 1);
+    }
+    if (timeMode === 'QUARTER') interval(filterYear, (filterQuarter - 1) * 3, 3);
+    if (timeMode === 'YEAR') interval(filterYear, 0, 12);
+    if (timeMode === 'RANGE') Object.assign(params, { from: dateFrom, to: dateTo });
     if (isSuperAdmin && selectedBranchId) {
       params.branchId = selectedBranchId;
     }
@@ -201,7 +223,9 @@ export const BranchOrdersPage = () => {
       params.orderStatus = orderStatusFilter;
     }
     return { params, refreshCount };
-  }, [isSuperAdmin, selectedBranchId, orderTypeFilter, orderStatusFilter, refreshCount]);
+  }, [isSuperAdmin, selectedBranchId, orderTypeFilter, orderStatusFilter, refreshCount,
+    currentPage, pageSize, searchQuery, paymentMethodFilter, paymentStatusFilter, staffFilter,
+    missingSerialOnly, timeMode, todayStr, filterDate, filterMonth, filterYear, filterQuarter, dateFrom, dateTo]);
 
   const isLoading = ordersResult?.request !== ordersRequest;
   const errorMessage = isLoading ? '' : ordersResult.error;
@@ -210,10 +234,10 @@ export const BranchOrdersPage = () => {
     let active = true;
     const loadOrders = async () => {
       try {
-        const list = await orderService.getBranchOrders(ordersRequest.params);
+        const { orders, meta, stats } = await orderService.getBranchOrdersPaginated(ordersRequest.params);
         if (!active) return;
-        setOrders(Array.isArray(list) ? list : []);
-        setOrdersResult({ request: ordersRequest, error: '' });
+        setOrders(orders);
+        setOrdersResult({ request: ordersRequest, error: '', meta, stats });
       } catch (err) {
         if (!active) return;
         setOrdersResult({
@@ -224,8 +248,9 @@ export const BranchOrdersPage = () => {
         });
       }
     };
-    loadOrders();
+    const timer = setTimeout(loadOrders, 180);
     return () => {
+      clearTimeout(timer);
       active = false;
     };
   }, [ordersRequest]);
@@ -237,18 +262,8 @@ export const BranchOrdersPage = () => {
     setCurrentPage(1);
   };
 
-  const staffOptions = useMemo(() => {
-    const map = new Map();
-    orders.forEach((o) => {
-      if (o.staffId?._id) {
-        map.set(String(o.staffId._id), {
-          id: String(o.staffId._id),
-          name: o.staffId.fullName || o.staffId.email || 'Nhân viên'
-        });
-      }
-    });
-    return Array.from(map.values()).sort((a, b) => a.name.localeCompare(b.name, 'vi'));
-  }, [orders]);
+  const staffOptions = (ordersResult?.stats?.staff || []).map((staff) =>
+    ({ id: staff._id, name: staff.fullName || 'Nhân viên' })).sort((a, b) => a.name.localeCompare(b.name, 'vi'));
 
   const yearOptions = useMemo(() => {
     const years = new Set([currentYearNum, currentYearNum - 1, currentYearNum - 2]);
@@ -260,84 +275,7 @@ export const BranchOrdersPage = () => {
     return Array.from(years).sort((a, b) => b - a);
   }, [orders, currentYearNum]);
 
-  const filteredOrders = useMemo(() => {
-    const q = searchQuery.trim().toLowerCase();
-    return orders.filter((o) => {
-      // 1. Time filter
-      if (timeMode !== 'ALL' && o.createdAt) {
-        const d = new Date(o.createdAt);
-        const dStr = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-        const mStr = dStr.slice(0, 7);
-        const qNum = Math.floor(d.getMonth() / 3) + 1;
-        const yNum = d.getFullYear();
-
-        if (timeMode === 'TODAY' && dStr !== todayStr) return false;
-        if (timeMode === 'DAY' && filterDate && dStr !== filterDate) return false;
-        if (timeMode === 'MONTH' && filterMonth && mStr !== filterMonth) return false;
-        if (timeMode === 'QUARTER' && (yNum !== Number(filterYear) || qNum !== Number(filterQuarter))) return false;
-        if (timeMode === 'YEAR' && yNum !== Number(filterYear)) return false;
-        if (timeMode === 'RANGE') {
-          if (dateFrom && dStr < dateFrom) return false;
-          if (dateTo && dStr > dateTo) return false;
-        }
-      } else if (timeMode !== 'ALL' && !o.createdAt) {
-        return false;
-      }
-
-      // 2. Staff filter
-      if (staffFilter === 'UNASSIGNED' && o.staffId?._id) return false;
-      if (staffFilter !== 'ALL' && staffFilter !== 'UNASSIGNED' && String(o.staffId?._id || '') !== staffFilter) {
-        return false;
-      }
-
-      // 3. Payment status & method
-      if (paymentStatusFilter !== 'ALL' && o.paymentStatus !== paymentStatusFilter) return false;
-      if (paymentMethodFilter !== 'ALL' && o.paymentMethod !== paymentMethodFilter) return false;
-
-      // 4. Missing Serial filter
-      if (missingSerialOnly) {
-        const items = Array.isArray(o.items) ? o.items : [];
-        const totalQty = items.reduce((s, it) => s + (Number(it.quantity) || 1), 0);
-        const assignedCount = items.reduce(
-          (s, it) => s + (Array.isArray(it.serialsAssigned) ? it.serialsAssigned.length : 0),
-          0
-        );
-        if (assignedCount >= totalQty) return false;
-      }
-
-      // 5. Text search (code, customer, phone, serial)
-      if (q) {
-        const serialMatch = (o.items || []).some((it) =>
-          (it.serialsAssigned || []).some((sn) => String(sn).toLowerCase().includes(q))
-        );
-        const matchCode = o.orderCode?.toLowerCase().includes(q);
-        const matchName =
-          o.customerInfo?.fullName?.toLowerCase().includes(q) ||
-          o.shippingAddress?.fullName?.toLowerCase().includes(q);
-        const matchPhone =
-          o.customerInfo?.phone?.toLowerCase().includes(q) ||
-          o.shippingAddress?.phone?.toLowerCase().includes(q);
-        if (!matchCode && !matchName && !matchPhone && !serialMatch) return false;
-      }
-
-      return true;
-    });
-  }, [
-    orders,
-    searchQuery,
-    timeMode,
-    todayStr,
-    filterDate,
-    filterMonth,
-    filterQuarter,
-    filterYear,
-    dateFrom,
-    dateTo,
-    staffFilter,
-    paymentStatusFilter,
-    paymentMethodFilter,
-    missingSerialOnly
-  ]);
+  const filteredOrders = orders;
 
   const hasActiveFilters =
     orderTypeFilter !== 'ALL' ||
@@ -361,10 +299,7 @@ export const BranchOrdersPage = () => {
     setCurrentPage(1);
   };
 
-  const paginatedOrders = useMemo(() => {
-    const startIndex = (currentPage - 1) * pageSize;
-    return filteredOrders.slice(startIndex, startIndex + pageSize);
-  }, [filteredOrders, currentPage, pageSize]);
+  const paginatedOrders = orders;
 
   const currentBranchName = useMemo(() => {
     if (authUser?.branch?.name) return authUser.branch.name;
@@ -372,15 +307,7 @@ export const BranchOrdersPage = () => {
     return found?.name || 'Chi nhánh của bạn';
   }, [authUser, branches, userBranchId]);
 
-  const stats = useMemo(() => {
-    const totalCount = filteredOrders.length;
-    const posCount = filteredOrders.filter((o) => o.orderType === 'POS_STORE').length;
-    const b2cCount = filteredOrders.filter((o) => o.orderType === 'B2C_ONLINE').length;
-    const totalRevenue = filteredOrders
-      .filter((o) => o.orderStatus !== 'CANCELLED')
-      .reduce((sum, o) => sum + (Number(o.totalAmount) || 0), 0);
-    return { totalCount, posCount, b2cCount, totalRevenue };
-  }, [filteredOrders]);
+  const stats = ordersResult?.stats || { totalCount: 0, posCount: 0, b2cCount: 0, totalRevenue: 0 };
 
   const handleInspectSerial = async (serialNumber) => {
     if (!serialNumber) return;
@@ -402,7 +329,7 @@ export const BranchOrdersPage = () => {
   };
 
   const handleRecordCancelledRefund = async (order) => {
-    const reference = window.prompt(`Chỉ xác nhận sau khi đã hoàn ${formatVND(order.totalAmount)} cho khách. Nhập mã chứng từ hoàn tiền:`)?.trim();
+    const reference = await confirmAction(`Chỉ xác nhận sau khi đã hoàn ${formatVND(order.totalAmount)} cho khách. Nhập mã chứng từ hoàn tiền:`, 'reference');
     if (!reference) return;
     setActionLoading(true);
     try {
@@ -463,7 +390,20 @@ export const BranchOrdersPage = () => {
     }
   };
 
-  const handleExportCsv = () => {
+  const handleExportCsv = async () => {
+    const allOrders = [];
+    try {
+      let page = 1;
+      let pages;
+      do {
+        const data = await orderService.getBranchOrdersPaginated({ ...ordersRequest.params, includeStats: false, page, limit: 100 });
+        allOrders.push(...data.orders);
+        pages = data.meta.totalPages;
+      } while (++page <= pages);
+    } catch (error) {
+      showToast('error', 'Không thể xuất đơn hàng', error.message);
+      return;
+    }
     if (!filteredOrders || filteredOrders.length === 0) return;
     const headers = [
       'Mã đơn',
@@ -479,7 +419,7 @@ export const BranchOrdersPage = () => {
       'Trạng thái đơn',
       'Serial xuất'
     ];
-    const rows = filteredOrders.map((o) => {
+    const rows = allOrders.map((o) => {
       const serialList = (o.items || []).flatMap((it) => it.serialsAssigned || []).join(' | ');
       return [
         o.orderCode,
@@ -1469,9 +1409,9 @@ export const BranchOrdersPage = () => {
         {/* Pagination */}
         <DataTablePagination
           currentPage={currentPage}
-          totalPages={Math.ceil(filteredOrders.length / pageSize) || 1}
+          totalPages={ordersResult?.meta?.totalPages || 1}
           pageSize={pageSize}
-          totalItems={filteredOrders.length}
+          totalItems={ordersResult?.meta?.total || 0}
           onPageChange={setCurrentPage}
           onPageSizeChange={(newSize) => {
             setPageSize(newSize);
@@ -1643,114 +1583,18 @@ export const BranchOrdersPage = () => {
               </div>
 
               {/* Price Difference & Payment Reconciliation */}
-              {priceComparison && (
-                <div className="rounded-xl border border-slate-800 bg-slate-950/80 p-4 space-y-3">
-                  <div className="flex items-center justify-between text-xs">
-                    <span className="text-slate-400">Giá trị sản phẩm mới:</span>
-                    <span className="font-mono font-bold text-white">
-                      {formatVND(priceComparison.newTotal)} ({priceComparison.qty} x {formatVND(priceComparison.newUnitPrice)})
-                    </span>
-                  </div>
-                  <div className="flex items-center justify-between text-xs">
-                    <span className="text-slate-400">Giá trị sản phẩm cũ:</span>
-                    <span className="font-mono font-semibold text-slate-400">
-                      - {formatVND(priceComparison.oldTotal)}
-                    </span>
-                  </div>
-                  <div className="border-t border-slate-800 pt-2 flex items-center justify-between">
-                    <span className="text-xs font-bold text-slate-200">Chênh lệch đối soát:</span>
-                    <div>
-                      {priceComparison.diff > 0 ? (
-                        <span className="inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-xs font-bold bg-amber-500/20 text-amber-300 border border-amber-500/30">
-                          Khách cần bù thêm: +{formatVND(priceComparison.diff)}
-                        </span>
-                      ) : priceComparison.diff < 0 ? (
-                        <span className="inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-xs font-bold bg-blue-500/20 text-blue-300 border border-blue-500/30">
-                          Cửa hàng hoàn lại khách: -{formatVND(Math.abs(priceComparison.diff))}
-                        </span>
-                      ) : (
-                        <span className="inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-xs font-bold bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">
-                          Đổi ngang giá: 0 ₫
-                        </span>
-                      )}
-                    </div>
-                  </div>
-
-                  {/* Payment Method when customer pays more */}
-                  {priceComparison.diff > 0 && (
-                    <div className="pt-2 border-t border-slate-800/80 flex items-center justify-between">
-                      <span className="text-xs text-slate-300">Hình thức thu tiền bù:</span>
-                      <div className="flex items-center gap-2">
-                        {['CASH', 'BANK_TRANSFER', 'VNPAY'].map((method) => (
-                          <button
-                            key={method}
-                            type="button"
-                            onClick={() => setExchangePaymentMethod(method)}
-                            className={`px-2.5 py-1 rounded-lg text-xs font-semibold transition-colors ${
-                              exchangePaymentMethod === method
-                                ? 'bg-indigo-600 text-white'
-                                : 'border border-slate-700 bg-slate-900 text-slate-400 hover:text-white'
-                            }`}
-                          >
-                            {method === 'CASH' ? 'Tiền mặt' : method === 'BANK_TRANSFER' ? 'Chuyển khoản' : 'VNPay'}
-                          </button>
-                        ))}
-                      </div>
-                    </div>
-                  )}
-                </div>
-              )}
+              <ExchangePriceComparison
+                priceComparison={priceComparison}
+                setExchangePaymentMethod={setExchangePaymentMethod}
+                exchangePaymentMethod={exchangePaymentMethod}
+              />
 
               {/* Step 3: Serial input for new product */}
-              {targetInventoryItem?.hasSerial && (
-                <div className="space-y-1.5">
-                  <div className="flex items-center justify-between">
-                    <label className="text-xs font-semibold text-slate-300 flex items-center gap-1.5">
-                      <Barcode className="h-3.5 w-3.5 text-indigo-400" />
-                      Mã Serial / IMEI máy mới:
-                    </label>
-                    {targetInventoryItem.serials?.filter((s) => s.status === 'IN_STOCK').length > 0 && (
-                      <span className="text-[11px] text-emerald-400">
-                        {targetInventoryItem.serials.filter((s) => s.status === 'IN_STOCK').length} máy sẵn sàng
-                      </span>
-                    )}
-                  </div>
-
-                  {targetInventoryItem.serials?.filter((s) => s.status === 'IN_STOCK').length > 0 ? (
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                      <select
-                        value={exchangeSerialNumber}
-                        onChange={(e) => setExchangeSerialNumber(e.target.value)}
-                        className="rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-xs font-mono text-emerald-400 focus:border-indigo-500 focus:outline-none"
-                      >
-                        <option value="">-- Chọn mã Serial trong kho --</option>
-                        {targetInventoryItem.serials
-                          .filter((s) => s.status === 'IN_STOCK')
-                          .map((s) => (
-                            <option key={s.serialNumber} value={s.serialNumber}>
-                              {s.serialNumber}
-                            </option>
-                          ))}
-                      </select>
-                      <input
-                        type="text"
-                        value={exchangeSerialNumber}
-                        onChange={(e) => setExchangeSerialNumber(e.target.value)}
-                        placeholder="Hoặc quét barcode / gõ mã Serial..."
-                        className="rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-xs font-mono text-white placeholder-slate-500 focus:border-indigo-500 focus:outline-none"
-                      />
-                    </div>
-                  ) : (
-                    <input
-                      type="text"
-                      value={exchangeSerialNumber}
-                      onChange={(e) => setExchangeSerialNumber(e.target.value)}
-                      placeholder="Quét mã vạch hoặc nhập mã Serial của máy mới..."
-                      className="w-full rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-xs font-mono text-white placeholder-slate-500 focus:border-indigo-500 focus:outline-none"
-                    />
-                  )}
-                </div>
-              )}
+              <ExchangeSerialPicker
+                targetInventoryItem={targetInventoryItem}
+                exchangeSerialNumber={exchangeSerialNumber}
+                setExchangeSerialNumber={setExchangeSerialNumber}
+              />
 
               {/* Note */}
               <div className="space-y-1.5">
@@ -1798,79 +1642,15 @@ export const BranchOrdersPage = () => {
       />
 
       {/* Request Void POS Order Modal */}
-      {voidTargetOrder && (
-        <div
-          onMouseDown={(e) => {
-            if (e.target === e.currentTarget) setVoidTargetOrder(null);
-          }}
-          className="fixed inset-0 z-[70] flex items-center justify-center bg-black/80 p-4 backdrop-blur-sm"
-        >
-          <div className="bg-slate-900 border border-slate-700 rounded-2xl max-w-md w-full p-5 space-y-4">
-            <h3 className="text-sm font-bold text-white flex items-center gap-2">
-              <Ban className="w-4 h-4 text-amber-400" />
-              Gửi yêu cầu hủy hóa đơn POS {voidTargetOrder.orderCode}
-            </h3>
-            <p className="text-xs text-slate-400">
-              Hóa đơn POS đã hoàn tất ({formatVND(voidTargetOrder.totalAmount)}) cần Quản lý Chi nhánh phê duyệt trước khi hủy &amp; hoàn kho/Serial.
-            </p>
-            <form
-              onSubmit={async (e) => {
-                e.preventDefault();
-                setActionLoading(true);
-                try {
-                  const req = await approvalService.createRequest({
-                    type: 'VOID_POS_ORDER',
-                    targetId: voidTargetOrder._id,
-                    reason: voidReason.trim()
-                  });
-                  showToast(
-                    'success',
-                    'Đã gửi yêu cầu hủy hóa đơn',
-                    `Mã yêu cầu ${req?.requestCode || ''} đang chờ Quản lý phê duyệt.`
-                  );
-                  setVoidTargetOrder(null);
-                  setVoidReason('');
-                } catch (err) {
-                  showToast(
-                    'error',
-                    'Không thể gửi yêu cầu',
-                    err?.response?.data?.message || err?.message || 'Lỗi gửi phê duyệt'
-                  );
-                } finally {
-                  setActionLoading(false);
-                }
-              }}
-              className="space-y-3"
-            >
-              <textarea
-                rows={3}
-                required
-                minLength={2}
-                value={voidReason}
-                onChange={(e) => setVoidReason(e.target.value)}
-                placeholder="Nhập lý do chi tiết (VD: Xuất nhầm hình thức thanh toán / Khách đổi ý tại quầy)..."
-                className="w-full px-3 py-2 bg-slate-950 border border-slate-700 rounded-xl text-xs text-slate-100 focus:outline-none focus:border-amber-500"
-              />
-              <div className="flex justify-end gap-2">
-                <button
-                  type="button"
-                  onClick={() => setVoidTargetOrder(null)}
-                  className="px-3.5 py-2 rounded-xl bg-slate-800 text-slate-300 text-xs font-semibold cursor-pointer"
-                >
-                  Đóng
-                </button>
-                <button
-                  type="submit"
-                  disabled={actionLoading}
-                  className="px-4 py-2 rounded-xl bg-amber-600 hover:bg-amber-500 text-white text-xs font-bold cursor-pointer disabled:opacity-50"
-                >
-                  {actionLoading ? 'Đang gửi...' : 'Gửi Quản Lý Duyệt'}
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
+      <VoidOrderModal
+        voidTargetOrder={voidTargetOrder}
+        setVoidTargetOrder={setVoidTargetOrder}
+        setActionLoading={setActionLoading}
+        voidReason={voidReason}
+        showToast={showToast}
+        setVoidReason={setVoidReason}
+        actionLoading={actionLoading}
+      />
 
       {/* Serial Assignment Drawer (gộp từ Đóng gói & Quét Serial) */}
       <OrderSerialAssignDrawer
@@ -1878,7 +1658,7 @@ export const BranchOrdersPage = () => {
         order={serialAssignOrder}
         onClose={() => setSerialAssignOrder(null)}
         onCompletePacking={async (orderCode, serials) => {
-          if (!serialAssignOrder?._id) return;
+          if (!serialAssignOrder?._id) return false;
           setActionLoading(true);
           try {
             const nextStatus =
@@ -1901,6 +1681,7 @@ export const BranchOrdersPage = () => {
               'Lỗi đóng gói Serial',
               err?.response?.data?.message || err?.message || 'Không thể gán Serial cho đơn hàng.'
             );
+            return false;
           } finally {
             setActionLoading(false);
           }
@@ -1908,86 +1689,14 @@ export const BranchOrdersPage = () => {
       />
 
       {/* Cancel Order Modal */}
-      {cancelTargetOrder && (
-        <div
-          onClick={() => setCancelTargetOrder(null)}
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-sm"
-        >
-          <form
-            onSubmit={handleConfirmCancelOrder}
-            onClick={(e) => e.stopPropagation()}
-            className="bg-slate-900 border border-slate-700 rounded-2xl max-w-md w-full p-5 space-y-4 text-xs"
-          >
-            <div className="flex items-center justify-between border-b border-slate-800 pb-3">
-              <div>
-                <h3 className="text-sm font-bold text-white flex items-center gap-1.5">
-                  <XCircle className="w-4 h-4 text-rose-400" />
-                  Hủy đơn &amp; Hoàn kho ({cancelTargetOrder.orderCode})
-                </h3>
-                <p className="text-[11px] text-slate-400 mt-0.5">
-                  Tồn kho &amp; Serial giữ chỗ của đơn sẽ tự động hoàn về IN_STOCK.
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={() => setCancelTargetOrder(null)}
-                className="p-1 text-slate-400 hover:text-white cursor-pointer"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-
-            <div className="space-y-1.5">
-              <span className="text-[11px] font-semibold text-slate-400 block">Chọn nhanh lý do:</span>
-              <div className="flex flex-wrap gap-1.5">
-                {[
-                  'Khách quá hạn giữ hàng không đến nhận (No-show)',
-                  'Khách liên hệ báo hủy đơn trước khi giao',
-                  'Sản phẩm hết hàng đột xuất tại chi nhánh'
-                ].map((preset) => (
-                  <button
-                    key={preset}
-                    type="button"
-                    onClick={() => setCancelReason(preset)}
-                    className="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-[11px] border border-slate-700 cursor-pointer"
-                  >
-                    {preset}
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            <div>
-              <label className="text-[11px] font-semibold text-slate-300 block mb-1">Lý do hủy đơn:</label>
-              <textarea
-                rows={3}
-                required
-                minLength={3}
-                value={cancelReason}
-                onChange={(e) => setCancelReason(e.target.value)}
-                className="w-full px-3 py-2 bg-slate-950 border border-slate-700 rounded-xl text-white"
-              />
-            </div>
-
-            <div className="flex justify-end gap-2">
-              <button
-                type="button"
-                onClick={() => setCancelTargetOrder(null)}
-                className="px-3.5 py-2 rounded-xl bg-slate-800 text-slate-300 font-semibold cursor-pointer"
-              >
-                Đóng
-              </button>
-              <button
-                type="submit"
-                disabled={actionLoading}
-                className="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-500 text-white font-bold cursor-pointer disabled:opacity-50"
-              >
-                {actionLoading ? 'Đang hủy...' : 'Xác nhận hủy & hoàn kho'}
-              </button>
-            </div>
-          </form>
-        </div>
-      )}
+      <CancelOrderModal
+        cancelTargetOrder={cancelTargetOrder}
+        setCancelTargetOrder={setCancelTargetOrder}
+        handleConfirmCancelOrder={handleConfirmCancelOrder}
+        setCancelReason={setCancelReason}
+        cancelReason={cancelReason}
+        actionLoading={actionLoading}
+      />
 
       {/* Floating System Toast Notification */}
       <Toast toast={toast} onClose={() => setToast(null)} />

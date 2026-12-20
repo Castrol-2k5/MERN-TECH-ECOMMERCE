@@ -1,3 +1,4 @@
+import { formatVND as formatVnd } from '../../../utils/formatters.js';
 import { useState, useEffect, useRef, useCallback } from 'react';
 import { useSelector } from 'react-redux';
 import { useNavigate } from 'react-router-dom';
@@ -15,7 +16,6 @@ import usePosAudio from '../../pos/hooks/usePosAudio.js';
 
 const POLL_INTERVAL_MS = 20000;
 
-const formatVnd = (val) => `${Number(val || 0).toLocaleString('vi-VN')} ₫`;
 
 export const OrderAlertBell = ({ branchId = '', compact = false }) => {
   const navigate = useNavigate();
