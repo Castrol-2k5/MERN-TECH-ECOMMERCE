@@ -37,13 +37,15 @@ const promotionRedemptionSchema = new Schema({
   promotionId: { type: Schema.Types.ObjectId, ref: 'Promotion', required: true },
   orderId: { type: Schema.Types.ObjectId, ref: 'Order', required: true, unique: true },
   branchId: { type: Schema.Types.ObjectId, ref: 'Branch', required: true },
-  customerKey: { type: String, select: false, default: null },
+  customerKey: { type: [String], select: false, default: null },
   status: { type: String, enum: ['RESERVED', 'COMMITTED', 'RELEASED'], required: true },
   amount: { type: Number, min: 1, required: true }
 }, { timestamps: true });
 
 promotionRedemptionSchema.index({ promotionId: 1, customerKey: 1, status: 1 });
 promotionRedemptionSchema.index({ promotionId: 1, createdAt: -1 });
+
+promotionSchema.index({ ownerCustomerId: 1, status: 1, usedCount: 1 });
 
 export const Promotion = mongoose.model('Promotion', promotionSchema);
 export const PromotionRedemption = mongoose.model('PromotionRedemption', promotionRedemptionSchema);

@@ -1,3 +1,5 @@
+import { resolveSkuCostPrice } from '../../utils/pricing.js';
+import { REVENUE_MATCH } from '../../utils/reportingCriteria.js';
 import mongoose from 'mongoose';
 import { Order, ORDER_STATUS, ORDER_TYPES } from '../orders/order.model.js';
 import { BranchInventory } from '../inventory/inventory.model.js';
@@ -53,7 +55,8 @@ export class BranchReportService {
   }
 
   static async buildEndOfDayReport(branchFilter, range, startDate, endDate) {
-    const [orders, shifts, warranties] = await Promise.all([
+    const period = { ...branchFilter, createdAt: { $gte: startDate, $lte: endDate } };
+    const [orders, shifts, warranties, warrantyCount, summary] = await Promise.all([
       Order.find({
         ...branchFilter,
         createdAt: { $gte: startDate, $lte: endDate }
@@ -76,26 +79,27 @@ export class BranchReportService {
         .select('ticketCode serialNumber status customerInfo.fullName createdAt')
         .sort({ createdAt: -1 })
         .limit(100)
-        .lean()
+        .lean(),
+      WarrantyTicket.countDocuments(period),
+      Order.aggregate([
+        { $match: period },
+        { $facet: {
+          active: [
+            { $match: REVENUE_MATCH },
+            { $group: { _id: '$orderType', count: { $sum: 1 },
+              revenue: { $sum: { $max: [0, { $subtract: ['$totalAmount', { $ifNull: ['$refundedAmount', 0] }] }] } }
+            } }
+          ],
+          returns: [{ $match: { orderStatus: { $in: [ORDER_STATUS.RETURNED, ORDER_STATUS.PARTIALLY_RETURNED, ORDER_STATUS.CANCELLED] } } }, { $count: 'count' }]
+        } }
+      ])
     ]);
 
-    const activeOrders = orders.filter((o) =>
-      [
-        ORDER_STATUS.COMPLETED,
-        ORDER_STATUS.PARTIALLY_RETURNED,
-        ORDER_STATUS.PROCESSING,
-        ORDER_STATUS.READY_FOR_SHIPPING
-      ].includes(o.orderStatus)
-    );
-    const totalRevenue = activeOrders.reduce(
-      (s, o) => s + Math.max(0, (Number(o.totalAmount) || 0) - (Number(o.refundedAmount) || 0)),
-      0
-    );
-    const posCount = activeOrders.filter((o) => o.orderType === ORDER_TYPES.POS_STORE).length;
-    const onlineCount = activeOrders.filter((o) => o.orderType === ORDER_TYPES.B2C_ONLINE).length;
-    const returnedOrCancelled = orders.filter((o) =>
-      [ORDER_STATUS.RETURNED, ORDER_STATUS.PARTIALLY_RETURNED, ORDER_STATUS.CANCELLED].includes(o.orderStatus)
-    ).length;
+    const { active, returns } = summary[0];
+    const totalRevenue = active.reduce((sum, entry) => sum + entry.revenue, 0);
+    const posCount = active.find((e) => e._id === ORDER_TYPES.POS_STORE)?.count || 0;
+    const onlineCount = active.find((e) => e._id === ORDER_TYPES.B2C_ONLINE)?.count || 0;
+    const returnedOrCancelled = returns[0]?.count || 0;
     const totalCashSales = shifts.reduce((s, sh) => s + (Number(sh.cashSales) || 0), 0);
     const totalCashOut = shifts.reduce(
       (s, sh) =>
@@ -158,7 +162,7 @@ export class BranchReportService {
         },
         {
           label: 'Hoàn/Hủy & Bảo hành',
-          value: `${returnedOrCancelled} / ${warranties.length}`,
+          value: `${returnedOrCancelled} / ${warrantyCount}`,
           format: 'text',
           tone: 'blue',
           subtext: 'Đơn hoàn-hủy / Phiếu bảo hành tiếp nhận'
@@ -304,10 +308,10 @@ export class BranchReportService {
         const prod = inv.productId;
         const skuObj = prod?.skus?.find((s) => s._id.toString() === inv.productSkuId.toString());
         const physical = Number(inv.quantity) || 0;
-        const reserved = Number(inv.reservedQuantity) || 0;
+        const reserved = 0;
         const available = Math.max(0, physical - reserved);
         const minStock = Number(inv.minStock) || 3;
-        const costPrice = Number(skuObj?.costPrice) || Math.round((Number(skuObj?.salePrice) || 0) * 0.78);
+        const costPrice = resolveSkuCostPrice(skuObj);
         const stockValue = physical * costPrice;
 
         totalPhysical += physical;

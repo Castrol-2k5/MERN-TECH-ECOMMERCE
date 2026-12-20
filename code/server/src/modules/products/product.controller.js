@@ -1,12 +1,30 @@
 import { ProductService } from './product.service.js';
 import { catchAsync } from '../../utils/catchAsync.js';
 import { sendSuccess } from '../../utils/response.js';
+import { deleteFromCloudinary, isCloudinaryConfigured, uploadBufferToCloudinary } from '../../config/cloudinary.js';
 
 export class ProductController {
   static uploadImages = catchAsync(async (req, res) => {
     const files = Array.isArray(req.files) ? req.files : [];
-    const baseUrl = `${req.protocol}://${req.get('host')}`;
-    const urls = files.map((file) => `${baseUrl}/uploads/products/${file.filename}`);
+    let urls = [];
+
+    if (files.length > 0) {
+      if (isCloudinaryConfigured()) {
+        const uploads = await Promise.allSettled(
+          files.map((file) => uploadBufferToCloudinary(file.buffer))
+        );
+        const uploaded = uploads.filter((item) => item.status === 'fulfilled').map((item) => item.value);
+        const failed = uploads.find((item) => item.status === 'rejected');
+        if (failed) {
+          await Promise.allSettled(uploaded.map((item) => deleteFromCloudinary(item.public_id)));
+          throw failed.reason;
+        }
+        urls = uploaded.map((item) => item.secure_url);
+      } else {
+        const baseUrl = `${req.protocol}://${req.get('host')}`;
+        urls = files.map((file) => `${baseUrl}/uploads/products/${file.filename}`);
+      }
+    }
 
     return sendSuccess(res, {
       statusCode: 201,

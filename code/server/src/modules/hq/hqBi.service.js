@@ -1,12 +1,13 @@
+import { resolveSkuCostPrice } from '../../utils/pricing.js';
+import { REVENUE_MATCH } from '../../utils/reportingCriteria.js';
 import { Branch } from '../branches/branch.model.js';
 import { BranchInventory } from '../inventory/inventory.model.js';
 import { StockTransfer, TRANSFER_STATUS } from '../inventory/stockTransfer.model.js';
-import { Order, ORDER_STATUS, PAYMENT_STATUS } from '../orders/order.model.js';
+import { Order } from '../orders/order.model.js';
 import { PurchaseOrder, PO_STATUS } from '../procurement/purchaseOrder.model.js';
 import { Product } from '../products/product.model.js';
 
 const URGENCY_WEIGHT = { CRITICAL: 0, WARNING: 1, PLANNING: 2, HEALTHY: 3 };
-const FORECAST_ORDER_STATUSES = [ORDER_STATUS.COMPLETED, ORDER_STATUS.PARTIALLY_RETURNED];
 
 const clampInteger = (value, fallback, min, max) => {
   const parsed = Number.parseInt(value, 10);
@@ -52,8 +53,7 @@ export class HqBiService {
           $match: {
             branchId: { $in: branchIds },
             createdAt: { $gte: startDate, $lte: now },
-            paymentStatus: PAYMENT_STATUS.PAID,
-            orderStatus: { $in: FORECAST_ORDER_STATUSES }
+            ...REVENUE_MATCH
           }
         },
         { $unwind: '$items' },
@@ -179,7 +179,7 @@ export class HqBiService {
           isSerialManaged: product.isSerialManaged !== false,
           productSkuId: sku._id,
           sku: sku.sku,
-          costPrice: Number(sku.costPrice || 0),
+          costPrice: resolveSkuCostPrice(sku),
           soldQtyWindow: soldQty,
           dailyRunRate: Number(dailyRunRate.toFixed(2)),
           availableStock: chainOnHand,

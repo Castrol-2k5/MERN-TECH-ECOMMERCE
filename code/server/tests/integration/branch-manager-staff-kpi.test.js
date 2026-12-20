@@ -22,7 +22,6 @@ describe('Branch Manager Staff Management & Team KPI Ranking (Wave 1 - UC-BM-01 
   let branchA;
   let branchB;
   let superAdmin;
-  let managerA;
   let staffA1;
   let staffA2;
   let staffB1;
@@ -57,7 +56,7 @@ describe('Branch Manager Staff Management & Team KPI Ranking (Wave 1 - UC-BM-01 
       isActive: true
     });
 
-    managerA = await User.create({
+    await User.create({
       fullName: 'Quản Lý Q1',
       email: 'mgr.q1@techstore.com',
       phone: '0909300002',

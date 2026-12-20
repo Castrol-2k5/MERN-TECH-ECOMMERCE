@@ -14,7 +14,7 @@ export class BranchController {
   });
 
   static getAllBranches = catchAsync(async (req, res) => {
-    const branches = await BranchService.getAllBranches(req.query);
+    const branches = await BranchService.getAllBranches(req.query, req.user || null);
 
     return sendSuccess(res, {
       statusCode: 200,
@@ -28,7 +28,7 @@ export class BranchController {
 
   static getNearbyBranches = catchAsync(async (req, res) => {
     const { lng, lat, distance } = req.query;
-    const branches = await BranchService.getNearbyBranches({ lng, lat, distance });
+    const branches = await BranchService.getNearbyBranches({ lng, lat, distance }, req.user || null);
 
     return sendSuccess(res, {
       statusCode: 200,
@@ -41,7 +41,7 @@ export class BranchController {
   });
 
   static getBranchById = catchAsync(async (req, res) => {
-    const branch = await BranchService.getBranchById(req.params.id);
+    const branch = await BranchService.getBranchById(req.params.id, req.user || null);
 
     return sendSuccess(res, {
       statusCode: 200,
@@ -51,7 +51,7 @@ export class BranchController {
   });
 
   static getBranchRevenueBenchmark = catchAsync(async (req, res) => {
-    const benchmark = await BranchService.getBranchRevenueBenchmark(req.params.id);
+    const benchmark = await BranchService.getBranchRevenueBenchmark(req.params.id, req.user);
 
     return sendSuccess(res, {
       statusCode: 200,

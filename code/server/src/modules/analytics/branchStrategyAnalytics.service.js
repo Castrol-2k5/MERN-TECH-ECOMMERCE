@@ -243,8 +243,7 @@ export class BranchStrategyAnalyticsService {
             unitsSold: { $sum: '$netQty' }
           }
         },
-        { $sort: { revenue: -1 } },
-        { $limit: 6 }
+        { $sort: { revenue: -1 } }
       ]),
       BranchInventory.find({ ...branchFilter, quantity: { $gt: 0 } })
         .populate('productId', 'name skus isSerialManaged')
@@ -317,7 +316,7 @@ export class BranchStrategyAnalyticsService {
     const stockBySkuMap = new Map();
     for (const inv of inventories) {
       const key = inv.productSkuId.toString();
-      const available = Math.max(0, Number(inv.quantity || 0) - Number(inv.reservedQuantity || 0));
+      const available = Math.max(0, Number(inv.quantity || 0));
       stockBySkuMap.set(key, (stockBySkuMap.get(key) || 0) + available);
     }
 
@@ -356,7 +355,7 @@ export class BranchStrategyAnalyticsService {
     const grossMarginPercent =
       totalCompletedRevenue > 0 ? Number(((grossProfit / totalCompletedRevenue) * 100).toFixed(1)) : 0;
 
-    const categoryBreakdown = categoryAgg.map((c) => {
+    const categoryBreakdown = categoryAgg.slice(0, 6).map((c) => {
       const rev = Number(c.revenue || 0);
       const cost = Number(c.cost || 0);
       const profit = rev - cost;

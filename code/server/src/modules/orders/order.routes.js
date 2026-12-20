@@ -13,11 +13,14 @@ import {
   returnOrderSchema,
   posExchangeOrderSchema,
   cancelMyOrderSchema,
-  updateMyShippingAddressSchema
+  updateMyShippingAddressSchema,
+  myOrdersQuerySchema,
+  branchOrdersQuerySchema
 } from './order.dto.js';
 import { validateDto } from '../../middlewares/validate.middleware.js';
 import { protect, optionalProtect } from '../../middlewares/auth.middleware.js';
 import { authorize, scopeBranch } from '../../middlewares/rbac.middleware.js';
+import { publicTrackRateLimiter } from '../../middlewares/rateLimiter.middleware.js';
 import { USER_ROLES } from '../users/user.model.js';
 
 const router = Router();
@@ -51,6 +54,7 @@ router.post(
 // 2.1. Tra cứu tiến trình đơn hàng công khai (Public Order Tracking bằng orderCode + phone)
 router.get(
   '/track',
+  publicTrackRateLimiter,
   validateDto(trackOrderSchema, 'query'),
   OrderController.trackOrder
 );
@@ -59,6 +63,7 @@ router.get(
 router.get(
   '/my-orders',
   protect,
+  validateDto(myOrdersQuerySchema, 'query'),
   OrderController.getMyOrders
 );
 
@@ -88,6 +93,7 @@ router.get(
   protect,
   authorize(USER_ROLES.SUPER_ADMIN, USER_ROLES.BRANCH_MANAGER, USER_ROLES.STAFF),
   scopeBranch,
+  validateDto(branchOrdersQuerySchema, 'query'),
   OrderController.getBranchOrders
 );
 
@@ -118,11 +124,11 @@ router.patch(
   OrderController.dispatchOrder
 );
 
-// 6.0b. Chuyển đơn từ READY_FOR_SHIPPING -> SHIPPING (STAFF, BRANCH_MANAGER, SUPER_ADMIN)
+// 6.0b. Chuyển đơn từ READY_FOR_SHIPPING -> SHIPPING (SHIPPER)
 router.patch(
   '/:id/ship',
   protect,
-  authorize(USER_ROLES.SUPER_ADMIN, USER_ROLES.BRANCH_MANAGER, USER_ROLES.STAFF),
+  authorize(USER_ROLES.SHIPPER),
   OrderController.shipOrder
 );
 
@@ -184,6 +190,11 @@ router.post(
   '/:id/vnpay-url',
   optionalProtect,
   OrderController.createVnpayPaymentUrl
+);
+
+router.get(
+  '/vnpay-ipn',
+  OrderController.handleVnpayIpn
 );
 
 router.get(

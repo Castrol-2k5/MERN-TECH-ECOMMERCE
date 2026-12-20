@@ -1,3 +1,7 @@
+import { runMutation } from '../../config/transaction.js';
+import { escapeRegex } from '../../utils/validators.js';
+import { AuditLogService } from '../audit/auditLog.service.js';
+import { AUDIT_ACTIONS } from '../audit/auditLog.model.js';
 import { Serial, SERIAL_STATUS } from './serial.model.js';
 import { WarrantyTicket } from '../warranty/warranty.model.js';
 import { BranchInventory } from '../inventory/inventory.model.js';
@@ -12,83 +16,88 @@ export class SerialService {
    * Atomically creates Serial documents (IN_STOCK) and increments quantity in branch_inventories
    */
   static async importSerials({ branchId, productId, productSkuId, serials }, currentUser) {
-    // Cross-branch check for BRANCH_MANAGER
-    if (
-      currentUser &&
-      currentUser.role === USER_ROLES.BRANCH_MANAGER &&
-      currentUser.branchId &&
-      currentUser.branchId.toString() !== branchId.toString()
-    ) {
-      throw new AppError('Nhân viên cố tình thao tác chéo chi nhánh.', 403, 'CROSS_BRANCH_ACCESS_DENIED');
-    }
+    return runMutation('serial:' + branchId, async () => {
+      // Cross-branch check for BRANCH_MANAGER (fail-closed)
+      if (
+        currentUser &&
+        currentUser.role === USER_ROLES.BRANCH_MANAGER &&
+        (!currentUser.branchId || currentUser.branchId.toString() !== branchId.toString())
+      ) {
+        throw new AppError('Nhân viên cố tình thao tác chéo chi nhánh.', 403, 'CROSS_BRANCH_ACCESS_DENIED');
+      }
 
-    // Verify branch existence & active status
-    const branch = await Branch.findById(branchId).lean();
-    if (!branch) {
-      throw new AppError('Không tìm thấy chi nhánh yêu cầu.', 404, 'BRANCH_NOT_FOUND');
-    }
-    if (branch.isActive === false) {
-      throw new AppError('Chi nhánh đã tạm ngưng hoạt động, không thể nhập tồn kho.', 400, 'BRANCH_INACTIVE');
-    }
+      // Verify branch existence & active status
+      const branch = await Branch.findById(branchId).lean();
+      if (!branch) {
+        throw new AppError('Không tìm thấy chi nhánh yêu cầu.', 404, 'BRANCH_NOT_FOUND');
+      }
+      if (branch.isActive === false) {
+        throw new AppError('Chi nhánh đã tạm ngưng hoạt động, không thể nhập tồn kho.', 400, 'BRANCH_INACTIVE');
+      }
 
-    // Verify product & SKU existence
-    const product = await Product.findById(productId).lean();
-    if (!product) {
-      throw new AppError('Không tìm thấy sản phẩm yêu cầu.', 404, 'PRODUCT_NOT_FOUND');
-    }
+      // Verify product & SKU existence
+      const product = await Product.findById(productId).lean();
+      if (!product) {
+        throw new AppError('Không tìm thấy sản phẩm yêu cầu.', 404, 'PRODUCT_NOT_FOUND');
+      }
 
-    if (product.isSerialManaged === false) {
-      throw new AppError(
-        'Sản phẩm này quản lý theo số lượng tổng, không hỗ trợ nhập mã Serial/IMEI.',
-        400,
-        'NOT_SERIAL_MANAGED'
-      );
-    }
+      if (product.isSerialManaged === false) {
+        throw new AppError(
+          'Sản phẩm này quản lý theo số lượng tổng, không hỗ trợ nhập mã Serial/IMEI.',
+          400,
+          'NOT_SERIAL_MANAGED'
+        );
+      }
 
-    const targetSku = product.skus?.find((s) => s._id.toString() === productSkuId.toString());
-    if (!targetSku) {
-      throw new AppError('Không tìm thấy mã biến thể SKU của sản phẩm.', 400, 'SKU_NOT_FOUND');
-    }
+      const targetSku = product.skus?.find((s) => s._id.toString() === productSkuId.toString());
+      if (!targetSku) {
+        throw new AppError('Không tìm thấy mã biến thể SKU của sản phẩm.', 400, 'SKU_NOT_FOUND');
+      }
 
-    const cleanSerials = serials.map((s) => s.trim().toUpperCase());
+      const cleanSerials = serials.map((s) => s.trim().toUpperCase());
 
-    // Check for existing serials in DB
-    const existing = await Serial.find({ serialNumber: { $in: cleanSerials } })
-      .select('serialNumber')
-      .lean();
+      // Check for existing serials in DB
+      const existing = await Serial.find({ serialNumber: { $in: cleanSerials } })
+        .select('serialNumber')
+        .lean();
 
-    if (existing.length > 0) {
-      const duplicateCodes = existing.map((s) => s.serialNumber);
-      throw new AppError(
-        `Mã Serial/IMEI đã tồn tại trong hệ thống: ${duplicateCodes.join(', ')}`,
-        400,
-        'DUPLICATE_SERIAL'
-      );
-    }
+      if (existing.length > 0) {
+        const duplicateCodes = existing.map((s) => s.serialNumber);
+        throw new AppError(
+          `Mã Serial/IMEI đã tồn tại trong hệ thống: ${duplicateCodes.join(', ')}`,
+          400,
+          'DUPLICATE_SERIAL'
+        );
+      }
 
-    // Create Serial documents
-    const serialDocs = cleanSerials.map((sn) => ({
-      serialNumber: sn,
-      productId,
-      productSkuId,
-      branchId,
-      status: SERIAL_STATUS.IN_STOCK
-    }));
+      // Create Serial documents
+      const serialDocs = cleanSerials.map((sn) => ({
+        serialNumber: sn,
+        productId,
+        productSkuId,
+        branchId,
+        status: SERIAL_STATUS.IN_STOCK
+      }));
 
-    const createdSerials = await Serial.insertMany(serialDocs);
+      const createdSerials = await Serial.insertMany(serialDocs);
 
-    // Atomically increment inventory stock
-    const inventory = await BranchInventory.findOneAndUpdate(
-      { branchId, productId, productSkuId },
-      { $inc: { quantity: cleanSerials.length } },
-      { new: true, upsert: true, setDefaultsOnInsert: true }
-    ).lean();
-
-    return {
-      importedCount: createdSerials.length,
-      serials: createdSerials,
-      inventory
-    };
+      // Atomically increment inventory stock
+      const inventory = await BranchInventory.findOneAndUpdate(
+        { branchId, productId, productSkuId },
+        { $inc: { quantity: cleanSerials.length } },
+        { new: true, upsert: true, setDefaultsOnInsert: true }
+      ).lean();
+      await AuditLogService.record({
+        actor: { ...currentUser, branchId }, action: AUDIT_ACTIONS.SERIAL_IMPORT,
+        target: { model: 'Product', entityId: productId },
+        changes: { after: { productSkuId, importedCount: createdSerials.length } }
+      });
+      return {
+        importedCount: createdSerials.length,
+        serials: createdSerials,
+        inventory
+      };
+    });
   }
 
   /**
@@ -126,9 +135,9 @@ export class SerialService {
       );
     }
 
-    // 3. Does serial belong to the POS personnel's branch?
+    // 3. Does serial belong to the POS personnel's branch? (Always lock to currentUser.branchId for non-SUPER_ADMIN)
     if (currentUser && currentUser.role !== USER_ROLES.SUPER_ADMIN) {
-      const activeBranchId = targetBranchId || currentUser.branchId;
+      const activeBranchId = currentUser.branchId;
       if (!activeBranchId || serial.branchId.toString() !== activeBranchId.toString()) {
         throw new AppError(
           'Thiết bị thuộc chi nhánh khác, không được phép thao tác tại quầy này.',
@@ -249,11 +258,26 @@ export class SerialService {
       branchPurchased: serial.branchId?.name
         ? `${serial.branchId.name}${serial.branchId.address ? ` • ${serial.branchId.address}` : ''}`
         : 'TechOne Retail',
-      customer: {
-        fullName: (serial.orderId?.customerInfo?.fullName || serial.orderId?.shippingAddress?.fullName) || '',
-        phone: (serial.orderId?.customerInfo?.phone || serial.orderId?.shippingAddress?.phone) || '',
-        address: (serial.orderId?.customerInfo?.address || serial.orderId?.shippingAddress?.address) || ''
-      },
+      customer: (() => {
+        const rawName = (serial.orderId?.customerInfo?.fullName || serial.orderId?.shippingAddress?.fullName || '').trim();
+        const rawPhone = (serial.orderId?.customerInfo?.phone || serial.orderId?.shippingAddress?.phone || '').trim();
+        const maskedName = rawName
+          ? rawName
+              .split(/\s+/)
+              .map((part, idx, arr) => (idx === 0 || idx === arr.length - 1 ? part : '***'))
+              .join(' ')
+          : '';
+        const maskedPhone = rawPhone
+          ? rawPhone.length <= 4
+            ? '****'
+            : `${rawPhone.slice(0, 3)}****${rawPhone.slice(-3)}`
+          : '';
+        return {
+          fullName: maskedName,
+          phone: maskedPhone,
+          address: ''
+        };
+      })(),
       warrantyExpiresAt: serial.warrantyEndDate || null,
       sku: sku ? sku.sku : '',
       status: serial.status,
@@ -274,7 +298,7 @@ export class SerialService {
     if (query.productId) filter.productId = query.productId;
     if (query.productSkuId) filter.productSkuId = query.productSkuId;
     if (query.status) filter.status = query.status;
-
+    if (query.search) filter.serialNumber = new RegExp(escapeRegex(query.search), 'i');
     const page = Math.max(1, parseInt(query.page, 10) || 1);
     const limit = Math.max(1, Math.min(200, parseInt(query.limit, 10) || 50));
     const skip = (page - 1) * limit;
@@ -283,7 +307,7 @@ export class SerialService {
       Serial.countDocuments(filter),
       Serial.find(filter)
         .populate('productId', 'name slug images brand')
-        .populate('orderId', 'orderCode status createdAt')
+        .populate('orderId', 'orderCode orderStatus createdAt')
         .sort({ createdAt: -1 })
         .skip(skip)
         .limit(limit)

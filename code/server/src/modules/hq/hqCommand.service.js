@@ -1,5 +1,6 @@
+import { REVENUE_MATCH } from '../../utils/reportingCriteria.js';
 import { Branch } from '../branches/branch.model.js';
-import { Order, ORDER_STATUS, PAYMENT_STATUS } from '../orders/order.model.js';
+import { Order } from '../orders/order.model.js';
 import { TransferRequest, TRANSFER_REQUEST_STATUS } from '../inventory/transferRequest.model.js';
 import { ApprovalRequest, APPROVAL_LEVELS, APPROVAL_STATUS } from '../approvals/approval.model.js';
 import {
@@ -7,15 +8,7 @@ import {
   SETTLEMENT_STATUS
 } from '../accounting/interBranchSettlement.model.js';
 
-const REVENUE_MATCH = {
-  $or: [
-    { orderStatus: { $in: [ORDER_STATUS.COMPLETED, ORDER_STATUS.PARTIALLY_RETURNED] } },
-    {
-      paymentStatus: PAYMENT_STATUS.PAID,
-      orderStatus: { $nin: [ORDER_STATUS.CANCELLED, ORDER_STATUS.RETURNED] }
-    }
-  ]
-};
+
 
 export class HqCommandService {
   static getDateBoundaries(now = new Date()) {
@@ -94,7 +87,7 @@ export class HqCommandService {
     ]);
 
     const mtdMap = new Map(mtdAgg.map((row) => [String(row._id), row]));
-    const retailBranches = branches.filter((branch) => !branch.isHeadquarter && branch.branchCode !== 'BR-HQ');
+    const retailBranches = branches.filter((branch) => !branch.isHeadquarter && !branch.isWarehouse && branch.branchCode !== 'BR-HQ');
     const branchSnapshot = retailBranches.map((branch) => {
       const revenue = Number(mtdMap.get(String(branch._id))?.mtdRevenue || 0);
       const target = Number(branch.monthlyRevenueTarget || 0);
@@ -186,7 +179,7 @@ export class HqCommandService {
         'hq-settlement-discrepancies': discrepancyDocs.map(describeDiscrepancy)
       }[queue.id] || [];
       queue.items = docs;
-      queue.hasMore = queue.count > docs.length;
+      queue.hasMore = queue.count > (category === 'ALL' ? 0 : offset) + docs.length;
       queue.page = category === 'ALL' || category === queue.category ? page : 1;
       queue.pageSize = pageSize;
       queue.totalPages = Math.max(1, Math.ceil(queue.count / pageSize));
@@ -196,7 +189,7 @@ export class HqCommandService {
       generatedAt: now.toISOString(),
       summary: {
         activeBranchesCount: branches.length,
-        retailBranchesCount: branches.filter((branch) => !branch.isHeadquarter && branch.branchCode !== 'BR-HQ').length,
+        retailBranchesCount: branches.filter((branch) => !branch.isHeadquarter && !branch.isWarehouse && branch.branchCode !== 'BR-HQ').length,
         todayRevenue: Number(todayAgg[0]?.revenue || 0),
         todayOrdersCount: Number(todayAgg[0]?.ordersCount || 0),
         mtdRevenue: branchSnapshot.reduce((sum, branch) => sum + branch.mtdRevenue, 0),

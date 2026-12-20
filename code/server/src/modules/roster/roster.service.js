@@ -1,3 +1,4 @@
+import { runMutation } from '../../config/transaction.js';
 import mongoose from 'mongoose';
 import {
   WorkSchedule,
@@ -142,6 +143,7 @@ export class RosterService {
       throw new AppError('Không tìm thấy nhân viên.', 404, 'USER_NOT_FOUND');
     }
 
+    if (staff.role === USER_ROLES.SHIPPER) throw new AppError('Không thể xếp ca POS cho shipper.', 400, 'INVALID_STAFF_ROLE');
     if (!staff.isActive) {
       throw new AppError('Nhân viên này đã ngừng hoạt động, không thể xếp ca.', 400, 'STAFF_INACTIVE');
     }
@@ -177,7 +179,7 @@ export class RosterService {
       assignedById: currentUser.id
     });
 
-    AuditLogService.record({
+    await AuditLogService.record({
       actor: currentUser,
       action: AUDIT_ACTIONS.ROSTER_ASSIGN,
       target: {
@@ -240,7 +242,7 @@ export class RosterService {
 
     await doc.deleteOne();
 
-    AuditLogService.record({
+    await AuditLogService.record({
       actor: currentUser,
       action: AUDIT_ACTIONS.ROSTER_REMOVE,
       target: {
@@ -342,7 +344,7 @@ export class RosterService {
     await doc.save();
 
     if (!isOwner && isManager) {
-      AuditLogService.record({
+      await AuditLogService.record({
         actor: currentUser,
         action: AUDIT_ACTIONS.ROSTER_PROXY_CHECKIN,
         target: {
@@ -377,7 +379,9 @@ export class RosterService {
     if (currentUser.branchId) {
       filter.branchId = currentUser.branchId;
     }
-    const todaySchedule = await WorkSchedule.findOne(filter).sort({ shiftType: 1 });
+    const shifts = await WorkSchedule.find(filter);
+    const start = (s) => this.resolveShiftWindow(s.shiftType, s.customStartTime, s.customEndTime).startMinutes;
+    const [todaySchedule] = shifts.sort((a, b) => start(a) - start(b));
     if (!todaySchedule) return null;
     return this.checkInShift(todaySchedule._id, currentUser, meta);
   }
@@ -417,7 +421,7 @@ export class RosterService {
     await doc.save();
 
     if (!isOwner && isManager) {
-      AuditLogService.record({
+      await AuditLogService.record({
         actor: currentUser,
         action: AUDIT_ACTIONS.ROSTER_PROXY_CHECKOUT,
         target: {
@@ -467,7 +471,7 @@ export class RosterService {
     doc.attendanceStatus = ATTENDANCE_STATUS.ABSENT;
     await doc.save();
 
-    AuditLogService.record({
+    await AuditLogService.record({
       actor: currentUser,
       action: AUDIT_ACTIONS.ROSTER_MARK_ABSENT,
       target: {
@@ -632,134 +636,142 @@ export class RosterService {
   }
 
   static async reviewSwap(id, payload, currentUser) {
-    const doc = await WorkSchedule.findById(id);
-    if (!doc) {
-      throw new AppError('Không tìm thấy ca làm việc.', 404, 'SCHEDULE_NOT_FOUND');
-    }
+    return runMutation('roster:' + id, async () => {
+      const doc = await WorkSchedule.findById(id);
+      if (!doc) {
+        throw new AppError('Không tìm thấy ca làm việc.', 404, 'SCHEDULE_NOT_FOUND');
+      }
 
-    if (
-      currentUser.role !== USER_ROLES.SUPER_ADMIN &&
-      doc.branchId.toString() !== currentUser.branchId?.toString()
-    ) {
-      throw new AppError('Bạn không có quyền duyệt đổi ca của chi nhánh khác.', 403, 'CROSS_BRANCH_ACCESS_DENIED');
-    }
+      if (
+        currentUser.role !== USER_ROLES.SUPER_ADMIN &&
+        doc.branchId.toString() !== currentUser.branchId?.toString()
+      ) {
+        throw new AppError('Bạn không có quyền duyệt đổi ca của chi nhánh khác.', 403, 'CROSS_BRANCH_ACCESS_DENIED');
+      }
 
-    if (doc.swapRequest?.status !== SWAP_STATUS.PENDING) {
-      throw new AppError('Ca này không có yêu cầu đổi ca đang chờ duyệt.', 400, 'NO_PENDING_SWAP');
-    }
+      if (doc.swapRequest?.status !== SWAP_STATUS.PENDING) {
+        throw new AppError('Ca này không có yêu cầu đổi ca đang chờ duyệt.', 400, 'NO_PENDING_SWAP');
+      }
 
-    doc.swapRequest.status = payload.decision;
-    doc.swapRequest.reviewedById = currentUser.id;
-    doc.swapRequest.reviewNote = payload.reviewNote || '';
+      if (doc.attendanceStatus !== ATTENDANCE_STATUS.SCHEDULED) {
+        throw new AppError('Không thể đổi ca đã chấm công.', 409, 'SHIFT_ALREADY_STARTED');
+      }
+      doc.swapRequest.status = payload.decision;
+      doc.swapRequest.reviewedById = currentUser.id;
+      doc.swapRequest.reviewNote = payload.reviewNote || '';
 
-    if (payload.decision === 'APPROVED') {
-      const mode =
-        doc.swapRequest.mode ||
-        (doc.swapRequest.targetScheduleId
-          ? SWAP_MODES.SWAP_WITH_SHIFT
-          : doc.swapRequest.desiredDateStr
-          ? SWAP_MODES.CHANGE_SLOT
-          : SWAP_MODES.HANDOVER_TO_STAFF);
+      if (payload.decision === 'APPROVED') {
+        if (doc.swapRequest.targetStaffId && !await User.exists({
+          _id: doc.swapRequest.targetStaffId, branchId: doc.branchId, isActive: true, role: { $ne: USER_ROLES.SHIPPER }
+        })) throw new AppError('Nhân viên nhận ca không còn khả dụng.', 409, 'TARGET_STAFF_UNAVAILABLE');
+        const mode =
+          doc.swapRequest.mode ||
+          (doc.swapRequest.targetScheduleId
+            ? SWAP_MODES.SWAP_WITH_SHIFT
+            : doc.swapRequest.desiredDateStr
+            ? SWAP_MODES.CHANGE_SLOT
+            : SWAP_MODES.HANDOVER_TO_STAFF);
 
-      if (mode === SWAP_MODES.SWAP_WITH_SHIFT && doc.swapRequest.targetScheduleId) {
-        const targetDoc = await WorkSchedule.findById(doc.swapRequest.targetScheduleId);
-        if (!targetDoc || targetDoc.attendanceStatus !== ATTENDANCE_STATUS.SCHEDULED) {
-          throw new AppError(
-            'Ca đích của đồng nghiệp không còn khả dụng để đổi chéo.',
-            400,
-            'TARGET_SHIFT_UNAVAILABLE'
-          );
-        }
+        if (mode === SWAP_MODES.SWAP_WITH_SHIFT && doc.swapRequest.targetScheduleId) {
+          const targetDoc = await WorkSchedule.findById(doc.swapRequest.targetScheduleId);
+          if (!targetDoc || String(targetDoc.staffId) !== String(doc.swapRequest.targetStaffId) || targetDoc.attendanceStatus !== ATTENDANCE_STATUS.SCHEDULED) {
+            throw new AppError(
+              'Ca đích của đồng nghiệp không còn khả dụng để đổi chéo.',
+              400,
+              'TARGET_SHIFT_UNAVAILABLE'
+            );
+          }
 
-        const originalStaffId = doc.staffId;
-        const targetStaffId = targetDoc.staffId;
+          const originalStaffId = doc.staffId;
+          const targetStaffId = targetDoc.staffId;
 
-        const [conflictTarget, conflictRequester] = await Promise.all([
-          WorkSchedule.findOne({
+          const [conflictTarget, conflictRequester] = await Promise.all([
+            WorkSchedule.findOne({
+              branchId: doc.branchId,
+              staffId: targetStaffId,
+              dateStr: doc.dateStr,
+              shiftType: doc.shiftType,
+              _id: { $ne: doc._id }
+            }).lean(),
+            WorkSchedule.findOne({
+              branchId: doc.branchId,
+              staffId: originalStaffId,
+              dateStr: targetDoc.dateStr,
+              shiftType: targetDoc.shiftType,
+              _id: { $ne: targetDoc._id }
+            }).lean()
+          ]);
+
+          if (conflictTarget) {
+            throw new AppError('Đồng nghiệp nhận ca đã có lịch trùng khung giờ ca nguồn.', 409, 'TARGET_STAFF_CONFLICT');
+          }
+          if (conflictRequester) {
+            throw new AppError('Người xin đổi đã có lịch trùng khung giờ ca đích.', 409, 'REQUESTER_STAFF_CONFLICT');
+          }
+
+          doc.staffId = targetStaffId;
+          targetDoc.staffId = originalStaffId;
+          await doc.save();
+          await targetDoc.save();
+        } else if (mode === SWAP_MODES.CHANGE_SLOT && doc.swapRequest.desiredDateStr && doc.swapRequest.desiredShiftType) {
+          const conflictSlot = await WorkSchedule.findOne({
             branchId: doc.branchId,
-            staffId: targetStaffId,
+            staffId: doc.staffId,
+            dateStr: doc.swapRequest.desiredDateStr,
+            shiftType: doc.swapRequest.desiredShiftType,
+            _id: { $ne: doc._id }
+          }).lean();
+
+          if (conflictSlot) {
+            throw new AppError('Nhân viên đã có lịch ca ở ngày và khung giờ mới này.', 409, 'TARGET_SLOT_CONFLICT');
+          }
+
+          doc.dateStr = doc.swapRequest.desiredDateStr;
+          doc.shiftType = doc.swapRequest.desiredShiftType;
+          doc.customStartTime = doc.swapRequest.desiredShiftType === SHIFT_TYPES.CUSTOM
+            ? (doc.swapRequest.desiredCustomStartTime || '')
+            : '';
+          doc.customEndTime = doc.swapRequest.desiredShiftType === SHIFT_TYPES.CUSTOM
+            ? (doc.swapRequest.desiredCustomEndTime || '')
+            : '';
+          await doc.save();
+        } else if (doc.swapRequest.targetStaffId) {
+          const conflict = await WorkSchedule.findOne({
+            branchId: doc.branchId,
+            staffId: doc.swapRequest.targetStaffId,
             dateStr: doc.dateStr,
             shiftType: doc.shiftType,
             _id: { $ne: doc._id }
-          }).lean(),
-          WorkSchedule.findOne({
-            branchId: doc.branchId,
-            staffId: originalStaffId,
-            dateStr: targetDoc.dateStr,
-            shiftType: targetDoc.shiftType,
-            _id: { $ne: targetDoc._id }
-          }).lean()
-        ]);
+          }).lean();
 
-        if (conflictTarget) {
-          throw new AppError('Đồng nghiệp nhận ca đã có lịch trùng khung giờ ca nguồn.', 409, 'TARGET_STAFF_CONFLICT');
+          if (conflict) {
+            throw new AppError('Nhân viên nhận ca thay thế đã có lịch trùng khung giờ này.', 409, 'TARGET_STAFF_CONFLICT');
+          }
+          doc.staffId = doc.swapRequest.targetStaffId;
+          await doc.save();
+        } else {
+          await doc.save();
         }
-        if (conflictRequester) {
-          throw new AppError('Người xin đổi đã có lịch trùng khung giờ ca đích.', 409, 'REQUESTER_STAFF_CONFLICT');
-        }
-
-        doc.staffId = targetStaffId;
-        targetDoc.staffId = originalStaffId;
-        await doc.save();
-        await targetDoc.save();
-      } else if (mode === SWAP_MODES.CHANGE_SLOT && doc.swapRequest.desiredDateStr && doc.swapRequest.desiredShiftType) {
-        const conflictSlot = await WorkSchedule.findOne({
-          branchId: doc.branchId,
-          staffId: doc.staffId,
-          dateStr: doc.swapRequest.desiredDateStr,
-          shiftType: doc.swapRequest.desiredShiftType,
-          _id: { $ne: doc._id }
-        }).lean();
-
-        if (conflictSlot) {
-          throw new AppError('Nhân viên đã có lịch ca ở ngày và khung giờ mới này.', 409, 'TARGET_SLOT_CONFLICT');
-        }
-
-        doc.dateStr = doc.swapRequest.desiredDateStr;
-        doc.shiftType = doc.swapRequest.desiredShiftType;
-        doc.customStartTime = doc.swapRequest.desiredShiftType === SHIFT_TYPES.CUSTOM
-          ? (doc.swapRequest.desiredCustomStartTime || '')
-          : '';
-        doc.customEndTime = doc.swapRequest.desiredShiftType === SHIFT_TYPES.CUSTOM
-          ? (doc.swapRequest.desiredCustomEndTime || '')
-          : '';
-        await doc.save();
-      } else if (doc.swapRequest.targetStaffId) {
-        const conflict = await WorkSchedule.findOne({
-          branchId: doc.branchId,
-          staffId: doc.swapRequest.targetStaffId,
-          dateStr: doc.dateStr,
-          shiftType: doc.shiftType,
-          _id: { $ne: doc._id }
-        }).lean();
-
-        if (conflict) {
-          throw new AppError('Nhân viên nhận ca thay thế đã có lịch trùng khung giờ này.', 409, 'TARGET_STAFF_CONFLICT');
-        }
-        doc.staffId = doc.swapRequest.targetStaffId;
-        await doc.save();
       } else {
         await doc.save();
       }
-    } else {
-      await doc.save();
-    }
 
-    AuditLogService.record({
-      actor: currentUser,
-      action: AUDIT_ACTIONS.ROSTER_SWAP_REVIEW,
-      target: {
-        model: 'WorkSchedule',
-        entityId: doc._id,
-        code: `${doc.dateStr}-${doc.shiftType}`,
-        name: `Duyệt đổi ca (${payload.decision})`
-      },
-      context: {
-        reason: payload.reviewNote || doc.swapRequest.requestedNote
-      }
+      await AuditLogService.record({
+        actor: currentUser,
+        action: AUDIT_ACTIONS.ROSTER_SWAP_REVIEW,
+        target: {
+          model: 'WorkSchedule',
+          entityId: doc._id,
+          code: `${doc.dateStr}-${doc.shiftType}`,
+          name: `Duyệt đổi ca (${payload.decision})`
+        },
+        context: {
+          reason: payload.reviewNote || doc.swapRequest.requestedNote
+        }
+      });
+
+      return this.populateScheduleQuery(WorkSchedule.findById(doc._id)).lean();
     });
-
-    return this.populateScheduleQuery(WorkSchedule.findById(doc._id)).lean();
   }
 }
 

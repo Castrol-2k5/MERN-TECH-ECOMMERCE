@@ -31,7 +31,7 @@ export const closeShiftSchema = z.object({
 export const cashDropSchema = z.object({
   amount: z
     .number({ required_error: 'Số tiền rút két là bắt buộc' })
-    .positive('Số tiền rút phải lớn hơn 0'),
+    .min(1000, 'Số tiền rút tối thiểu 1.000 ₫'),
   reason: z.string().trim().optional().default('Nộp két an toàn giữa ca')
 });
 

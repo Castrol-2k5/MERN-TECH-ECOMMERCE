@@ -24,3 +24,7 @@ export const getAuditLogsQuerySchema = z.object({
     ctx.addIssue({ code: 'custom', path: ['endDate'], message: 'Ngày kết thúc phải bằng hoặc sau ngày bắt đầu' });
   }
 });
+
+export const getAuditLogStatsQuerySchema = z.object({
+  branchId: z.string().trim().regex(/^[a-f\d]{24}$/i, 'Mã chi nhánh không hợp lệ').optional()
+});

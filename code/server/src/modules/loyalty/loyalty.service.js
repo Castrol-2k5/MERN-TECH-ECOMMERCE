@@ -271,33 +271,19 @@ export class LoyaltyService {
         const totalEntryPts = Math.abs(Number(entry.points || 0));
         const availablePts = totalEntryPts - Number(entry.clawedBackPoints || 0);
         const takePts = Math.min(remaining, availablePts);
-        const vndValue = Math.round((Number(entry.discountAmount || 0) * takePts) / totalEntryPts);
-        clawbackAmount += vndValue;
-        remaining -= takePts;
-        entryUpdates.push({ entryId: entry._id, addClawed: takePts });
+        const value = Number(entry.discountAmount || 0);
+        if (value <= 0) continue;
+        const requested = Math.round(value * takePts / totalEntryPts);
+        const charge = Math.min(requested, grossRefundAmount - clawbackAmount);
+        if (charge <= 0) break;
+        const recovered = Math.floor(takePts * charge / requested);
+        if (!recovered) break;
+        clawbackAmount += charge;
+        clawbackPoints += recovered;
+        remaining -= recovered;
+        entryUpdates.push({ entryId: entry._id, addClawed: recovered });
       }
-
-      if (remaining > 0) {
-        const otherEntries = redeemEntries.filter((entry) => {
-          const totalEntryPts = Math.abs(Number(entry.points || 0));
-          const alreadyClawed = Number(entry.clawedBackPoints || 0);
-          return !entryUpdates.some((u) => String(u.entryId) === String(entry._id)) && totalEntryPts > alreadyClawed;
-        });
-        for (const entry of otherEntries) {
-          if (remaining <= 0) break;
-          const totalEntryPts = Math.abs(Number(entry.points || 0));
-          const availablePts = totalEntryPts - Number(entry.clawedBackPoints || 0);
-          const takePts = Math.min(remaining, availablePts);
-          const vndValue = Math.round((Number(entry.discountAmount || 0) * takePts) / totalEntryPts);
-          clawbackAmount += vndValue;
-          remaining -= takePts;
-          entryUpdates.push({ entryId: entry._id, addClawed: takePts });
-        }
-      }
-
-      clawbackAmount = Math.min(Number(grossRefundAmount), Math.max(0, clawbackAmount));
       if (clawbackAmount > 0) {
-        clawbackPoints = deficit;
         for (const upd of entryUpdates) {
           await LoyaltyAccount.updateOne(
             { _id: customerId, 'entries._id': upd.entryId },
@@ -429,6 +415,7 @@ export class LoyaltyService {
 
   static async publishVoucher(customerId, entry) {
     if (entry.voucherPublishedAt) return;
+    if (await LoyaltyAccount.exists({ _id: customerId, balance: { $lt: 0 } })) return;
     if (entry.voucherExpiresAt <= new Date()) {
       throw new AppError('Mã ưu đãi của lần đổi này đã hết hạn.', 409, 'LOYALTY_VOUCHER_EXPIRED');
     }
@@ -466,6 +453,7 @@ export class LoyaltyService {
   }
 
   static async redeem(customerId, { rewardId, requestId }) {
+    await ensureAccount(customerId);
     const prior = await LoyaltyAccount.findById(customerId).select({
       entries: { $elemMatch: { requestId } }
     }).lean();
@@ -626,7 +614,7 @@ export class LoyaltyService {
 
     const [accounts, total, summaryAgg] = await Promise.all([
       LoyaltyAccount.find(accountFilter)
-        .select('balance updatedAt entries')
+        .select({ balance: 1, updatedAt: 1, entries: { $slice: -5 } })
         .sort({ balance: 1, updatedAt: -1 })
         .skip((page - 1) * limit)
         .limit(limit)

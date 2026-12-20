@@ -1,9 +1,8 @@
-import { User } from './user.model.js';
+import { User, USER_ROLES } from './user.model.js';
 import { Order } from '../orders/order.model.js';
 import { WarrantyTicket } from '../warranty/warranty.model.js';
 import { AppError } from '../../utils/appError.js';
-
-const VN_PHONE_REGEX = /^(0|\+84)(3|5|7|8|9)[0-9]{8}$/;
+import { VN_PHONE_REGEX } from '../../utils/validators.js';
 
 export class CustomerLookupService {
   /**
@@ -29,7 +28,7 @@ export class CustomerLookupService {
       : cleanPhone;
     const phoneVariants = [...new Set([cleanPhone, normalizedLocal, normalizedIntl])];
 
-    const user = await User.findOne({ phone: { $in: phoneVariants } })
+    const user = await User.findOne({ role: USER_ROLES.CUSTOMER, phone: { $in: phoneVariants } })
       .select('fullName phone address addresses createdAt role')
       .lean();
 

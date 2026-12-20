@@ -1,4 +1,5 @@
 import crypto from 'crypto';
+import { env } from '../../config/environment.js';
 import { User, USER_ROLES } from '../users/user.model.js';
 import { Session } from './session.model.js';
 import { EmailVerification } from './emailVerification.model.js';
@@ -79,7 +80,7 @@ export class AuthService {
     const existingOtp = await EmailVerification.findOne({ email: cleanEmail });
     if (
       existingOtp &&
-      process.env.NODE_ENV !== 'test' &&
+      env.NODE_ENV !== 'test' &&
       Date.now() - new Date(existingOtp.lastSentAt).getTime() < 30 * 1000
     ) {
       throw new AppError('Vui lòng chờ 30 giây trước khi yêu cầu gửi lại mã OTP.', 429, 'OTP_COOLDOWN');
@@ -102,11 +103,18 @@ export class AuthService {
       { upsert: true, new: true }
     );
 
-    if (process.env.NODE_ENV !== 'test') {
+    if (env.NODE_ENV === 'development') {
       console.info(`[TechOne Auth] Register OTP for ${cleanEmail}: ${otp}`);
     }
 
-    await sendRegisterOtpEmail({ to: cleanEmail, fullName, otp });
+    const mailResult = await sendRegisterOtpEmail({ to: cleanEmail, fullName, otp });
+    if (env.NODE_ENV === 'production' && !mailResult?.sent) {
+      throw new AppError(
+        'Hệ thống chưa thể gửi mã xác thực OTP qua Email lúc này. Vui lòng thử lại sau ít phút.',
+        503,
+        'EMAIL_DELIVERY_FAILED'
+      );
+    }
 
     return {
       message: 'Mã xác thực OTP 6 chữ số đã được gửi tới Email của bạn.',
@@ -137,18 +145,36 @@ export class AuthService {
       );
     }
 
-    if (hashToken(otp.trim()) !== record.otpHash) {
-      record.attempts += 1;
-      await record.save();
+    const inputHashBuf = Buffer.from(hashToken(String(otp).trim()), 'hex');
+    const storedHashBuf = Buffer.from(String(record.otpHash || ''), 'hex');
+    const isOtpValid =
+      inputHashBuf.length > 0 &&
+      inputHashBuf.length === storedHashBuf.length &&
+      crypto.timingSafeEqual(inputHashBuf, storedHashBuf);
+
+    if (!isOtpValid) {
+      const updated = await EmailVerification.findOneAndUpdate(
+        { _id: record._id, attempts: { $lt: 5 } },
+        { $inc: { attempts: 1 } },
+        { new: true }
+      );
+      if (!updated) {
+        throw new AppError(
+          'Bạn đã nhập sai OTP quá 5 lần. Vui lòng yêu cầu gửi lại mã OTP mới.',
+          429,
+          'OTP_MAX_ATTEMPTS'
+        );
+      }
       throw new AppError(
-        `Mã OTP không chính xác (còn ${Math.max(0, 5 - record.attempts)} lần thử).`,
+        `Mã OTP không chính xác (còn ${Math.max(0, 5 - updated.attempts)} lần thử).`,
         400,
         'INVALID_OTP'
       );
     }
 
+    const result = await AuthService.register({ fullName, email: cleanEmail, phone, password }, meta);
     await EmailVerification.deleteOne({ _id: record._id });
-    return AuthService.register({ fullName, email: cleanEmail, phone, password }, meta);
+    return result;
   }
 
   /**
@@ -240,7 +266,10 @@ export class AuthService {
       throw new AppError('Tài khoản của bạn đã bị khóa hoặc ngừng hoạt động.', 403, 'ACCOUNT_LOCKED');
     }
 
-    if ((user.role === USER_ROLES.BRANCH_MANAGER || user.role === USER_ROLES.STAFF) && !user.branchId) {
+    if (
+      [USER_ROLES.BRANCH_MANAGER, USER_ROLES.STAFF, USER_ROLES.SHIPPER].includes(user.role) &&
+      !user.branchId
+    ) {
       await recordLoginFailure({ user, identifier, ipAddress, deviceInfo, reason: 'Tài khoản nhân sự chưa được gán chi nhánh.' });
       throw new AppError(
         'Tài khoản nhân sự chưa được gán chi nhánh công tác. Vui lòng liên hệ Quản lý cấp cao.',
@@ -304,7 +333,7 @@ export class AuthService {
    * Refresh Access Token using Refresh Token from cookie or body
    */
   static async refreshToken(rawRefreshToken, { deviceInfo, ipAddress }) {
-    if (!rawRefreshToken) {
+    if (!rawRefreshToken || typeof rawRefreshToken !== 'string') {
       throw new AppError('Refresh token là bắt buộc.', 401, 'REFRESH_TOKEN_REQUIRED');
     }
 
@@ -355,7 +384,7 @@ export class AuthService {
    * Logout single session
    */
   static async logout(rawRefreshToken) {
-    if (rawRefreshToken) {
+    if (rawRefreshToken && typeof rawRefreshToken === 'string') {
       const hashedToken = hashToken(rawRefreshToken);
       await Session.findOneAndDelete({ refreshTokenHash: hashedToken });
     }
@@ -393,21 +422,17 @@ export class AuthService {
       : { phone: identifier.trim() };
 
     const user = await User.findOne(query);
-    if (!user) {
+    if (!user || !user.isActive) {
       return {
         message: 'Nếu thông tin tài khoản tồn tại trong hệ thống, bạn sẽ nhận được hướng dẫn đặt lại mật khẩu.'
       };
-    }
-
-    if (!user.isActive) {
-      throw new AppError('Tài khoản đã bị tạm khóa. Vui lòng liên hệ quản trị viên.', 403, 'ACCOUNT_LOCKED');
     }
 
     const resetToken = generateRefreshToken();
     user.passwordResetToken = hashToken(resetToken);
     user.passwordResetExpires = new Date(Date.now() + 15 * 60 * 1000);
     await user.save({ validateBeforeSave: false });
-    if (process.env.NODE_ENV !== 'test') {
+    if (env.NODE_ENV === 'development') {
       console.info(`[TechOne Auth] Reset Password Token for ${identifier}: /reset-password?token=${resetToken}`);
     }
 

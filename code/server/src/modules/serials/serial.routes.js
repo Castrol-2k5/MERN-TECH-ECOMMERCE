@@ -4,6 +4,7 @@ import { importSerialsSchema, getSerialsQuerySchema } from './serial.dto.js';
 import { validateDto } from '../../middlewares/validate.middleware.js';
 import { protect } from '../../middlewares/auth.middleware.js';
 import { authorize, scopeBranch } from '../../middlewares/rbac.middleware.js';
+import { publicTrackRateLimiter } from '../../middlewares/rateLimiter.middleware.js';
 import { USER_ROLES } from '../users/user.model.js';
 
 const router = Router();
@@ -19,7 +20,7 @@ router.get(
 );
 
 // Public: e-Warranty lookup by Serial/IMEI
-router.get('/verify/:serialNumber', SerialController.verifySerial);
+router.get('/verify/:serialNumber', publicTrackRateLimiter, SerialController.verifySerial);
 
 // Protected: POS Barcode Scanner (STAFF, BRANCH_MANAGER, SUPER_ADMIN)
 router.get(

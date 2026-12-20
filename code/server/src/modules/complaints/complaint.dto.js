@@ -37,5 +37,17 @@ export const createCustomerSupportRequestSchema = z.object({
 export const updateComplaintSchema = z.object({
   status: z.enum(Object.values(COMPLAINT_STATUS)),
   resolutionNote: z.string().trim().min(3, 'Vui lòng nhập phương án xử lý').max(1000),
-  compensationNote: z.string().trim().max(400).optional().default('')
+  compensationNote: z.string().trim().max(400).optional()
+});
+
+export const getComplaintsQuerySchema = z.object({
+  branchId: z.string().trim().refine((v) => v === 'ALL' || /^[0-9a-fA-F]{24}$/.test(v), 'Mã chi nhánh không hợp lệ').optional(),
+  status: z.enum(['ALL', ...Object.values(COMPLAINT_STATUS)]).optional(),
+  severity: z.enum(['ALL', ...Object.values(COMPLAINT_SEVERITY)]).optional(),
+  requestType: z.enum(['ALL', ...Object.values(COMPLAINT_REQUEST_TYPES)]).optional(),
+  search: z.string().trim().max(100).optional()
+});
+
+export const getWarrantyWatchlistQuerySchema = z.object({
+  branchId: z.string().trim().refine((v) => v === 'ALL' || /^[0-9a-fA-F]{24}$/.test(v), 'Mã chi nhánh không hợp lệ').optional()
 });

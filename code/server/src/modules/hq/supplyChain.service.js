@@ -1,3 +1,4 @@
+import { resolveSkuCostPrice } from '../../utils/pricing.js';
 import mongoose from 'mongoose';
 import { Branch } from '../branches/branch.model.js';
 import { BranchInventory } from '../inventory/inventory.model.js';
@@ -80,6 +81,11 @@ export class SupplyChainService {
    * Cập nhật định mức tồn kho Min/Max (UC-HQ-06)
    */
   static async updateThresholds(dto, currentUser) {
+    const products = await Product.find({ _id: { $in: dto.items.map((item) => item.productId) } }).select('skus').lean();
+    const pairs = new Set(products.flatMap((p) => p.skus.map((s) => String(p._id) + ':' + s._id)));
+    if (dto.items.some((item) => !pairs.has(item.productId + ':' + item.productSkuId))) {
+      throw new AppError('SKU không thuộc sản phẩm.', 400, 'SKU_NOT_FOUND');
+    }
     const bulkOps = dto.items.map((item) => ({
       updateOne: {
         filter: {
@@ -119,7 +125,7 @@ export class SupplyChainService {
     });
 
     return {
-      updatedCount: (result.modifiedCount || 0) + (result.upsertedCount || 0) + (result.matchedCount || 0),
+      updatedCount: (result.modifiedCount || 0) + (result.upsertedCount || 0),
       itemsCount: dto.items.length
     };
   }
@@ -209,7 +215,7 @@ export class SupplyChainService {
         productName: prod.name,
         productSkuId: skuObj._id,
         sku: skuObj.sku,
-        costPrice: Number(skuObj.costPrice || 0),
+        costPrice: resolveSkuCostPrice(skuObj),
         isSerialManaged: prod.isSerialManaged !== false,
         currentStock: Number(inv.quantity || 0),
         inTransitQty,
@@ -233,66 +239,6 @@ export class SupplyChainService {
       suggestions,
       total: suggestions.length
     };
-  }
-
-  /**
-   * Helper dùng chung: bốc Serial FIFO tại nguồn (nếu chưa truyền) và tạo lệnh StockTransfer
-   */
-  static async pickSerialsAndCreateTransfer(
-    { sourceBranchId, destinationBranchId, productId, productSkuId, quantity, serialNumbers = [], notes },
-    currentUser,
-    insufficientCode = 'INSUFFICIENT_SOURCE_SERIALS'
-  ) {
-    if (sourceBranchId.toString() === destinationBranchId.toString()) {
-      throw new AppError('Chi nhánh nguồn và chi nhánh nhận phải khác nhau.', 400, 'SAME_BRANCH_TRANSFER');
-    }
-
-    const product = await Product.findById(productId).lean();
-    if (!product) {
-      throw new AppError('Không tìm thấy sản phẩm.', 404, 'PRODUCT_NOT_FOUND');
-    }
-
-    let pickedSerials = Array.isArray(serialNumbers)
-      ? serialNumbers.map((s) => s.trim().toUpperCase()).filter(Boolean)
-      : [];
-
-    if (product.isSerialManaged !== false && pickedSerials.length === 0) {
-      const fifoSerials = await Serial.find({
-        branchId: sourceBranchId,
-        productSkuId,
-        status: SERIAL_STATUS.IN_STOCK
-      })
-        .sort({ createdAt: 1 })
-        .limit(quantity)
-        .select('serialNumber')
-        .lean();
-
-      if (fifoSerials.length < quantity) {
-        throw new AppError(
-          `Kho nguồn chỉ còn ${fifoSerials.length} máy Serial khả dụng cho yêu cầu điều chuyển ${quantity} máy.`,
-          400,
-          insufficientCode
-        );
-      }
-      pickedSerials = fifoSerials.map((s) => s.serialNumber);
-    }
-
-    return InventoryService.createTransfer(
-      {
-        sourceBranchId,
-        destinationBranchId,
-        items: [
-          {
-            productId,
-            productSkuId,
-            quantity,
-            serialNumbers: pickedSerials
-          }
-        ],
-        notes
-      },
-      currentUser
-    );
   }
 
   /**

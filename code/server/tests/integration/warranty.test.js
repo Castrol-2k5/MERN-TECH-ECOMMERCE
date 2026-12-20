@@ -175,6 +175,7 @@ describe('Warranty Module Integration Tests', () => {
       productId: productIphone._id,
       productSkuId: skuIphone._id,
       branchId: branchA._id,
+      orderId: new mongoose.Types.ObjectId(),
       status: SERIAL_STATUS.SOLD,
       soldAt: new Date(),
       warrantyEndDate: new Date(Date.now() + 365 * 24 * 60 * 60 * 1000)
@@ -185,6 +186,7 @@ describe('Warranty Module Integration Tests', () => {
       productId: productIphone._id,
       productSkuId: skuIphone._id,
       branchId: branchA._id,
+      orderId: new mongoose.Types.ObjectId(),
       status: SERIAL_STATUS.SOLD,
       soldAt: new Date(Date.now() - 400 * 24 * 60 * 60 * 1000),
       warrantyEndDate: new Date(Date.now() - 35 * 24 * 60 * 60 * 1000)
@@ -218,7 +220,7 @@ describe('Warranty Module Integration Tests', () => {
 
       expect(res.status).toBe(201);
       expect(res.body.success).toBe(true);
-      expect(res.body.data.ticketCode).toMatch(/^RMA-\d{8}-[A-F0-9]{4}$/);
+      expect(res.body.data.ticketCode).toMatch(/^RMA-\d{8}-[A-F0-9]{8}$/);
       expect(res.body.data.status).toBe(WARRANTY_STATUS.RECEIVED);
       expect(res.body.data.serialNumber).toBe(soldSerial.serialNumber);
       expect(res.body.data.issueDescription).toBe(payload.issueDescription);
@@ -323,7 +325,7 @@ describe('Warranty Module Integration Tests', () => {
       expect(resB.body.data[0].ticketCode).toBe('RMA-20261003-BB02');
     });
 
-    test('UC-BM09: PATCH /api/v1/warranty/:id/status - Chặn STAFF nhảy cóc trạng thái, cho phép BRANCH_MANAGER cập nhật & khôi phục Serial về SOLD khi RETURNED', async () => {
+    test('UC-BM09: chặn nhân viên và quản lý bỏ qua quy trình bàn giao', async () => {
       const createRes = await request(app)
         .post('/api/v1/warranty')
         .set('Authorization', `Bearer ${staffAToken}`)
@@ -352,17 +354,15 @@ describe('Warranty Module Integration Tests', () => {
         .send({ status: WARRANTY_STATUS.REPAIRING });
       expect(crossBranchRes.status).toBe(403);
 
-      // Quản lý Chi nhánh A chuyển sang RETURNED -> Serial tự động khôi phục về SOLD
       const returnRes = await request(app)
         .patch(`/api/v1/warranty/${ticketId}/status`)
         .set('Authorization', `Bearer ${managerAToken}`)
         .send({ status: WARRANTY_STATUS.RETURNED, notes: 'Đã bàn giao máy cho khách' });
 
-      expect(returnRes.status).toBe(200);
-      expect(returnRes.body.data.status).toBe(WARRANTY_STATUS.RETURNED);
-
+      expect(returnRes.status).toBe(409);
+      expect(returnRes.body.errorCode).toBe('INVALID_WARRANTY_TRANSITION');
       const refreshedSerial = await Serial.findById(expiredSoldSerial._id);
-      expect(refreshedSerial.status).toBe(SERIAL_STATUS.SOLD);
+      expect(refreshedSerial.status).toBe(SERIAL_STATUS.WARRANTY);
     });
   });
 

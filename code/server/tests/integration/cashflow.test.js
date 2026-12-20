@@ -146,6 +146,19 @@ test('Wave 4 (1A): VNPay B2C hạch toán về HQ không đếm trùng chi nhán
   expect(cfAll.body.data.summary.accounts.BANK).toBe(0);
 
   // Nộp két sắt ra ngân hàng (SAFE -> BANK) + chặn trùng mã chứng từ (409)
+  const insufficient = await request(app).post('/api/v1/cashflow/deposits').set('Authorization', managerQ1)
+    .send({ amount: 500000, bankReference: 'DEP-VCB-999' });
+  expect(insufficient.body.errorCode).toBe('INSUFFICIENT_SAFE_CASH');
+  const cashier = await User.create({
+    fullName: 'Cashier Atomic', email: 'atomic@cashflow.test', phone: '0911111199',
+    branchId: branchQ1._id, role: USER_ROLES.STAFF, passwordHash: 'Password123!'
+  });
+  const shift = await PosShiftService.openShift({ branchId: branchQ1._id, openingBalance: 1000000 }, {
+    id: cashier._id.toString(), role: cashier.role, branchId: branchQ1._id, fullName: cashier.fullName
+  });
+  await PosShiftService.recordCashDrop(shift._id, { amount: 500000 }, {
+    id: String(cashier._id), role: cashier.role, branchId: branchQ1._id
+  });
   const dep1 = await request(app).post('/api/v1/cashflow/deposits').set('Authorization', managerQ1)
     .send({ amount: 500000, bankReference: 'DEP-VCB-999', note: 'Nộp tiền mặt cuối ngày' });
   expect(dep1.status).toBe(201);
@@ -155,8 +168,14 @@ test('Wave 4 (1A): VNPay B2C hạch toán về HQ không đếm trùng chi nhán
   expect(await AuditLog.countDocuments({ action: AUDIT_ACTIONS.CASHFLOW_SAFE_DEPOSIT })).toBe(1);
 
   const cfQ1AfterDep = await request(app).get('/api/v1/cashflow').set('Authorization', managerQ1);
-  expect(cfQ1AfterDep.body.data.summary.accounts.SAFE).toBe(-500000);
+  expect(cfQ1AfterDep.body.data.summary.accounts.SAFE).toBe(0);
   expect(cfQ1AfterDep.body.data.summary.accounts.BANK).toBe(780000 + 500000);
+
+  await Order.updateOne({ _id: order._id }, { $set: {
+    paymentMethod: PAYMENT_METHODS.BANK_TRANSFER, 'paymentEntries.0.method': PAYMENT_METHODS.BANK_TRANSFER
+  } });
+  const bankTransfer = await request(app).get('/api/v1/cashflow').set('Authorization', managerQ1).expect(200);
+  expect(bankTransfer.body.data.summary.accounts.BANK).toBe(780000 + 500000);
 
   // Kiểm tra SettlementService.cancelOrAdjustOnReturn hủy phiếu PENDING_CLEARING khi trả hàng toàn phần
   const order2 = await Order.create({
@@ -171,13 +190,6 @@ test('Wave 4 (1A): VNPay B2C hạch toán về HQ không đếm trùng chi nhán
   expect((await InterBranchSettlement.findById(stl2._id)).status).toBe(SETTLEMENT_STATUS.CANCELLED);
 
   // Kiểm tra atomic PosShift.recordCashSale đồng thời không bị lost update
-  const cashier = await User.create({
-    fullName: 'Cashier Atomic', email: 'atomic@cashflow.test', phone: '0911111199',
-    branchId: branchQ1._id, role: USER_ROLES.STAFF, passwordHash: 'Password123!'
-  });
-  const shift = await PosShiftService.openShift({ branchId: branchQ1._id, openingBalance: 1000000 }, {
-    id: cashier._id.toString(), role: cashier.role, branchId: branchQ1._id, fullName: cashier.fullName
-  });
   await Promise.all([
     PosShiftService.recordCashSale(branchQ1._id, cashier._id, 200000),
     PosShiftService.recordCashSale(branchQ1._id, cashier._id, 300000),
@@ -187,5 +199,5 @@ test('Wave 4 (1A): VNPay B2C hạch toán về HQ không đếm trùng chi nhán
   expect(String(updatedShift._id)).toBe(String(shift._id));
   expect(updatedShift.cashSales).toBe(1000000);
   expect(updatedShift.totalOrdersCount).toBe(3);
-  expect(updatedShift.expectedEndingBalance).toBe(2000000);
+  expect(updatedShift.expectedEndingBalance).toBe(1500000);
 });

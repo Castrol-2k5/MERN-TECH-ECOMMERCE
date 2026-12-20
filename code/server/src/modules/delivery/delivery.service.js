@@ -1,5 +1,5 @@
 import mongoose from 'mongoose';
-import { withTransactionIfSupported } from '../../config/transaction.js';
+import { currentSession, withTransactionIfSupported } from '../../config/transaction.js';
 import { AppError } from '../../utils/appError.js';
 import { AuditLogService } from '../audit/auditLog.service.js';
 import { AUDIT_ACTIONS } from '../audit/auditLog.model.js';
@@ -33,7 +33,7 @@ function event(status, actor, shipperId, reason = '') {
   return { status, actorId: actor.id, shipperId, reason, at: new Date() };
 }
 
-async function audit(action, shipment, actor, before, after, reason, session = null) {
+async function audit(action, shipment, actor, before, after, reason, session = currentSession()) {
   await AuditLogService.record({
     actor: { ...actor, branchId: shipment.branchId },
     action,
@@ -55,7 +55,7 @@ async function getDelivery(id, actor) {
   return shipment;
 }
 
-async function transition(shipment, next, actor, fields = {}, reason, $inc, session = null) {
+async function transition(shipment, next, actor, fields = {}, reason, $inc, session = currentSession()) {
   const delivery = await Delivery.findOneAndUpdate(
     { _id: shipment._id, status: shipment.status, shipperId: shipment.shipperId, __v: shipment.__v },
     {
@@ -184,13 +184,20 @@ export class DeliveryService {
       orderStatus: ORDER_STATUS.READY_FOR_SHIPPING,
       $or: [{ paymentMethod: PAYMENT_METHODS.CASH }, { paymentStatus: PAYMENT_STATUS.PAID }]
     };
-    const assignedOrderIds = await Delivery.distinct('orderId', scope);
-    filter._id = { $nin: assignedOrderIds };
-    const [orders, total] = await Promise.all([
-      Order.find(filter).sort({ createdAt: 1, _id: 1 })
-        .skip((query.page - 1) * query.limit).limit(query.limit).select(ORDER_FIELDS).lean(),
-      Order.countDocuments(filter)
+    if (scope.branchId) filter.branchId = new mongoose.Types.ObjectId(scope.branchId);
+    const limit = Math.min(100, query.limit);
+    const [{ orders, counts }] = await Order.aggregate([
+      { $match: filter },
+      { $sort: { createdAt: 1, _id: 1 } },
+      { $lookup: { from: Delivery.collection.name, localField: '_id', foreignField: 'orderId', as: 'assigned', pipeline: [{ $project: { _id: 1 } }] } },
+      { $match: { 'assigned.0': { $exists: false } } },
+      { $facet: {
+        orders: [{ $skip: (query.page - 1) * limit }, { $limit: limit },
+          { $project: Object.fromEntries(ORDER_FIELDS.split(' ').map((field) => [field, 1])) }],
+        counts: [{ $count: 'total' }]
+      } }
     ]);
+    const total = counts[0]?.total || 0;
     return { orders, pagination: { page: query.page, limit: query.limit, total, totalPages: Math.max(1, Math.ceil(total / query.limit)) } };
   }
 
@@ -279,13 +286,13 @@ export class DeliveryService {
       await Order.updateOne({ _id: order._id, branchId: shipment.branchId, orderStatus: ORDER_STATUS.READY_FOR_SHIPPING }, { $set: { orderStatus: ORDER_STATUS.SHIPPING } });
       return shipment;
     }
-    expectStatus(shipment, STATUS.ASSIGNED);
+    if (shipment.status !== STATUS.FAILED) expectStatus(shipment, STATUS.ASSIGNED);
     const result = await transition(shipment, STATUS.IN_TRANSIT, actor, {
       codExpected: amount, codStatus: amount ? COD_STATUS.PENDING : COD_STATUS.NOT_REQUIRED
     }, '', { attemptCount: 1 });
     await Order.updateOne({ _id: order._id, branchId: shipment.branchId, orderStatus: ORDER_STATUS.READY_FOR_SHIPPING }, { $set: { orderStatus: ORDER_STATUS.SHIPPING } });
     await audit(AUDIT_ACTIONS.DELIVERY_START, result, actor,
-      { status: STATUS.ASSIGNED }, { status: result.status, attemptCount: result.attemptCount });
+      { status: shipment.status }, { status: result.status, attemptCount: result.attemptCount });
     return result;
   }
 
@@ -393,7 +400,7 @@ export class DeliveryService {
     return result;
   }
 
-  static async hasActiveForOrder(orderId, session = null) {
+  static async hasActiveForOrder(orderId, session = currentSession()) {
     return Boolean(await Delivery.exists({ orderId, status: { $nin: TERMINAL_STATUSES } }).session(session));
   }
 

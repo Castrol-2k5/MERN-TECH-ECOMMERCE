@@ -1,16 +1,21 @@
 import { Router } from 'express';
 import { BranchController } from './branch.controller.js';
-import { createBranchSchema, updateBranchSchema, nearbyBranchSchema } from './branch.dto.js';
+import { createBranchSchema, updateBranchSchema, nearbyBranchSchema, queryBranchesSchema } from './branch.dto.js';
 import { validateDto } from '../../middlewares/validate.middleware.js';
-import { protect } from '../../middlewares/auth.middleware.js';
+import { protect, attachUserIfAuthenticated } from '../../middlewares/auth.middleware.js';
 import { authorize } from '../../middlewares/rbac.middleware.js';
 import { USER_ROLES } from '../users/user.model.js';
 
 const router = Router();
 
-// Public routes
+// Public routes (attachUserIfAuthenticated allows projecting internal fields only for authorized staff)
 // Note: /nearby MUST be declared before /:id to avoid router treating 'nearby' as an ID parameter
-router.get('/nearby', validateDto(nearbyBranchSchema, 'query'), BranchController.getNearbyBranches);
+router.get(
+  '/nearby',
+  attachUserIfAuthenticated,
+  validateDto(nearbyBranchSchema, 'query'),
+  BranchController.getNearbyBranches
+);
 // Admin/Manager: Branch revenue benchmark (must be before /:id)
 router.get(
   '/:id/revenue-benchmark',
@@ -18,8 +23,13 @@ router.get(
   authorize(USER_ROLES.SUPER_ADMIN, USER_ROLES.BRANCH_MANAGER),
   BranchController.getBranchRevenueBenchmark
 );
-router.get('/', BranchController.getAllBranches);
-router.get('/:id', BranchController.getBranchById);
+router.get(
+  '/',
+  attachUserIfAuthenticated,
+  validateDto(queryBranchesSchema, 'query'),
+  BranchController.getAllBranches
+);
+router.get('/:id', attachUserIfAuthenticated, BranchController.getBranchById);
 
 // Admin-only management routes (SUPER_ADMIN)
 router.post(

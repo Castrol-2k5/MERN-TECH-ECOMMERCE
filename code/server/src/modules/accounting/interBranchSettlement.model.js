@@ -116,4 +116,7 @@ interBranchSettlementSchema.index({ fulfillingBranchId: 1, status: 1 });
 interBranchSettlementSchema.index({ orderId: 1 });
 interBranchSettlementSchema.index({ createdAt: -1 });
 
+interBranchSettlementSchema.index({ status: 1, createdAt: -1 });
+interBranchSettlementSchema.index({ orderId: 1, type: 1 }, { unique: true, partialFilterExpression: { type: 'CROSS_BRANCH_EXCHANGE' } });
+
 export const InterBranchSettlement = mongoose.model('InterBranchSettlement', interBranchSettlementSchema);

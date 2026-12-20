@@ -11,6 +11,7 @@ import {
 import { validateDto } from '../../middlewares/validate.middleware.js';
 import { protect } from '../../middlewares/auth.middleware.js';
 import { authorize, scopeBranch } from '../../middlewares/rbac.middleware.js';
+import { lookupRateLimiter } from '../../middlewares/rateLimiter.middleware.js';
 import { USER_ROLES } from './user.model.js';
 
 const router = Router();
@@ -27,6 +28,7 @@ router.put('/profile/change-password', validateDto(changePasswordSchema), UserCo
 router.get(
   '/lookup-customer',
   authorize(USER_ROLES.SUPER_ADMIN, USER_ROLES.BRANCH_MANAGER, USER_ROLES.STAFF),
+  lookupRateLimiter,
   UserController.lookupCustomerByPhone
 );
 

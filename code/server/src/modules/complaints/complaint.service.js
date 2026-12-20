@@ -1,4 +1,4 @@
-import crypto from 'crypto';
+import { docCode } from '../../utils/docCode.js';
 import mongoose from 'mongoose';
 import {
   Complaint,
@@ -15,13 +15,11 @@ import { AppError } from '../../utils/appError.js';
 import { User, USER_ROLES } from '../users/user.model.js';
 import { AuditLogService } from '../audit/auditLog.service.js';
 import { AUDIT_ACTIONS } from '../audit/auditLog.model.js';
+import { escapeRegex } from '../../utils/validators.js';
 
 export class ComplaintService {
   static generateCode() {
-    const now = new Date();
-    const dateStr = `${now.getFullYear()}${String(now.getMonth() + 1).padStart(2, '0')}${String(now.getDate()).padStart(2, '0')}`;
-    const rand = crypto.randomBytes(2).toString('hex').toUpperCase();
-    return `CMP-${dateStr}-${rand}`;
+    return docCode('CMP');
   }
 
   static async createComplaint(payload, currentUser) {
@@ -37,11 +35,34 @@ export class ComplaintService {
     let orderDoc = null;
     if (payload.orderCode) {
       orderDoc = await Order.findOne({ orderCode: payload.orderCode.trim().toUpperCase() }).lean();
+      if (
+        orderDoc &&
+        currentUser.role !== USER_ROLES.SUPER_ADMIN &&
+        String(orderDoc.branchId) !== String(branchId)
+      ) {
+        throw new AppError(
+          'Đơn hàng không thuộc chi nhánh của bạn, không thể tạo khiếu nại chéo chi nhánh.',
+          403,
+          'CROSS_BRANCH_ACCESS_DENIED'
+        );
+      }
     }
 
+    const resolvedBranchId =
+      currentUser.role === USER_ROLES.SUPER_ADMIN
+        ? orderDoc?.branchId || branchId
+        : branchId;
+
+    if (!await Branch.exists({ _id: resolvedBranchId, isActive: true })) {
+      throw new AppError('Chi nhánh không khả dụng.', 404, 'BRANCH_NOT_FOUND');
+    }
+    if (payload.serialNumber && !await Serial.exists({
+      serialNumber: payload.serialNumber.trim().toUpperCase(),
+      ...(orderDoc ? { orderId: orderDoc._id } : { branchId: resolvedBranchId })
+    })) throw new AppError('Serial không thuộc đơn hoặc chi nhánh.', 400, 'INVALID_SERIAL');
     const complaint = await Complaint.create({
       complaintCode: this.generateCode(),
-      branchId: orderDoc?.branchId || branchId,
+      branchId: resolvedBranchId,
       orderId: orderDoc?._id || null,
       orderCode: orderDoc?.orderCode || payload.orderCode?.toUpperCase() || '',
       customerId: orderDoc?.customerId || null,
@@ -98,9 +119,7 @@ export class ComplaintService {
       filter.requestType = query.requestType;
     }
     if (query.search && String(query.search).trim()) {
-      const escaped = String(query.search)
-        .trim()
-        .replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      const escaped = escapeRegex(query.search);
       const rx = new RegExp(escaped, 'i');
       filter.$or = [
         { complaintCode: rx },
@@ -147,7 +166,7 @@ export class ComplaintService {
 
     complaint.status = payload.status;
     complaint.resolutionNote = payload.resolutionNote;
-    complaint.compensationNote = payload.compensationNote || '';
+    if (payload.compensationNote !== undefined) complaint.compensationNote = payload.compensationNote;
     complaint.assignedManagerId = currentUser.id;
     if ([COMPLAINT_STATUS.RESOLVED, COMPLAINT_STATUS.CLOSED].includes(payload.status)) {
       complaint.resolvedAt = new Date();
@@ -228,10 +247,10 @@ export class ComplaintService {
       }
     }
 
-    // Kiểm tra quyền sở hữu đơn nếu gắn theo mã đơn hàng
+    // Kiểm tra quyền sở hữu đơn nếu gắn theo mã đơn hàng (chỉ fallback SĐT cho đơn chưa gắn customerId)
     if (orderDoc) {
-      let isOwner = orderDoc.customerId && String(orderDoc.customerId) === String(currentUser.id);
-      if (!isOwner && orderDoc.customerInfo?.phone) {
+      let isOwner = Boolean(orderDoc.customerId && String(orderDoc.customerId) === String(currentUser.id));
+      if (!isOwner && !orderDoc.customerId && orderDoc.customerInfo?.phone) {
         const orderVariants = OrderService.buildPhoneVariants(orderDoc.customerInfo.phone);
         isOwner = userVariants.some((p) => orderVariants.includes(p));
       }
@@ -311,7 +330,7 @@ export class ComplaintService {
 
     const conditions = [{ customerId }];
     if (phoneVariants.length > 0) {
-      conditions.push({ 'customerInfo.phone': { $in: phoneVariants } });
+      conditions.push({ customerId: null, 'customerInfo.phone': { $in: phoneVariants } });
     }
 
     return Complaint.find(conditions.length > 1 ? { $or: conditions } : conditions[0])

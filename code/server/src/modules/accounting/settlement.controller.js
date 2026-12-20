@@ -1,10 +1,4 @@
 import { SettlementService } from './settlement.service.js';
-import {
-  settlePaymentSchema,
-  batchSettleSchema,
-  reportDiscrepancySchema,
-  resolveDiscrepancySchema
-} from './settlement.dto.js';
 import { catchAsync } from '../../utils/catchAsync.js';
 import { sendSuccess } from '../../utils/response.js';
 
@@ -20,7 +14,7 @@ export class SettlementController {
   });
 
   static settlePayment = catchAsync(async (req, res) => {
-    const validated = settlePaymentSchema.parse(req.body);
+    const validated = req.body;
     const settlement = await SettlementService.settlePayment(req.params.id, validated, req.user);
 
     return sendSuccess(res, {
@@ -31,7 +25,7 @@ export class SettlementController {
   });
 
   static batchSettle = catchAsync(async (req, res) => {
-    const validated = batchSettleSchema.parse(req.body);
+    const validated = req.body;
     const result = await SettlementService.batchSettle(validated, req.user);
 
     return sendSuccess(res, {
@@ -42,7 +36,7 @@ export class SettlementController {
   });
 
   static reportDiscrepancy = catchAsync(async (req, res) => {
-    const validated = reportDiscrepancySchema.parse(req.body);
+    const validated = req.body;
     const settlement = await SettlementService.reportDiscrepancy(req.params.id, validated, req.user);
 
     return sendSuccess(res, {
@@ -53,7 +47,7 @@ export class SettlementController {
   });
 
   static resolveDiscrepancy = catchAsync(async (req, res) => {
-    const validated = resolveDiscrepancySchema.parse(req.body);
+    const validated = req.body;
     const settlement = await SettlementService.resolveDiscrepancy(req.params.id, validated, req.user);
 
     return sendSuccess(res, {

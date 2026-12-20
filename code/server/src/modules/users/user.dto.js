@@ -76,7 +76,7 @@ export const updateUserSchema = z.object({
 export const queryUsersSchema = z.object({
   page: z.coerce.number().int().min(1).optional().default(1),
   limit: z.coerce.number().int().min(1).max(100).optional().default(50),
-  search: z.string().trim().optional(),
+  search: z.string().trim().max(100, 'Từ khóa tìm kiếm tối đa 100 ký tự').optional(),
   role: z
     .enum([
       USER_ROLES.SUPER_ADMIN,
@@ -104,19 +104,20 @@ export const updateProfileSchema = z.object({
       message: 'Số điện thoại không đúng định dạng di động Việt Nam'
     })
     .optional(),
-  address: z.string().trim().optional(),
+  address: z.string().trim().max(255, 'Địa chỉ tối đa 255 ký tự').optional(),
   addresses: z
     .array(
       z.object({
-        label: z.string().trim().optional().default('Nhà riêng'),
-        recipientName: z.string().trim().optional().default(''),
-        phone: z.string().trim().optional().default(''),
-        address: z.string().trim().min(3, 'Địa chỉ không được để trống'),
+        label: z.string().trim().max(60).optional().default('Nhà riêng'),
+        recipientName: z.string().trim().max(100).optional().default(''),
+        phone: z.string().trim().max(20).optional().default(''),
+        address: z.string().trim().min(3, 'Địa chỉ không được để trống').max(255, 'Địa chỉ tối đa 255 ký tự'),
         lat: z.number().min(-90).max(90).nullable().optional(),
         lng: z.number().min(-180).max(180).nullable().optional(),
         isDefault: z.boolean().optional().default(false)
       })
     )
+    .max(20, 'Tối đa 20 địa chỉ giao hàng')
     .optional()
 });
 

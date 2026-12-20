@@ -1,6 +1,7 @@
+import { normalizePhone } from '../../utils/phone.js';
 import crypto from 'node:crypto';
 import mongoose from 'mongoose';
-import { withTransactionIfSupported } from '../../config/transaction.js';
+import { currentSession, withTransactionIfSupported } from '../../config/transaction.js';
 import { AppError } from '../../utils/appError.js';
 import { AuditLogService } from '../audit/auditLog.service.js';
 import { AUDIT_ACTIONS } from '../audit/auditLog.model.js';
@@ -35,10 +36,12 @@ const sameId = (left, right) => left && right && String(left) === String(right);
 const matches = (ids = [], id) => ids.length === 0 || ids.some((value) => sameId(value, id));
 
 async function resolveCustomerKey(customerId, phone, session) {
-  const user = customerId ? await User.findById(customerId).select('phone').session(session ?? null).lean() : null;
-  const digits = String(user?.phone || phone || '').replace(/\D/g, '').replace(/^84(?=\d{9}$)/, '0');
-  if (digits.length === 10) return `phone:${crypto.createHash('sha256').update(digits).digest('hex')}`;
-  return customerId ? `account:${String(customerId)}` : null;
+  const user = customerId ? await User.findById(customerId).select('phone').session(session ?? currentSession()).lean() : null;
+  const digits = normalizePhone(user?.phone || phone);
+  const keys = [];
+  if (customerId) keys.push(`account:${customerId}`);
+  if (digits.length === 10) keys.push('phone:' + crypto.createHash('sha256').update(digits).digest('hex'));
+  return keys.length ? keys : null;
 }
 
 function invalidCoupon(message) {
@@ -85,10 +88,10 @@ export class PromotionService {
       ...activeDuring(now),
       channels: channel,
       $or: branchFilter
-    }).sort({ startsAt: 1, _id: 1 }).session(session ?? null).lean();
+    }).sort({ startsAt: 1, _id: 1 }).session(session ?? currentSession()).lean();
     const code = couponCode?.trim().toUpperCase();
     const automatic = await activeAutomatic;
-    const coupon = code ? await Promotion.findOne({ trigger: 'CODE', code }).session(session ?? null).lean() : null;
+    const coupon = code ? await Promotion.findOne({ trigger: 'CODE', code }).session(session ?? currentSession()).lean() : null;
     if (code && !coupon) throw invalidCoupon('Mã giảm giá không tồn tại.');
     if (coupon && (coupon.status !== 'ACTIVE' || coupon.startsAt > now || coupon.endsAt <= now)) {
       throw invalidCoupon('Mã giảm giá chưa có hiệu lực hoặc đã hết hạn.');
@@ -109,7 +112,7 @@ export class PromotionService {
       ? [...new Set(items.filter((item) => !item.categoryId).map((item) => String(item.productId)))]
       : [];
     const products = categoryLookupIds.length
-      ? await Product.find({ _id: { $in: categoryLookupIds } }).select('categoryId').session(session ?? null).lean()
+      ? await Product.find({ _id: { $in: categoryLookupIds } }).select('categoryId').session(session ?? currentSession()).lean()
       : [];
     const categories = new Map(products.map((product) => [String(product._id), product.categoryId]));
     const quoteItems = items.map((item) => ({
@@ -124,9 +127,9 @@ export class PromotionService {
     const candidatesWithLimit = candidates.filter((promotion) => promotion.maxUsesPerCustomer && customerKey);
     const priorUsage = candidatesWithLimit.length
       ? await PromotionRedemption.aggregate([
-        { $match: { promotionId: { $in: candidatesWithLimit.map((promotion) => promotion._id) }, customerKey, status: { $in: ['RESERVED', 'COMMITTED'] } } },
+        { $match: { promotionId: { $in: candidatesWithLimit.map((promotion) => promotion._id) }, customerKey: { $in: customerKey }, status: { $in: ['RESERVED', 'COMMITTED'] } } },
         { $group: { _id: '$promotionId', count: { $sum: 1 } } }
-      ]).session(session ?? null)
+      ]).session(session ?? currentSession())
       : [];
     const counts = new Map(priorUsage.map((row) => [String(row._id), row.count]));
     let best = null;
@@ -208,6 +211,7 @@ export class PromotionService {
       // This shared write serializes quota checks for a promotion, including concurrent per-customer checks.
       const promotion = await Promotion.findOneAndUpdate({
         _id: promotionId,
+        ownerCustomerId: { $in: [null, customerId || null] },
         revision,
         ...activeDuring(new Date()),
         $expr: { $or: [{ $eq: ['$maxUses', null] }, { $lt: ['$usedCount', '$maxUses'] }] }
@@ -218,9 +222,10 @@ export class PromotionService {
       const customerKey = await resolveCustomerKey(customerId, phone, transaction);
       if (promotion.maxUsesPerCustomer) {
         const used = customerKey ? await PromotionRedemption.countDocuments({
-          promotionId, customerKey, status: { $in: ['RESERVED', 'COMMITTED'] }
+          promotionId, customerKey: { $in: customerKey }, status: { $in: ['RESERVED', 'COMMITTED'] }
         }).session(transaction) : Infinity;
         if (used >= promotion.maxUsesPerCustomer) {
+          if (!transaction) await Promotion.updateOne({ _id: promotionId }, { $inc: { usedCount: -1 } });
           throw new AppError('Khách hàng đã dùng hết lượt của ưu đãi này.', 409, 'PROMOTION_CUSTOMER_LIMIT');
         }
       }
@@ -231,13 +236,13 @@ export class PromotionService {
     });
   }
 
-  static async commit(orderId, session) {
+  static async commit(orderId, session = currentSession()) {
     return PromotionRedemption.updateOne({ orderId, status: 'RESERVED' }, { $set: { status: 'COMMITTED' } }, { session });
   }
 
   static async release(orderId, session) {
     const filter = { orderId, status: 'RESERVED' };
-    if (!(await PromotionRedemption.exists(filter).session(session ?? null))) return;
+    if (!(await PromotionRedemption.exists(filter).session(session ?? currentSession()))) return;
     await inTransaction(session, async (transaction) => {
       const redemption = await PromotionRedemption.findOneAndUpdate(filter, { $set: { status: 'RELEASED' } }, { session: transaction });
       if (redemption) await Promotion.updateOne({ _id: redemption.promotionId, usedCount: { $gt: 0 } }, { $inc: { usedCount: -1 } }, { session: transaction });
@@ -246,7 +251,7 @@ export class PromotionService {
 
   static async releaseVoided(orderId, session) {
     const filter = { orderId, status: { $in: ['RESERVED', 'COMMITTED'] } };
-    if (!(await PromotionRedemption.exists(filter).session(session ?? null))) return;
+    if (!(await PromotionRedemption.exists(filter).session(session ?? currentSession()))) return;
     await inTransaction(session, async (transaction) => {
       const redemption = await PromotionRedemption.findOneAndUpdate(filter, { $set: { status: 'RELEASED' } }, { session: transaction });
       if (redemption) await Promotion.updateOne({ _id: redemption.promotionId, usedCount: { $gt: 0 } }, { $inc: { usedCount: -1 } }, { session: transaction });
