@@ -1,3 +1,4 @@
+import { formatVND as formatPrice } from '../../utils/formatters.js';
 import { useState, useEffect, useMemo } from 'react';
 import { Link } from 'react-router-dom';
 import { useDispatch, useSelector } from 'react-redux';
@@ -49,11 +50,11 @@ export const CompareSpecsPage = () => {
     if (!anchorProduct || allCategories.length === 0) return null;
 
     const anchorCatId =
-      anchorProduct.categoryId?._id ||
+      anchorProduct.categoryObj?._id || anchorProduct.categoryId?._id ||
       (typeof anchorProduct.categoryId === 'string' ? anchorProduct.categoryId : null);
     const anchorCatSlug =
       anchorProduct.category ||
-      anchorProduct.categoryId?.slug;
+      anchorProduct.categoryObj?.slug || anchorProduct.categoryId?.slug;
 
     // Tìm category hiện tại của anchor product
     const currentCat = allCategories.find(
@@ -195,12 +196,6 @@ export const CompareSpecsPage = () => {
     dispatch(clearCompare());
   };
 
-  const formatPrice = (val) => {
-    return new Intl.NumberFormat('vi-VN', {
-      style: 'currency',
-      currency: 'VND',
-    }).format(val || 0);
-  };
 
   return (
     <div className="max-w-7xl mx-auto px-4 md:px-12 py-6">

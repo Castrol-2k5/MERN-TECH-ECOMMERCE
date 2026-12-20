@@ -1,3 +1,4 @@
+import { confirmAction } from '../components/common/confirm.js';
 import { useState } from 'react';
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { useSelector, useDispatch } from 'react-redux';
@@ -28,7 +29,7 @@ import {
   CheckCircle2
 } from 'lucide-react';
 import { logout } from '../store/slices/authSlice.js';
-import { clearCart } from '../store/slices/posCartSlice.js';
+import { resetAllPosOrders } from '../store/slices/posCartSlice.js';
 import axiosClient from '../services/axiosClient.js';
 import ErrorBoundary from '../components/common/ErrorBoundary.jsx';
 import OrderAlertBell from '../features/orders/components/OrderAlertBell.jsx';
@@ -51,7 +52,7 @@ export const PortalLayout = () => {
   const navigate = useNavigate();
   const dispatch = useDispatch();
   const authUser = useSelector((state) => state.auth?.user);
-  const posCartItems = useSelector((state) => state.posCart?.items || []);
+  const hasPosItems = useSelector((state) => state.posCart.orders.some((o) => o.items.length || o.returnItems?.length));
 
   // If on POS Page, POS has its own specialized fullscreen layout
   const isPosPage = location.pathname.includes('/portal/pos');
@@ -68,10 +69,10 @@ export const PortalLayout = () => {
   const checkOpenShiftBeforeLogout = async () => {
     if (authUser?.role !== 'STAFF') return true;
     try {
-      const activeShift = await posShiftService.getCurrentShift();
+      const activeShift = await posShiftService.getCurrentShift({ branchId: localStorage.getItem('techone_portal_branch_id') || undefined });
       if (activeShift && activeShift.status === 'OPEN') {
         const expectedCash = Number(activeShift.expectedEndingBalance || 0).toLocaleString('vi-VN');
-        const goToPos = window.confirm(
+        const goToPos = await confirmAction(
           `Bạn vẫn còn ca thu ngân ${activeShift.shiftCode} đang mở (Quỹ dự kiến: ${expectedCash} ₫).\n\nVui lòng chốt ca & đếm tiền két trước khi đăng xuất. Bấm OK để mở trang POS chốt ca ngay.`
         );
         if (goToPos) {
@@ -88,8 +89,8 @@ export const PortalLayout = () => {
   const handleLogout = async () => {
     if (loggingOut) return;
     if (!(await checkOpenShiftBeforeLogout())) return;
-    if (posCartItems.length > 0) {
-      const confirmed = window.confirm(
+    if (hasPosItems) {
+      const confirmed = await confirmAction(
         'Giỏ hàng hiện tại đang có sản phẩm. Bạn có chắc chắn muốn đăng xuất và hủy giỏ hàng này không?'
       );
       if (!confirmed) return;
@@ -100,7 +101,7 @@ export const PortalLayout = () => {
     } catch {
       // Kịch bản phụ 2.a: Mất kết nối mạng vẫn xóa phiên cục bộ
     } finally {
-      dispatch(clearCart());
+      dispatch(resetAllPosOrders());
       dispatch(logout());
       setLoggingOut(false);
       navigate('/login', { replace: true });
@@ -110,7 +111,7 @@ export const PortalLayout = () => {
   const handleLogoutAllDevices = async () => {
     if (loggingOut) return;
     if (!(await checkOpenShiftBeforeLogout())) return;
-    if (!window.confirm('Bạn có chắc chắn muốn đăng xuất khỏi TẤT CẢ thiết bị đang đăng nhập không?')) {
+    if (!await confirmAction('Bạn có chắc chắn muốn đăng xuất khỏi TẤT CẢ thiết bị đang đăng nhập không?')) {
       return;
     }
     setLoggingOut(true);
@@ -119,6 +120,7 @@ export const PortalLayout = () => {
     } catch {
       // Kịch bản phụ 2.a: Mất kết nối mạng vẫn xóa phiên cục bộ
     } finally {
+      dispatch(resetAllPosOrders());
       dispatch(logout());
       setLoggingOut(false);
       navigate('/login', { replace: true });
@@ -293,6 +295,8 @@ export const PortalLayout = () => {
   ];
 
   const superAdminBranchMonitorLinks = [
+    ...operationsLinks.filter((item) => ['/portal/pos', '/portal/warranty-reception', '/portal/my-performance'].includes(item.to)),
+    ...hqAdminLinks.filter((item) => item.to.startsWith('/portal/branch/')),
     { to: '/portal/inventory', label: 'Tồn Kho Chi Nhánh', icon: Layers },
     { to: '/portal/branch/orders', label: 'Đơn Hàng Chi Nhánh', icon: ShoppingBag },
     { to: '/portal/shifts', label: 'Ca, Quỹ & Chi Phí (OPEX)', icon: Coins },

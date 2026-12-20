@@ -1,3 +1,4 @@
+import { formatVND as formatMoney } from '../../../utils/formatters.js';
 import { useMemo, useState } from 'react';
 
 const STORAGE_KEY = 'admin-branch-performance-columns';
@@ -34,7 +35,6 @@ const getInitialColumns = () => {
   return DEFAULT_COLUMNS;
 };
 
-const formatMoney = (value) => `${Number(value || 0).toLocaleString('vi-VN')} ₫`;
 
 const readSortValue = (row, key) => {
   const value = row[key];

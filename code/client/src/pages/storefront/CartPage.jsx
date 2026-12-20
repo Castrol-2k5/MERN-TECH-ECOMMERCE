@@ -1,3 +1,4 @@
+import { formatVND as formatPrice } from '../../utils/formatters.js';
 import { useState, useEffect, useMemo } from 'react';
 import { useSelector, useDispatch } from 'react-redux';
 import { Link, useNavigate } from 'react-router-dom';
@@ -87,12 +88,6 @@ export const CartPage = () => {
   const effectiveTotalAmount = items.length > 0 && liveCart ? liveCart.totalAmount : totalAmount;
   const hasStockIssue = items.length > 0 && Boolean(liveCart?.hasStockIssue);
 
-  const formatPrice = (val) => {
-    return new Intl.NumberFormat('vi-VN', {
-      style: 'currency',
-      currency: 'VND'
-    }).format(val || 0);
-  };
 
   const handleProceedToCheckout = () => {
     if (hasStockIssue) return;

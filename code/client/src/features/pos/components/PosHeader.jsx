@@ -1,3 +1,4 @@
+import { confirmAction } from '../../../components/common/confirm.js';
 import { useState, useEffect } from 'react';
 import { useSelector, useDispatch } from 'react-redux';
 import { Link, useNavigate } from 'react-router-dom';
@@ -15,7 +16,7 @@ import {
   RotateCcw
 } from 'lucide-react';
 import { logout } from '../../../store/slices/authSlice.js';
-import { clearCart } from '../../../store/slices/posCartSlice.js';
+import { resetAllPosOrders } from '../../../store/slices/posCartSlice.js';
 import axiosClient from '../../../services/axiosClient.js';
 import OrderAlertBell from '../../orders/components/OrderAlertBell.jsx';
 import ApprovalAlertBell from '../../approvals/components/ApprovalAlertBell.jsx';
@@ -80,7 +81,7 @@ export const PosHeader = ({
     if (loggingOut) return;
     if (currentShift) {
       const expectedCash = Number(currentShift.expectedEndingBalance || 0).toLocaleString('vi-VN');
-      const openShiftModalNow = window.confirm(
+      const openShiftModalNow = await confirmAction(
         `Ca làm việc ${currentShift.shiftCode} vẫn đang mở (Quỹ tiền mặt dự kiến: ${expectedCash} ₫).\n\nBạn cần chốt ca & đếm tiền két trước khi đăng xuất. Bấm OK để mở màn hình Chốt ca ngay.`
       );
       if (openShiftModalNow) {
@@ -89,7 +90,7 @@ export const PosHeader = ({
       return;
     }
     if (activeCartCount > 0) {
-      const confirmed = window.confirm(
+      const confirmed = await confirmAction(
         'Giỏ hàng hiện tại đang có sản phẩm. Bạn có chắc chắn muốn đăng xuất và hủy giỏ hàng này không?'
       );
       if (!confirmed) return;
@@ -101,7 +102,7 @@ export const PosHeader = ({
     } catch {
       // Vẫn xóa phiên cục bộ nếu mất kết nối mạng
     } finally {
-      dispatch(clearCart());
+      dispatch(resetAllPosOrders());
       dispatch(logout());
       setLoggingOut(false);
       navigate('/login', { replace: true });

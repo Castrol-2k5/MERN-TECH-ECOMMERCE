@@ -29,20 +29,14 @@ export const BranchStockTable = ({
   onSearch,
   onFilterCategory,
   onFilterStatus,
-  selectedCategory = 'TẤT CẢ',
   selectedStatus = 'ALL',
   loading = false,
   canAdjust = true,
   initialSearch = ''
 }) => {
-  const safeItems = Array.isArray(items) ? items : [];
+  const safeItems = useMemo(() => Array.isArray(items) ? items : [], [items]);
   const [searchTerm, setSearchTerm] = useState(initialSearch);
 
-  useEffect(() => {
-    if (initialSearch) {
-      setSearchTerm(initialSearch);
-    }
-  }, [initialSearch]);
   const [allCategories, setAllCategories] = useState([]);
   const [selectedCategoryPath, setSelectedCategoryPath] = useState([]);
   const [crossBranchItem, setCrossBranchItem] = useState(null);
@@ -146,12 +140,14 @@ export const BranchStockTable = ({
   }, [selectedCategoryPath, childrenByParent]);
 
   // Reset page to 1 when filters change
-  useEffect(() => {
+  const changeStatus = (status) => {
     setCurrentPage(1);
-  }, [searchTerm, selectedCategoryPath, selectedStatus]);
+    onFilterStatus?.(status);
+  };
 
   const handleSearchChange = (e) => {
     const val = e.target.value;
+    setCurrentPage(1);
     setSearchTerm(val);
     onSearch?.(val);
   };
@@ -265,7 +261,7 @@ export const BranchStockTable = ({
         <div className="flex flex-wrap items-center gap-2">
           <button
             type="button"
-            onClick={() => onFilterStatus?.('ALL')}
+            onClick={() => changeStatus('ALL')}
             className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer border ${
               selectedStatus === 'ALL'
                 ? 'bg-blue-600 border-blue-500 text-white shadow-xs'
@@ -280,7 +276,7 @@ export const BranchStockTable = ({
 
           <button
             type="button"
-            onClick={() => onFilterStatus?.('IN_STOCK')}
+            onClick={() => changeStatus('IN_STOCK')}
             className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer border ${
               selectedStatus === 'IN_STOCK'
                 ? 'bg-emerald-600 border-emerald-500 text-white shadow-xs'
@@ -296,7 +292,7 @@ export const BranchStockTable = ({
 
           <button
             type="button"
-            onClick={() => onFilterStatus?.('LOW_STOCK')}
+            onClick={() => changeStatus('LOW_STOCK')}
             className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer border ${
               selectedStatus === 'LOW_STOCK'
                 ? 'bg-amber-600 border-amber-500 text-white shadow-xs'
@@ -312,7 +308,7 @@ export const BranchStockTable = ({
 
           <button
             type="button"
-            onClick={() => onFilterStatus?.('OUT_OF_STOCK')}
+            onClick={() => changeStatus('OUT_OF_STOCK')}
             className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer border ${
               selectedStatus === 'OUT_OF_STOCK'
                 ? 'bg-rose-600 border-rose-500 text-white shadow-xs'
@@ -391,6 +387,7 @@ export const BranchStockTable = ({
                     val === 'ALL'
                       ? selectedCategoryPath.slice(0, lvl.depth)
                       : [...selectedCategoryPath.slice(0, lvl.depth), val];
+                  setCurrentPage(1);
                   setSelectedCategoryPath(nextPath);
                   onFilterCategory?.(nextPath[nextPath.length - 1] || 'TẤT CẢ');
                 }}

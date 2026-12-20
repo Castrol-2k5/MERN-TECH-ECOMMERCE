@@ -99,7 +99,7 @@ export const buildCleanProductPayload = (payload = {}) => {
           sku: String(s.sku || s.code).trim().toUpperCase(),
           price: listPrice,
           salePrice,
-          costPrice: Math.max(0, Number(s.costPrice || 0)),
+          ...(s.costPrice != null && { costPrice: Math.max(0, Number(s.costPrice)) }),
           images: Array.isArray(s.images)
             ? s.images.map((img) => String(img || '').trim()).filter(Boolean)
             : [],
@@ -146,14 +146,8 @@ export const productService = {
     } catch (err) {
       if (import.meta.env.DEV) {
         console.error('[productService.getProducts] Lỗi kết nối Live Database / API /products:', err);
-        throw err;
       }
-      return {
-        products: [],
-        meta: { total: 0, page: 1, limit: 12, availableBrands: [] },
-        availableBrands: [],
-        error: err.message,
-      };
+      throw err;
     }
   },
 
@@ -168,9 +162,8 @@ export const productService = {
     } catch (err) {
       if (import.meta.env.DEV) {
         console.error(`[productService.getProductBySlug] Lỗi tải sản phẩm "${slug}":`, err);
-        throw err;
       }
-      return null;
+      throw err;
     }
   },
 

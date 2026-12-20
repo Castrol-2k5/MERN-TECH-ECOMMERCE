@@ -1,3 +1,4 @@
+import { formatVND as formatVnd } from '../../../utils/formatters.js';
 import { useState } from 'react';
 import {
   Package,
@@ -55,8 +56,6 @@ export const B2COrderDispatchTable = ({
     else setLocalSearch(val);
   };
 
-  const formatVnd = (num) =>
-    new Intl.NumberFormat('vi-VN', { style: 'currency', currency: 'VND' }).format(num || 0);
 
   const totalAll = summary?.totalAll ?? orders.length;
   const pendingCount = summary?.pendingCount ?? orders.filter((o) => o.status === 'PENDING').length;
@@ -433,7 +432,7 @@ export const B2COrderDispatchTable = ({
                               className="px-2.5 py-1 bg-emerald-600 hover:bg-emerald-500 text-white rounded-lg text-[11px] font-bold inline-flex items-center gap-1 transition-colors cursor-pointer"
                             >
                               <CheckCircle2 className="w-3 h-3" />
-                              <span>Giao xong</span>
+                              <span>{order.fulfillmentMethod === 'DELIVERY' ? 'Điều phối giao hàng' : 'Bàn giao'}</span>
                             </button>
                           ) : order.status === 'COMPLETED' ? (
                             <span className="text-[11px] text-emerald-400 font-semibold">Hoàn tất</span>

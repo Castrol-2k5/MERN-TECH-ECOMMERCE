@@ -42,7 +42,7 @@ const compressImageFile = (file) =>
               resolve(file);
               return;
             }
-            const compressed = new File([blob], file.name, {
+            const compressed = new File([blob], file.name.replace(/\.[^.]+$/, '') + '.jpg', {
               type: targetMime,
               lastModified: Date.now(),
             });
@@ -103,6 +103,10 @@ export const ProductImageUploader = ({ images = [], onChange }) => {
 
   const handleAddUrl = () => {
     const clean = urlInput.trim();
+    if (clean && (!URL.canParse(clean) || !['http:', 'https:'].includes(new URL(clean).protocol))) {
+      setErrorMsg('Đường dẫn ảnh phải bắt đầu bằng http:// hoặc https://');
+      return;
+    }
     if (!clean) return;
     setErrorMsg('');
     if (images.length >= MAX_IMAGES) {
@@ -184,7 +188,7 @@ export const ProductImageUploader = ({ images = [], onChange }) => {
           </span>
           <div className="flex gap-2">
             <input
-              type="url"
+              type="text" inputMode="url"
               value={urlInput}
               onChange={(e) => setUrlInput(e.target.value)}
               onKeyDown={(e) => {

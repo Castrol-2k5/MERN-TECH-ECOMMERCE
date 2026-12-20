@@ -1,4 +1,5 @@
-import { useState, useEffect } from 'react';
+import { formatVND as formatVnd } from '../../../utils/formatters.js';
+import { useState } from 'react';
 import { 
   User, 
   Banknote, 
@@ -56,15 +57,14 @@ export const PosCheckoutPanel = ({
   const [crmResult, setCrmResult] = useState(null);
   const [isLookingUpCrm, setIsLookingUpCrm] = useState(false);
 
-  useEffect(() => {
-    if (showCustomerModal) {
+  const openCustomer = () => {
       setPhoneInput(customerInfo?.phone || '');
       setNameInput(customerInfo?.fullName || '');
       setAddressInput(customerInfo?.address || '');
       setCustomerError('');
       setCrmResult(null);
-    }
-  }, [showCustomerModal, customerInfo]);
+      setShowCustomerModal(true);
+  };
 
   const handleLookupCustomer = async () => {
     const cleanPhone = phoneInput.trim();
@@ -88,7 +88,6 @@ export const PosCheckoutPanel = ({
     }
   };
 
-  const formatVnd = (num) => new Intl.NumberFormat('vi-VN', { style: 'currency', currency: 'VND' }).format(num || 0);
   const formatGroupedNumber = (num) => (num > 0 ? new Intl.NumberFormat('vi-VN').format(num) : '');
   const formatShortChip = (num) => {
     if (num >= 1000000) {
@@ -150,7 +149,7 @@ export const PosCheckoutPanel = ({
   };
 
   const isInsufficientCash =
-    paymentMethod === 'CASH' && effectiveAmountDue > 0 && customerPaid > 0 && customerPaid < effectiveAmountDue;
+    paymentMethod === 'CASH' && effectiveAmountDue > 0 && customerPaid < effectiveAmountDue;
   const isCheckoutDisabled =
     !currentShift ||
     (tabMode === 'EXCHANGE_RETURN' ? !hasReturnSelected : itemCount === 0) ||
@@ -175,7 +174,7 @@ export const PosCheckoutPanel = ({
           <button
             type="button"
             ref={customerInputRef}
-            onClick={() => setShowCustomerModal(true)}
+            onClick={openCustomer}
             className="px-2 py-1 bg-slate-800 hover:bg-slate-700 text-xs font-semibold text-slate-300 rounded-md border border-slate-700 transition-colors flex items-center gap-1 cursor-pointer"
           >
             <span>Đổi</span>
@@ -537,10 +536,10 @@ export const PosCheckoutPanel = ({
               <QrCode className="w-full h-full text-slate-900" />
             </div>
             <p className="text-[11px] font-semibold text-slate-300">
-              Quét mã VNPAY QR trên màn hình hiển thị phụ
+              Thanh toán VNPAY QR tại thiết bị của quầy
             </p>
             <p className="text-[10px] text-slate-500 font-mono">
-              Auto-detect thanh toán qua WebSocket
+              Kiểm tra giao dịch thành công trước khi xác nhận.
             </p>
           </div>
         )}

@@ -1,36 +1,27 @@
 import axios from 'axios';
 import { updateAccessToken, logout } from '../store/slices/authSlice.js';
-
+import { API_BASE_URL, refreshAccessToken } from './apiConfig.js';
+import { clearCart } from '../store/slices/cartSlice.js';
+import { resetAllPosOrders } from '../store/slices/posCartSlice.js';
 let storeRef = null;
+export const sessionVersion = () => storeRef?.getState()?.auth?.sessionVersion;
 
 export const injectStore = (store) => {
   storeRef = store;
 };
 
 const axiosClient = axios.create({
-  baseURL: import.meta.env.VITE_API_BASE_URL || 'http://localhost:5000/api/v1',
+  baseURL: API_BASE_URL,
   headers: {
     'Content-Type': 'application/json',
   },
   withCredentials: true,
 });
 
-let isRefreshing = false;
-let failedQueue = [];
-
-const processQueue = (error, token = null) => {
-  failedQueue.forEach((prom) => {
-    if (error) {
-      prom.reject(error);
-    } else {
-      prom.resolve(token);
-    }
-  });
-  failedQueue = [];
-};
-
 axiosClient.interceptors.request.use(
   (config) => {
+    config.sessionVersion ??= sessionVersion();
+    if (config.sessionVersion !== sessionVersion()) throw new axios.CanceledError('Phiên đăng nhập đã thay đổi.');
     const token = storeRef?.getState()?.auth?.accessToken;
     if (token) {
       config.headers.Authorization = `Bearer ${token}`;
@@ -61,51 +52,27 @@ axiosClient.interceptors.response.use(
   async (error) => {
     const originalRequest = error.config;
 
-    if (error.response?.status === 401 && !originalRequest._retry) {
-      if (
-        originalRequest.url?.includes('/auth/login') ||
-        originalRequest.url?.includes('/auth/refresh-token')
-      ) {
-        return Promise.reject(formatApiError(error));
-      }
-
-      if (isRefreshing) {
-        return new Promise((resolve, reject) => {
-          failedQueue.push({ resolve, reject });
-        })
-          .then((token) => {
-            originalRequest.headers.Authorization = `Bearer ${token}`;
-            return axiosClient(originalRequest);
-          })
-          .catch((err) => Promise.reject(formatApiError(err)));
-      }
-
+    if (error.response?.status === 401 && originalRequest && !originalRequest._retry &&
+        !/\/auth\/(login|logout|register|refresh-token|forgot-password|reset-password)/.test(originalRequest.url)) {
       originalRequest._retry = true;
-      isRefreshing = true;
-
+      const auth = storeRef?.getState().auth;
+      if (!auth?.accessToken || originalRequest.sessionVersion !== auth.sessionVersion) throw formatApiError(error);
+      const sent = originalRequest.headers.Authorization;
+      if (sent !== `Bearer ${auth.accessToken}`) return axiosClient(originalRequest);
       try {
-        const refreshResponse = await axios.post(
-          `${import.meta.env.VITE_API_BASE_URL || 'http://localhost:5000/api/v1'}/auth/refresh-token`,
-          {},
-          { withCredentials: true }
-        );
-
-        const newAccessToken = refreshResponse.data?.data?.accessToken;
-        if (newAccessToken && storeRef) {
-          storeRef.dispatch(updateAccessToken(newAccessToken));
-        }
-
-        processQueue(null, newAccessToken);
-        originalRequest.headers.Authorization = `Bearer ${newAccessToken}`;
+        const token = await refreshAccessToken(auth.sessionVersion);
+        const current = storeRef.getState().auth;
+        if (current.sessionVersion !== auth.sessionVersion) throw error;
+        storeRef.dispatch(updateAccessToken(token));
+        originalRequest.headers.Authorization = `Bearer ${token}`;
         return axiosClient(originalRequest);
-      } catch (refreshError) {
-        processQueue(refreshError, null);
-        if (storeRef) {
+      } catch (err) {
+        if (sessionVersion() === auth.sessionVersion && storeRef.getState().auth.accessToken === auth.accessToken) {
           storeRef.dispatch(logout());
+          storeRef.dispatch(clearCart());
+          storeRef.dispatch(resetAllPosOrders());
         }
-        return Promise.reject(formatApiError(refreshError));
-      } finally {
-        isRefreshing = false;
+        throw formatApiError(err);
       }
     }
 

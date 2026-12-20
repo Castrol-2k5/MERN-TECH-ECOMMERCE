@@ -300,9 +300,9 @@ export const BranchInventoryPage = () => {
           }
         />
       )}
-      {activeHubTab === 'requests' && <BranchStocktakePage embedded forcedTab="REQUESTS" />}
-      {activeHubTab === 'stocktakes' && <BranchStocktakePage embedded forcedTab="STOCKTAKE" />}
-      {activeHubTab === 'rma' && <BranchStocktakePage embedded forcedTab="RMA" />}
+      {activeHubTab === 'requests' && <BranchStocktakePage externalBranchId={selectedBranchId} key={selectedBranchId} embedded forcedTab="REQUESTS" />}
+      {activeHubTab === 'stocktakes' && <BranchStocktakePage externalBranchId={selectedBranchId} key={selectedBranchId} embedded forcedTab="STOCKTAKE" />}
+      {activeHubTab === 'rma' && <BranchStocktakePage externalBranchId={selectedBranchId} key={selectedBranchId} embedded forcedTab="RMA" />}
 
       {activeHubTab === 'stock' && (
         <>
@@ -319,7 +319,7 @@ export const BranchInventoryPage = () => {
       <BranchStockKpiCards items={safeItems} />
 
       {/* Branch Stock Table */}
-      <BranchStockTable
+      <BranchStockTable key={searchParams.get('search') || selectedBranchId}
         items={safeItems}
         loading={loading}
         canAdjust={canAdjustSelectedBranch}

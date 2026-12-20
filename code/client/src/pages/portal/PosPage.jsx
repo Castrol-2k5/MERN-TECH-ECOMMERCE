@@ -1,4 +1,5 @@
-import { useState, useEffect, useRef, useCallback, useMemo } from 'react';
+import { confirmAction } from '../../components/common/confirm.js';
+import { useEffectEvent, useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
 import { useSearchParams } from 'react-router-dom';
 import { Plus, X } from 'lucide-react';
@@ -17,7 +18,7 @@ import {
   assignSerials, 
   removeSerial, 
   switchItemSku,
-  clearCart, 
+  resetAllPosOrders, clearCart,
   setDiscount, 
   setCustomerPaid, 
   setPaymentMethod, 
@@ -66,7 +67,7 @@ export const PosPage = () => {
   const [branches, setBranches] = useState([]);
   const [selectedBranchId, setSelectedBranchId] = useState(() => {
     if (!isSuperAdmin && userBranchId) return userBranchId;
-    return localStorage.getItem('techone_selected_branch') || userBranchId || '';
+    return localStorage.getItem('techone_portal_branch_id') || userBranchId || '';
   });
 
   const activeBranchId = isSuperAdmin ? selectedBranchId : userBranchId;
@@ -126,15 +127,16 @@ export const PosPage = () => {
   // Load current shift on mount and branch change
   const reloadShift = useCallback(async () => {
     try {
-      const shift = await posShiftService.getCurrentShift();
+      const shift = await posShiftService.getCurrentShift({ branchId: activeBranchId || undefined });
       setCurrentShift(shift || null);
     } catch {
       setCurrentShift(null);
     }
-  }, []);
+  }, [activeBranchId]);
 
   useEffect(() => {
-    reloadShift();
+    const timer = setTimeout(reloadShift, 0);
+    return () => clearTimeout(timer);
   }, [reloadShift, activeBranchId]);
 
   // Fetch branches on mount
@@ -145,7 +147,7 @@ export const PosPage = () => {
       if (!ignore && Array.isArray(list) && list.length > 0) {
         setBranches(list);
         if (isSuperAdmin) {
-          const savedBranch = localStorage.getItem('techone_selected_branch');
+          const savedBranch = localStorage.getItem('techone_portal_branch_id');
           const validBranch = list.some((b) => String(b._id) === String(savedBranch));
           if (!validBranch) {
             // Default to Flagship Q1 or HQ
@@ -153,7 +155,7 @@ export const PosPage = () => {
             const hqBranch = list.find((b) => b.branchCode === 'BR-HQ' || b.isHeadquarter);
             const defaultId = q1Branch?._id || hqBranch?._id || list[0]._id;
             setSelectedBranchId(String(defaultId));
-            localStorage.setItem('techone_selected_branch', String(defaultId));
+            localStorage.setItem('techone_portal_branch_id', String(defaultId));
           }
         }
       }
@@ -165,16 +167,17 @@ export const PosPage = () => {
   }, [isSuperAdmin]);
 
   // Handle branch switch for Super Admin
-  const handleSelectBranch = (newBranchId) => {
+  const handleSelectBranch = async (newBranchId) => {
     if (cart.items.length > 0) {
-      const confirmChange = window.confirm(
+      const confirmChange = await confirmAction(
         'Đổi chi nhánh quầy thu ngân sẽ làm mới giỏ hàng hiện tại. Bạn có chắc chắn muốn tiếp tục?'
       );
       if (!confirmChange) return;
     }
-    dispatch(clearCart());
+    dispatch(resetAllPosOrders());
+    setCurrentShift(null);
     setSelectedBranchId(newBranchId);
-    localStorage.setItem('techone_selected_branch', newBranchId);
+    localStorage.setItem('techone_portal_branch_id', newBranchId);
   };
 
   const loadPosCatalog = useCallback(
@@ -197,15 +200,17 @@ export const PosPage = () => {
     [activeBranchId, searchKeyword, selectedCategory]
   );
 
+  const loadBranchCatalog = useEffectEvent(() => loadPosCatalog({ keyword: '', category: 'TẤT CẢ' }));
   useEffect(() => {
-    if (activeBranchId) {
-      loadPosCatalog({ keyword: '', category: 'TẤT CẢ' });
-    }
-  }, [activeBranchId]); // eslint-disable-line react-hooks/exhaustive-deps
+    if (!activeBranchId) return;
+    const timer = setTimeout(() => loadBranchCatalog(), 0);
+    return () => clearTimeout(timer);
+  }, [activeBranchId]);
 
   // Modals state
   const [activeSerialModalItem, setActiveSerialModalItem] = useState(null);
   const [completedOrder, setCompletedOrder] = useState(null);
+  const checkoutLock = useRef(false);
   const [isCheckingOut, setIsCheckingOut] = useState(false);
   const [specProduct, setSpecProduct] = useState(null);
   const [crossSellTrigger, setCrossSellTrigger] = useState(null);
@@ -246,15 +251,14 @@ export const PosPage = () => {
     setIsScanning(true);
     try {
       const result = await posService.scanBarcode(barcode, activeBranchId);
+      if (result.type === 'SERIAL' && cartItems.some(item => item.serialsAssigned?.includes(result.serialNumber))) {
+        throw new Error(`Serial [${result.serialNumber}] đã có trong giỏ.`);
+      }
       playSuccessBeep();
 
       if (result.type === 'SERIAL') {
         // Quét đúng mã Serial/IMEI của máy
-        dispatch(addItem(result.product));
-        dispatch(assignSerials({
-          productSkuId: result.product.productSkuId,
-          serials: [result.serialNumber]
-        }));
+        dispatch(addItem({ ...result.product, serialNumber: result.serialNumber }));
         setScanNotification({
           type: 'success',
           message: `Đã thêm & gán mã Serial [${result.serialNumber}] cho sản phẩm ${result.product.name}`
@@ -278,7 +282,7 @@ export const PosPage = () => {
       setTimeout(() => setScanNotification(null), 4000);
       barcodeInputRef.current?.focus();
     }
-  }, [dispatch, playErrorBeep, playSuccessBeep, activeBranchId]);
+  }, [dispatch, playErrorBeep, playSuccessBeep, activeBranchId, cartItems]);
 
   const addSingleSkuToCart = (product) => {
     const skuId = String(product.skuId || product._id);
@@ -412,6 +416,11 @@ export const PosPage = () => {
 
   // Perform POS Checkout
   const handleCheckout = async () => {
+    if (checkoutLock.current || completedOrder || isCheckingOut) return;
+    if (cart.paymentMethod === 'CASH' && payableNow > 0 && totals.customerPaid < payableNow) {
+      setScanNotification({ type: 'error', message: 'Tiền khách đưa chưa đủ.' });
+      return;
+    }
     const isExchangeTab = cart.tabMode === 'EXCHANGE_RETURN';
     const selectedReturnItems = (cart.returnItems || []).filter((it) => Number(it.returnQty || 0) > 0);
 
@@ -455,6 +464,7 @@ export const PosPage = () => {
       setScanNotification({ type: 'error', message: promoConflict ? 'Hãy bỏ chiết khấu nhập tay để dùng ưu đãi.' : promotion.error || 'Đang kiểm tra ưu đãi.' });
       return;
     }
+    checkoutLock.current = true;
     setIsCheckingOut(true);
     try {
       const payload = toPosCheckoutPayload(cart, activeBranchId);
@@ -564,6 +574,7 @@ export const PosPage = () => {
         message: err.message || 'Thanh toán đơn hàng thất bại!'
       });
     } finally {
+      checkoutLock.current = false;
       setIsCheckingOut(false);
     }
   };
@@ -692,11 +703,11 @@ export const PosPage = () => {
                   {(orders.length > 1 || qtySum > 0) && (
                     <button
                       type="button"
-                      onClick={(e) => {
+                      onClick={async (e) => {
                         e.stopPropagation();
                         if (
                           qtySum > 0 &&
-                          !window.confirm(`Đóng ${ord.label} (${qtySum} sản phẩm chưa thanh toán)?`)
+                          !await confirmAction(`Đóng ${ord.label} (${qtySum} sản phẩm chưa thanh toán)?`)
                         ) {
                           return;
                         }
@@ -820,13 +831,14 @@ export const PosPage = () => {
       {/* K80 Thermal Invoice Modal */}
       <InvoiceK80Modal
         isOpen={Boolean(completedOrder)}
-        onClose={() => setCompletedOrder(null)}
+        onClose={handleNewOrder}
         orderData={completedOrder}
         onNewOrder={handleNewOrder}
       />
 
       {/* POS Cash Drawer Shift Management Modal */}
       <ShiftControlModal
+        branchId={activeBranchId}
         isOpen={isShiftModalOpen}
         onClose={() => setIsShiftModalOpen(false)}
         currentShift={currentShift}

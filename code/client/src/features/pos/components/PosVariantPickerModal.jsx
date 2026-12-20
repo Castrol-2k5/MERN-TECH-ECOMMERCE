@@ -1,8 +1,8 @@
+import { formatVND as formatPrice } from '../../../utils/formatters.js';
 import { X, Package, Hash, CheckCircle2, AlertTriangle, Tag } from 'lucide-react';
 import { usePosDisplayPrefs } from '../utils/posDisplayConfig.js';
 import PosDisplayOptionsButton from './PosDisplayOptionsButton.jsx';
 
-const formatPrice = (p) => new Intl.NumberFormat('vi-VN', { style: 'currency', currency: 'VND' }).format(p || 0);
 
 export const PosVariantPickerModal = ({ isOpen, onClose, groupedProduct, onSelectVariant }) => {
   const { prefs } = usePosDisplayPrefs();

@@ -1,3 +1,13 @@
+import OnlineWarrantyRequests from '../../features/warranty/components/OnlineWarrantyRequests.jsx';
+import SendToTechnicianModal from '../../features/warranty/components/SendToTechnicianModal.jsx';
+import ApproveQuoteModal from '../../features/warranty/components/ApproveQuoteModal.jsx';
+import CompleteRepairModal from '../../features/warranty/components/CompleteRepairModal.jsx';
+import HandoverTicketModal from '../../features/warranty/components/HandoverTicketModal.jsx';
+import CancelTicketModal from '../../features/warranty/components/CancelTicketModal.jsx';
+import DismissRequestModal from '../../features/warranty/components/DismissRequestModal.jsx';
+import WarrantyTicketDetailModal from '../../features/warranty/components/WarrantyTicketDetailModal.jsx';
+import { WARRANTY_BADGES as STATUS_BADGE_MAP } from '../../utils/statusBadges.js';
+import { formatVND } from '../../utils/formatters.js';
 import { useState, useCallback, useEffect } from 'react';
 import { useSelector } from 'react-redux';
 import { useSearchParams } from 'react-router-dom';
@@ -27,42 +37,8 @@ import RmaTicketForm from '../../features/warranty/components/RmaTicketForm';
 import RmaPrintReceiptModal from '../../features/warranty/components/RmaPrintReceiptModal';
 import Toast from '../../components/common/Toast';
 
-const STATUS_BADGE_MAP = {
-  RECEIVED: {
-    label: 'RECEIVED • Đã tiếp nhận tại quầy',
-    className: 'bg-amber-500/20 text-amber-300 border-amber-500/30'
-  },
-  DIAGNOSING: {
-    label: 'DIAGNOSING • Đang kiểm tra kỹ thuật',
-    className: 'bg-purple-500/20 text-purple-300 border-purple-500/30'
-  },
-  QUOTATION_PENDING: {
-    label: 'QUOTATION • Chờ khách duyệt giá',
-    className: 'bg-yellow-500/20 text-yellow-300 border-yellow-500/30'
-  },
-  REPAIRING: {
-    label: 'REPAIRING • Đang sửa chữa',
-    className: 'bg-blue-500/20 text-blue-300 border-blue-500/30'
-  },
-  REPAIR_REJECTED: {
-    label: 'REJECTED • Khách từ chối (Chờ trả)',
-    className: 'bg-rose-500/20 text-rose-300 border-rose-500/30'
-  },
-  READY_FOR_PICKUP: {
-    label: 'READY • Đã xong chờ khách nhận',
-    className: 'bg-emerald-500/20 text-emerald-300 border-emerald-500/30'
-  },
-  RETURNED: {
-    label: 'RETURNED • Đã bàn giao hoàn tất',
-    className: 'bg-slate-700/60 text-slate-300 border-slate-600'
-  },
-  CANCELLED: {
-    label: 'CANCELLED • Khách rút máy (0₫)',
-    className: 'bg-slate-800 text-slate-400 border-slate-700'
-  }
-};
 
-const formatVND = (v) => `${Number(v || 0).toLocaleString('vi-VN')} ₫`;
+
 
 export const WarrantyReceptionPage = () => {
   const authUser = useSelector((state) => state.auth?.user);
@@ -132,12 +108,12 @@ export const WarrantyReceptionPage = () => {
       t.ticketCode,
       new Date(t.createdAt).toLocaleString('vi-VN'),
       t.serialNumber || '',
-      `"${String(t.productName || '').replace(/"/g, '""')}"`,
+      `"${String(t.productId?.name || t.productName || '').replace(/"/g, '""')}"`,
       `"${String(t.customerInfo?.fullName || '').replace(/"/g, '""')}"`,
       t.customerInfo?.phone || '',
       t.isSerialExpired ? 'Hết hạn BH' : 'Còn hạn BH',
-      t.diagnosis?.isUnderWarranty ? 'Có' : 'Không',
-      t.diagnosis?.totalCost || 0,
+      t.quotation?.isUnderWarranty ? 'Có' : 'Không',
+      t.quotation?.totalCost || 0,
       t.status,
       `"${String(t.issueDescription || '').replace(/"/g, '""')}"`
     ]);
@@ -253,9 +229,14 @@ export const WarrantyReceptionPage = () => {
   }, [statusFilter, searchCode, showToast]);
 
   useEffect(() => {
-    fetchOnlineRequests(true);
-    fetchTickets(true);
-  }, []);
+    const timer = setTimeout(() => fetchOnlineRequests(true), 250);
+    return () => clearTimeout(timer);
+  }, [fetchOnlineRequests]);
+
+  useEffect(() => {
+    const timer = setTimeout(() => fetchTickets(true), 250);
+    return () => clearTimeout(timer);
+  }, [fetchTickets]);
 
   const handleCreateTicket = async (formData) => {
     setIsSubmitting(true);
@@ -739,66 +720,13 @@ export const WarrantyReceptionPage = () => {
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-800/60">
-                {isLoadingOnline ? (
-                  <tr>
-                    <td colSpan="5" className="py-8 text-center text-slate-400">
-                      Đang tải hàng chờ yêu cầu bảo hành online...
-                    </td>
-                  </tr>
-                ) : onlineRequests.length === 0 ? (
-                  <tr>
-                    <td colSpan="5" className="py-8 text-center text-slate-400">
-                      Không có yêu cầu bảo hành online nào đang chờ tiếp nhận tại chi nhánh.
-                    </td>
-                  </tr>
-                ) : (
-                  onlineRequests.map((req) => (
-                    <tr key={req._id} className="hover:bg-slate-850/60 transition-colors">
-                      <td className="py-3 px-4">
-                        <div className="font-mono font-bold text-cyan-400">{req.complaintCode}</div>
-                        <div className="text-[10px] text-slate-500 font-mono mt-0.5">
-                          {req.createdAt ? new Date(req.createdAt).toLocaleString('vi-VN') : '—'}
-                        </div>
-                      </td>
-                      <td className="py-3 px-4">
-                        <div className="font-mono font-bold text-slate-200">{req.serialNumber || 'Chưa cung cấp'}</div>
-                        {req.orderCode && (
-                          <div className="text-[10px] text-slate-400 font-mono">Đơn: {req.orderCode}</div>
-                        )}
-                      </td>
-                      <td className="py-3 px-4">
-                        <div className="font-semibold text-slate-200">{req.customerInfo?.fullName || 'Khách hàng'}</div>
-                        <div className="text-[11px] text-slate-400 font-mono">{req.customerInfo?.phone || '—'}</div>
-                      </td>
-                      <td className="py-3 px-4 max-w-xs">
-                        <p className="text-slate-300 line-clamp-2">{req.description}</p>
-                      </td>
-                      <td className="py-3 px-4 text-right">
-                        <div className="flex items-center justify-end gap-1.5">
-                          <button
-                            type="button"
-                            onClick={() => handleStartFromOnlineRequest(req)}
-                            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-500 text-white text-[11px] font-bold transition-colors cursor-pointer"
-                          >
-                            <CheckCircle2 className="w-3.5 h-3.5" />
-                            Tiếp nhận vào quầy
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setDismissingRequest(req);
-                              setDismissReason('');
-                            }}
-                            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-rose-600/80 text-slate-300 hover:text-white text-[11px] font-semibold transition-colors cursor-pointer"
-                          >
-                            <Ban className="w-3.5 h-3.5" />
-                            Đóng
-                          </button>
-                        </div>
-                      </td>
-                    </tr>
-                  ))
-                )}
+                <OnlineWarrantyRequests
+                  isLoadingOnline={isLoadingOnline}
+                  onlineRequests={onlineRequests}
+                  handleStartFromOnlineRequest={handleStartFromOnlineRequest}
+                  setDismissingRequest={setDismissingRequest}
+                  setDismissReason={setDismissReason}
+                />
               </tbody>
             </table>
           </div>
@@ -1179,93 +1107,16 @@ export const WarrantyReceptionPage = () => {
       )}
 
       {/* 0. Modal: Chuyển thiết bị sang Kỹ thuật / TTBH (RECEIVED -> DIAGNOSING) */}
-      {sendingToTechTicket && (
-        <div
-          onMouseDown={(e) => {
-            if (e.target === e.currentTarget) setSendingToTechTicket(null);
-          }}
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm animate-in fade-in"
-        >
-          <form
-            onSubmit={handleSubmitStartDiagnosis}
-            className="bg-slate-900 border border-slate-700 rounded-2xl w-full max-w-md shadow-2xl overflow-hidden p-5 space-y-4 text-slate-100"
-          >
-            <div className="flex items-center justify-between border-b border-slate-800 pb-3">
-              <div>
-                <h3 className="font-bold text-sm text-indigo-400">
-                  Chuyển Thiết Bị Sang Kỹ Thuật / TTBH Kiểm Tra
-                </h3>
-                <p className="text-xs text-slate-400 font-mono">
-                  Phiếu: {sendingToTechTicket.ticketCode} • Serial: {sendingToTechTicket.serialNumber}
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={() => setSendingToTechTicket(null)}
-                className="p-1 text-slate-400 hover:text-white rounded-lg"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-
-            <div>
-              <label className="text-xs font-semibold text-slate-300 block mb-1">
-                Đơn vị tiếp nhận kiểm tra <span className="text-rose-400">*</span>:
-              </label>
-              <input
-                type="text"
-                required
-                value={sendTechCenterName}
-                onChange={(e) => setSendTechCenterName(e.target.value)}
-                placeholder="VD: Phòng Kỹ thuật Chi nhánh, TTBH Apple Care..."
-                className="w-full px-3 py-1.5 bg-slate-950 border border-slate-700 rounded-xl text-xs text-slate-200 focus:outline-none focus:border-indigo-500"
-              />
-              <div className="flex flex-wrap gap-1.5 mt-2">
-                {['Phòng Kỹ thuật Chi nhánh', 'TTBH Apple Care', 'TTBH Hãng Chính Thức'].map((preset) => (
-                  <button
-                    key={preset}
-                    type="button"
-                    onClick={() => setSendTechCenterName(preset)}
-                    className="px-2 py-0.5 rounded-md bg-slate-800 hover:bg-slate-700 text-[11px] text-slate-300 cursor-pointer"
-                  >
-                    {preset}
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            <div>
-              <label className="text-xs font-semibold text-slate-300 block mb-1">
-                Ghi chú bàn giao kỹ thuật (nếu có):
-              </label>
-              <textarea
-                rows="2"
-                value={sendTechNotes}
-                onChange={(e) => setSendTechNotes(e.target.value)}
-                placeholder="VD: Đã niêm phong túi chống sốc, gửi chuyển phát lúc 15h..."
-                className="w-full px-3 py-2 bg-slate-950 border border-slate-700 rounded-xl text-xs text-slate-200 focus:outline-none focus:border-indigo-500"
-              />
-            </div>
-
-            <div className="pt-3 border-t border-slate-800 flex justify-end gap-2">
-              <button
-                type="button"
-                onClick={() => setSendingToTechTicket(null)}
-                className="px-4 py-2 bg-slate-800 text-slate-300 rounded-xl text-xs font-semibold"
-              >
-                Hủy
-              </button>
-              <button
-                type="submit"
-                disabled={isActionLoading || !sendTechCenterName.trim()}
-                className="px-5 py-2 bg-indigo-600 hover:bg-indigo-500 text-white rounded-xl text-xs font-bold transition-all disabled:opacity-50"
-              >
-                {isActionLoading ? 'Đang chuyển...' : 'Xác nhận chuyển KT'}
-              </button>
-            </div>
-          </form>
-        </div>
-      )}
+      <SendToTechnicianModal
+        sendingToTechTicket={sendingToTechTicket}
+        setSendingToTechTicket={setSendingToTechTicket}
+        handleSubmitStartDiagnosis={handleSubmitStartDiagnosis}
+        sendTechCenterName={sendTechCenterName}
+        setSendTechCenterName={setSendTechCenterName}
+        sendTechNotes={sendTechNotes}
+        setSendTechNotes={setSendTechNotes}
+        isActionLoading={isActionLoading}
+      />
 
       {/* 1. Modal: Bước 4 - Chẩn đoán & Báo giá */}
       {diagnosingTicket && (
@@ -1437,524 +1288,67 @@ export const WarrantyReceptionPage = () => {
       )}
 
       {/* 2. Modal: Bước 4 - Ghi nhận duyệt báo giá */}
-      {approvingTicket && (
-        <div
-          onMouseDown={(e) => {
-            if (e.target === e.currentTarget) setApprovingTicket(null);
-          }}
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm animate-in fade-in"
-        >
-          <form
-            onSubmit={handleSubmitApproval}
-            className="bg-slate-900 border border-slate-700 rounded-2xl w-full max-w-md shadow-2xl overflow-hidden p-5 space-y-4 text-slate-100"
-          >
-            <div className="flex items-center justify-between border-b border-slate-800 pb-3">
-              <div>
-                <h3 className="font-bold text-sm text-yellow-400">
-                  Ghi Nhận Phản Hồi Báo Giá Của Khách Hàng
-                </h3>
-                <p className="text-xs text-slate-400 font-mono">
-                  Phiếu: {approvingTicket.ticketCode} • Báo giá:{' '}
-                  {formatVND(approvingTicket.quotation?.totalCost)}
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={() => setApprovingTicket(null)}
-                className="p-1 text-slate-400 hover:text-white rounded-lg"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-
-            <div className="grid grid-cols-2 gap-3">
-              <button
-                type="button"
-                onClick={() => setApprovalDecision(true)}
-                className={`p-3 rounded-xl border text-center transition-all ${
-                  approvalDecision
-                    ? 'border-emerald-500 bg-emerald-950/30 text-emerald-300'
-                    : 'border-slate-800 bg-slate-950 text-slate-400'
-                }`}
-              >
-                <Check className="w-5 h-5 mx-auto mb-1 text-emerald-400" />
-                <span className="font-bold text-xs">Khách Đồng Ý</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => setApprovalDecision(false)}
-                className={`p-3 rounded-xl border text-center transition-all ${
-                  !approvalDecision
-                    ? 'border-rose-500 bg-rose-950/30 text-rose-300'
-                    : 'border-slate-800 bg-slate-950 text-slate-400'
-                }`}
-              >
-                <X className="w-5 h-5 mx-auto mb-1 text-rose-400" />
-                <span className="font-bold text-xs">Khách Từ Chối</span>
-              </button>
-            </div>
-
-            <div>
-              <label className="text-xs font-semibold text-slate-300 block mb-1">
-                Ghi chú cuộc gọi / thỏa thuận với khách:
-              </label>
-              <textarea
-                rows="2"
-                value={approvalNote}
-                onChange={(e) => setApprovalNote(e.target.value)}
-                placeholder="Ví dụ: Đã gọi điện cho khách qua số 0912..., khách đồng ý thay màn giá 1.200.000₫..."
-                className="w-full px-3 py-2 bg-slate-950 border border-slate-700 rounded-xl text-xs text-slate-200 focus:outline-none focus:border-yellow-500"
-              />
-            </div>
-
-            <div className="pt-3 border-t border-slate-800 flex justify-end gap-2">
-              <button
-                type="button"
-                onClick={() => setApprovingTicket(null)}
-                className="px-4 py-2 bg-slate-800 text-slate-300 rounded-xl text-xs font-semibold"
-              >
-                Hủy bỏ
-              </button>
-              <button
-                type="submit"
-                disabled={isActionLoading}
-                className="px-5 py-2 bg-yellow-600 hover:bg-yellow-500 text-slate-950 rounded-xl text-xs font-bold transition-all disabled:opacity-50"
-              >
-                {isActionLoading ? 'Đang cập nhật...' : 'Xác nhận cập nhật'}
-              </button>
-            </div>
-          </form>
-        </div>
-      )}
+      <ApproveQuoteModal
+        approvingTicket={approvingTicket}
+        setApprovingTicket={setApprovingTicket}
+        handleSubmitApproval={handleSubmitApproval}
+        setApprovalDecision={setApprovalDecision}
+        approvalDecision={approvalDecision}
+        approvalNote={approvalNote}
+        setApprovalNote={setApprovalNote}
+        isActionLoading={isActionLoading}
+      />
 
       {/* 3. Modal: Bước 5 - Hoàn thành sửa chữa */}
-      {completingTicket && (
-        <div
-          onMouseDown={(e) => {
-            if (e.target === e.currentTarget) setCompletingTicket(null);
-          }}
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm animate-in fade-in"
-        >
-          <form
-            onSubmit={handleSubmitCompleteRepair}
-            className="bg-slate-900 border border-slate-700 rounded-2xl w-full max-w-md shadow-2xl overflow-hidden p-5 space-y-4 text-slate-100"
-          >
-            <div className="flex items-center justify-between border-b border-slate-800 pb-3">
-              <div>
-                <h3 className="font-bold text-sm text-blue-400">
-                  Bước 5: Hoàn Tất Sửa Chữa &amp; Chuyển Sẵn Sàng Trả Máy
-                </h3>
-                <p className="text-xs text-slate-400 font-mono">
-                  Phiếu: {completingTicket.ticketCode}
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={() => setCompletingTicket(null)}
-                className="p-1 text-slate-400 hover:text-white rounded-lg"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-
-            <div>
-              <label className="text-xs font-semibold text-slate-300 block mb-1">
-                Ghi chú nghiệm thu sửa chữa <span className="text-rose-400">*</span>:
-              </label>
-              <textarea
-                rows="2"
-                required
-                value={repairNotes}
-                onChange={(e) => setRepairNotes(e.target.value)}
-                placeholder="Ví dụ: Đã thay thế cụm màn hình mới, test cảm ứng và camera hoạt động tốt 100%..."
-                className="w-full px-3 py-2 bg-slate-950 border border-slate-700 rounded-xl text-xs text-slate-200 focus:outline-none focus:border-blue-500"
-              />
-            </div>
-
-            <div>
-              <label className="text-xs font-semibold text-slate-300 block mb-1">
-                Danh sách linh kiện đã thay (phân tách bởi dấu phẩy):
-              </label>
-              <input
-                type="text"
-                value={partsReplacedText}
-                onChange={(e) => setPartsReplacedText(e.target.value)}
-                placeholder="Ví dụ: Màn hình OLED Super Retina, Cáp sạc USB-C..."
-                className="w-full px-3 py-1.5 bg-slate-950 border border-slate-700 rounded-xl text-xs text-slate-200 focus:outline-none focus:border-blue-500"
-              />
-            </div>
-
-            <div className="pt-3 border-t border-slate-800 flex justify-end gap-2">
-              <button
-                type="button"
-                onClick={() => setCompletingTicket(null)}
-                className="px-4 py-2 bg-slate-800 text-slate-300 rounded-xl text-xs font-semibold"
-              >
-                Hủy bỏ
-              </button>
-              <button
-                type="submit"
-                disabled={isActionLoading || !repairNotes.trim()}
-                className="px-5 py-2 bg-blue-600 hover:bg-blue-500 text-white rounded-xl text-xs font-bold transition-all disabled:opacity-50"
-              >
-                {isActionLoading ? 'Đang hoàn tất...' : 'Xác nhận sửa xong'}
-              </button>
-            </div>
-          </form>
-        </div>
-      )}
+      <CompleteRepairModal
+        completingTicket={completingTicket}
+        setCompletingTicket={setCompletingTicket}
+        handleSubmitCompleteRepair={handleSubmitCompleteRepair}
+        repairNotes={repairNotes}
+        setRepairNotes={setRepairNotes}
+        partsReplacedText={partsReplacedText}
+        setPartsReplacedText={setPartsReplacedText}
+        isActionLoading={isActionLoading}
+      />
 
       {/* 4. Modal: Bước 5 & 6 - Bàn giao máy & Thu tiền */}
-      {handingOverTicket && (() => {
-        const isRejectedHandover = handingOverTicket.status === 'REPAIR_REJECTED';
-        const payableAmount = isRejectedHandover ? 0 : (handingOverTicket.quotation?.totalCost || 0);
-        return (
-          <div
-            onMouseDown={(e) => {
-              if (e.target === e.currentTarget) setHandingOverTicket(null);
-            }}
-            className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm animate-in fade-in"
-          >
-            <form
-              onSubmit={handleSubmitHandover}
-              className="bg-slate-900 border border-slate-700 rounded-2xl w-full max-w-md shadow-2xl overflow-hidden p-5 space-y-4 text-slate-100"
-            >
-              <div className="flex items-center justify-between border-b border-slate-800 pb-3">
-                <div>
-                  <h3 className="font-bold text-sm text-emerald-400">
-                    {isRejectedHandover
-                      ? 'Hoàn Trả Thiết Bị Nguyên Trạng (0₫)'
-                      : 'Bàn Giao Thiết Bị & Xuất Hóa Đơn Trả Máy'}
-                  </h3>
-                  <p className="text-xs text-slate-400 font-mono">
-                    Phiếu: {handingOverTicket.ticketCode} • Khách:{' '}
-                    {handingOverTicket.customerInfo?.fullName || 'Khách hàng'}
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setHandingOverTicket(null)}
-                  className="p-1 text-slate-400 hover:text-white rounded-lg"
-                >
-                  <X className="w-4 h-4" />
-                </button>
-              </div>
-
-              {isRejectedHandover && (
-                <div className="p-2.5 rounded-xl bg-rose-950/30 border border-rose-500/40 text-xs text-rose-200">
-                  Khách hàng đã từ chối báo giá sửa chữa. Hệ thống khóa cứng số tiền thu là <strong>0 ₫</strong>.
-                </div>
-              )}
-
-              <div className="p-3 bg-slate-950 border border-slate-800 rounded-xl space-y-1 text-xs">
-                <div className="flex justify-between">
-                  <span className="text-slate-400">Thiết bị:</span>
-                  <span className="font-semibold text-slate-200">
-                    {handingOverTicket.productId?.name || handingOverTicket.productName}
-                  </span>
-                </div>
-                <div className="flex justify-between">
-                  <span className="text-slate-400">Serial/IMEI:</span>
-                  <span className="font-mono text-cyan-300 font-bold">
-                    {handingOverTicket.serialNumber}
-                  </span>
-                </div>
-                <div className="flex justify-between items-center pt-1.5 border-t border-slate-800/80">
-                  <span className="font-bold text-slate-300">Số tiền cần thu khách:</span>
-                  <span className="font-mono font-bold text-emerald-400 text-sm">
-                    {formatVND(payableAmount)}
-                  </span>
-                </div>
-              </div>
-
-              {payableAmount > 0 && (
-                <div className="space-y-2">
-                  <div>
-                    <label className="text-xs font-semibold text-slate-300 block mb-1">
-                      Hình thức thanh toán tại quầy:
-                    </label>
-                    <select
-                      value={handoverPaymentMethod}
-                      onChange={(e) => setHandoverPaymentMethod(e.target.value)}
-                      className="w-full px-3 py-1.5 bg-slate-950 border border-slate-700 rounded-xl text-xs text-slate-200 focus:outline-none"
-                    >
-                      <option value="CASH">Tiền mặt tại quầy (Vào Ca POS)</option>
-                      <option value="TRANSFER">Chuyển khoản ngân hàng</option>
-                      <option value="VNPAY">VNPAY QR</option>
-                      <option value="CARD">Quẹt thẻ ngân hàng (POS)</option>
-                    </select>
-                  </div>
-                  {handoverPaymentMethod === 'CASH' && (
-                    <div className="p-2.5 rounded-lg bg-blue-950/30 border border-blue-500/30 text-[11px] text-blue-200">
-                      Khoản tiền mặt này sẽ tự động lập <strong>Phiếu Thu dịch vụ (IN)</strong> cộng vào Ca POS đang mở của bạn.
-                    </div>
-                  )}
-                </div>
-              )}
-
-              <div>
-                <label className="text-xs font-semibold text-slate-300 block mb-1">
-                  Ghi chú bàn giao &amp; nghiệm thu của khách:
-                </label>
-                <input
-                  type="text"
-                  value={handoverNotes}
-                  onChange={(e) => setHandoverNotes(e.target.value)}
-                  placeholder="Ví dụ: Khách đã kiểm tra đầy đủ chức năng, nhận đủ máy và phụ kiện..."
-                  className="w-full px-3 py-1.5 bg-slate-950 border border-slate-700 rounded-xl text-xs text-slate-200 focus:outline-none focus:border-emerald-500"
-                />
-              </div>
-
-              <div className="p-2.5 rounded-lg bg-emerald-950/20 border border-emerald-500/30 text-[11px] text-emerald-300">
-                ✓ Khi xác nhận: Trạng thái chuyển RETURNED, hệ thống tự động hoàn Serial về trạng thái SOLD và mở biên bản bàn giao để in.
-              </div>
-
-              <div className="pt-3 border-t border-slate-800 flex justify-end gap-2">
-                <button
-                  type="button"
-                  onClick={() => setHandingOverTicket(null)}
-                  className="px-4 py-2 bg-slate-800 text-slate-300 rounded-xl text-xs font-semibold"
-                >
-                  Hủy bỏ
-                </button>
-                <button
-                  type="submit"
-                  disabled={isActionLoading}
-                  className="px-5 py-2 bg-emerald-600 hover:bg-emerald-500 text-white rounded-xl text-xs font-bold transition-all disabled:opacity-50"
-                >
-                  {isActionLoading ? 'Đang bàn giao...' : 'Xác nhận bàn giao & Đóng phiếu'}
-                </button>
-              </div>
-            </form>
-          </div>
-        );
-      })()}
+      <HandoverTicketModal
+        handingOverTicket={handingOverTicket}
+        setHandingOverTicket={setHandingOverTicket}
+        handleSubmitHandover={handleSubmitHandover}
+        handoverPaymentMethod={handoverPaymentMethod}
+        setHandoverPaymentMethod={setHandoverPaymentMethod}
+        handoverNotes={handoverNotes}
+        setHandoverNotes={setHandoverNotes}
+        isActionLoading={isActionLoading}
+      />
 
       {/* 4b. Modal: Khách rút máy về sớm (RECEIVED / DIAGNOSING -> CANCELLED) */}
-      {cancellingTicket && (
-        <div
-          onMouseDown={(e) => {
-            if (e.target === e.currentTarget) setCancellingTicket(null);
-          }}
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm animate-in fade-in"
-        >
-          <form
-            onSubmit={handleSubmitCancelTicket}
-            className="bg-slate-900 border border-slate-700 rounded-2xl w-full max-w-md shadow-2xl overflow-hidden p-5 space-y-4 text-slate-100"
-          >
-            <div className="flex items-center justify-between border-b border-slate-800 pb-3">
-              <div>
-                <h3 className="font-bold text-sm text-rose-400">
-                  Khách Rút Máy / Hủy Tiếp Nhận (0₫)
-                </h3>
-                <p className="text-xs text-slate-400 font-mono">
-                  Phiếu: {cancellingTicket.ticketCode} • Serial: {cancellingTicket.serialNumber}
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={() => setCancellingTicket(null)}
-                className="p-1 text-slate-400 hover:text-white rounded-lg"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-            <div>
-              <label className="text-xs font-semibold text-slate-300 block mb-1">
-                Lý do khách rút máy <span className="text-rose-400">*</span>:
-              </label>
-              <textarea
-                rows="2"
-                required
-                value={cancelReason}
-                onChange={(e) => setCancelReason(e.target.value)}
-                placeholder="Ví dụ: Khách cần máy gấp đi công tác, xin nhận lại nguyên trạng..."
-                className="w-full px-3 py-2 bg-slate-950 border border-slate-700 rounded-xl text-xs text-slate-200 focus:outline-none focus:border-rose-500"
-              />
-            </div>
-            <div className="pt-3 border-t border-slate-800 flex justify-end gap-2">
-              <button
-                type="button"
-                onClick={() => setCancellingTicket(null)}
-                className="px-4 py-2 bg-slate-800 text-slate-300 rounded-xl text-xs font-semibold"
-              >
-                Đóng
-              </button>
-              <button
-                type="submit"
-                disabled={isActionLoading || !cancelReason.trim()}
-                className="px-5 py-2 bg-rose-600 hover:bg-rose-500 text-white rounded-xl text-xs font-bold transition-all disabled:opacity-50"
-              >
-                {isActionLoading ? 'Đang xử lý...' : 'Xác nhận trả máy (0₫)'}
-              </button>
-            </div>
-          </form>
-        </div>
-      )}
+      <CancelTicketModal
+        cancellingTicket={cancellingTicket}
+        setCancellingTicket={setCancellingTicket}
+        handleSubmitCancelTicket={handleSubmitCancelTicket}
+        cancelReason={cancelReason}
+        setCancelReason={setCancelReason}
+        isActionLoading={isActionLoading}
+      />
 
       {/* 4c. Modal: Đóng yêu cầu Online khi khách không đến */}
-      {dismissingRequest && (
-        <div
-          onMouseDown={(e) => {
-            if (e.target === e.currentTarget) setDismissingRequest(null);
-          }}
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm animate-in fade-in"
-        >
-          <form
-            onSubmit={handleSubmitDismissOnline}
-            className="bg-slate-900 border border-slate-700 rounded-2xl w-full max-w-md shadow-2xl overflow-hidden p-5 space-y-4 text-slate-100"
-          >
-            <div className="flex items-center justify-between border-b border-slate-800 pb-3">
-              <div>
-                <h3 className="font-bold text-sm text-amber-400">
-                  Đóng Yêu Cầu Bảo Hành Online
-                </h3>
-                <p className="text-xs text-slate-400 font-mono">
-                  Mã YC: {dismissingRequest.complaintCode} • Khách: {dismissingRequest.customerInfo?.fullName}
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={() => setDismissingRequest(null)}
-                className="p-1 text-slate-400 hover:text-white rounded-lg"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-            <div>
-              <label className="text-xs font-semibold text-slate-300 block mb-1">
-                Lý do đóng yêu cầu <span className="text-rose-400">*</span>:
-              </label>
-              <textarea
-                rows="2"
-                required
-                value={dismissReason}
-                onChange={(e) => setDismissReason(e.target.value)}
-                placeholder="Ví dụ: Đã liên hệ qua ĐT nhưng khách báo tự xử lý / quá hạn không mang máy tới..."
-                className="w-full px-3 py-2 bg-slate-950 border border-slate-700 rounded-xl text-xs text-slate-200 focus:outline-none focus:border-amber-500"
-              />
-            </div>
-            <div className="pt-3 border-t border-slate-800 flex justify-end gap-2">
-              <button
-                type="button"
-                onClick={() => setDismissingRequest(null)}
-                className="px-4 py-2 bg-slate-800 text-slate-300 rounded-xl text-xs font-semibold"
-              >
-                Hủy
-              </button>
-              <button
-                type="submit"
-                disabled={isActionLoading || !dismissReason.trim()}
-                className="px-5 py-2 bg-amber-600 hover:bg-amber-500 text-slate-950 rounded-xl text-xs font-bold transition-all disabled:opacity-50"
-              >
-                {isActionLoading ? 'Đang đóng...' : 'Xác nhận đóng yêu cầu'}
-              </button>
-            </div>
-          </form>
-        </div>
-      )}
+      <DismissRequestModal
+        dismissingRequest={dismissingRequest}
+        setDismissingRequest={setDismissingRequest}
+        handleSubmitDismissOnline={handleSubmitDismissOnline}
+        dismissReason={dismissReason}
+        setDismissReason={setDismissReason}
+        isActionLoading={isActionLoading}
+      />
 
       {/* 5. Modal: Chi tiết toàn bộ hồ sơ bảo hành */}
-      {detailTicket && (
-        <div
-          onMouseDown={(e) => {
-            if (e.target === e.currentTarget) setDetailTicket(null);
-          }}
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm animate-in fade-in"
-        >
-          <div className="bg-slate-900 border border-slate-700 rounded-2xl w-full max-w-2xl shadow-2xl overflow-hidden p-6 space-y-4 text-slate-100 max-h-[90vh] overflow-y-auto">
-            <div className="flex items-center justify-between border-b border-slate-800 pb-3">
-              <div>
-                <h3 className="font-bold text-base text-blue-400">
-                  Hồ Sơ Chi Tiết Phiếu Bảo Hành {detailTicket.ticketCode}
-                </h3>
-                <p className="text-xs text-slate-400 font-mono">
-                  Serial: {detailTicket.serialNumber} • Chi nhánh:{' '}
-                  {detailTicket.branchId?.name || branchName}
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={() => setDetailTicket(null)}
-                className="p-1 text-slate-400 hover:text-white rounded-lg"
-              >
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
-              <div className="p-3 bg-slate-950 rounded-xl border border-slate-800 space-y-1.5">
-                <div className="font-bold text-slate-400 uppercase text-[10px]">
-                  1. Tiếp nhận ban đầu (Quầy)
-                </div>
-                <div>Khách: <strong>{detailTicket.customerInfo?.fullName || 'Khách lẻ'}</strong> ({detailTicket.customerInfo?.phone || '—'})</div>
-                <div>Lỗi phản ánh: <span className="text-rose-300 font-medium">{detailTicket.issueDescription}</span></div>
-                <div>Ngoại quan: {detailTicket.appearanceCondition || 'Bình thường'}</div>
-                <div>Hoạt động: {detailTicket.powerStatus || 'Hoạt động bình thường'}</div>
-                <div>Tem &amp; ẩm/nước: {detailTicket.sealStatus || 'Tem nguyên vẹn'}</div>
-                {detailTicket.devicePassword && <div>Mật khẩu: {detailTicket.devicePassword}</div>}
-                {detailTicket.dataBackupAcknowledged && (
-                  <div className="text-emerald-400">✓ Đã nhắc khách sao lưu dữ liệu</div>
-                )}
-                <div>Phụ kiện: {(detailTicket.accessories || []).join(', ') || 'Chỉ thân thiết bị'}</div>
-              </div>
-
-              <div className="p-3 bg-slate-950 rounded-xl border border-slate-800 space-y-1.5">
-                <div className="font-bold text-slate-400 uppercase text-[10px]">
-                  2. Chẩn đoán kỹ thuật &amp; Báo giá
-                </div>
-                {detailTicket.diagnosis?.serviceCenterName && (
-                  <div>Đơn vị KT: <strong className="text-purple-300">{detailTicket.diagnosis.serviceCenterName}</strong></div>
-                )}
-                {detailTicket.diagnosis?.sentToTechAt && (
-                  <div>Chuyển KT lúc: {new Date(detailTicket.diagnosis.sentToTechAt).toLocaleString('vi-VN')}</div>
-                )}
-                <div>Kỹ thuật kết luận: <strong>{detailTicket.diagnosis?.technicianNotes || 'Đang chờ thẩm định'}</strong></div>
-                <div>Diện bảo hành: {detailTicket.quotation?.isUnderWarranty ? 'Chính hãng (0₫)' : 'Ngoài bảo hành (Có phí)'}</div>
-                {!detailTicket.quotation?.isUnderWarranty && (
-                  <div>
-                    Linh kiện: {detailTicket.quotation?.partsDescription || '—'} • Tổng phí: <span className="font-mono font-bold text-amber-400">{formatVND(detailTicket.quotation?.totalCost)}</span>
-                  </div>
-                )}
-                <div>Phê duyệt của khách: <strong>{detailTicket.customerApproval?.status || 'PENDING'}</strong> ({detailTicket.customerApproval?.approvedVia || 'NONE'})</div>
-              </div>
-
-              <div className="p-3 bg-slate-950 rounded-xl border border-slate-800 space-y-1.5">
-                <div className="font-bold text-slate-400 uppercase text-[10px]">
-                  3. Kết quả sửa chữa
-                </div>
-                <div>Xử lý: {detailTicket.resolution?.repairNotes || 'Đang trong quá trình xử lý'}</div>
-                <div>Linh kiện đã thay: {(detailTicket.resolution?.partsReplaced || []).join(', ') || 'Không thay linh kiện'}</div>
-                {detailTicket.resolution?.completedAt && (
-                  <div>Hoàn thành lúc: {new Date(detailTicket.resolution.completedAt).toLocaleString('vi-VN')}</div>
-                )}
-              </div>
-
-              <div className="p-3 bg-slate-950 rounded-xl border border-slate-800 space-y-1.5">
-                <div className="font-bold text-slate-400 uppercase text-[10px]">
-                  4. Bàn giao &amp; Đóng phiếu
-                </div>
-                <div>Thời gian bàn giao: {detailTicket.handover?.returnedAt ? new Date(detailTicket.handover.returnedAt).toLocaleString('vi-VN') : 'Chưa bàn giao'}</div>
-                <div>Đã thu: <strong className="font-mono text-emerald-400">{formatVND(detailTicket.handover?.amountPaid || 0)}</strong> ({detailTicket.handover?.paymentMethod || 'NONE'})</div>
-                {detailTicket.handover?.voucherCode && (
-                  <div>Phiếu thu ca POS: <strong className="font-mono text-cyan-300">{detailTicket.handover.voucherCode}</strong></div>
-                )}
-                <div>Ghi chú khách: {detailTicket.handover?.customerNotes || 'Không có'}</div>
-              </div>
-            </div>
-
-            <div className="pt-3 border-t border-slate-800 flex justify-end">
-              <button
-                type="button"
-                onClick={() => setDetailTicket(null)}
-                className="px-5 py-2 bg-slate-800 hover:bg-slate-700 text-white rounded-xl text-xs font-bold"
-              >
-                Đóng cửa sổ
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
+      <WarrantyTicketDetailModal
+        detailTicket={detailTicket}
+        setDetailTicket={setDetailTicket}
+        branchName={branchName}
+      />
 
       {/* Print Receipt Modal */}
       <RmaPrintReceiptModal

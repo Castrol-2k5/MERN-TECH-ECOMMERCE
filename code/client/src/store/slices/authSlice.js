@@ -1,21 +1,11 @@
 import { createSlice, createAsyncThunk } from '@reduxjs/toolkit';
 import axios from 'axios';
-
+import { API_BASE_URL as baseURL, refreshAccessToken } from '../../services/apiConfig.js';
 export const bootstrapAuth = createAsyncThunk(
   'auth/bootstrapAuth',
-  async (_, { rejectWithValue }) => {
+  async (_, { rejectWithValue, getState }) => {
     try {
-      const baseURL = import.meta.env.VITE_API_BASE_URL || 'http://localhost:5000/api/v1';
-      const refreshResponse = await axios.post(
-        `${baseURL}/auth/refresh-token`,
-        {},
-        { withCredentials: true }
-      );
-
-      const accessToken = refreshResponse.data?.data?.accessToken;
-      if (!accessToken) {
-        return rejectWithValue('No token returned');
-      }
+      const accessToken = await refreshAccessToken(getState().auth.sessionVersion);
 
       const meResponse = await axios.get(`${baseURL}/auth/me`, {
         headers: {
@@ -56,6 +46,7 @@ const initialState = {
   isAuthenticated: false,
   isLoading: false,
   isInitialized: false,
+  sessionVersion: 0,
 };
 
 export const authSlice = createSlice({
@@ -63,6 +54,8 @@ export const authSlice = createSlice({
   initialState,
   reducers: {
     setCredentials: (state, action) => {
+      state.sessionVersion++;
+      state.signedOut = false;
       const { user, accessToken } = action.payload;
       state.user = normalizeAuthUser(user);
       state.accessToken = accessToken;
@@ -74,6 +67,8 @@ export const authSlice = createSlice({
       state.isAuthenticated = true;
     },
     logout: (state) => {
+      state.sessionVersion++;
+      state.signedOut = true;
       state.user = null;
       state.accessToken = null;
       state.isAuthenticated = false;
@@ -88,6 +83,8 @@ export const authSlice = createSlice({
       .addCase(bootstrapAuth.fulfilled, (state, action) => {
         state.isLoading = false;
         state.isInitialized = true;
+        if (state.accessToken || state.signedOut) return;
+        state.sessionVersion++;
         state.user = normalizeAuthUser(action.payload.user);
         state.accessToken = action.payload.accessToken;
         state.isAuthenticated = true;
@@ -95,6 +92,7 @@ export const authSlice = createSlice({
       .addCase(bootstrapAuth.rejected, (state) => {
         state.isLoading = false;
         state.isInitialized = true;
+        if (state.accessToken) return;
         state.user = null;
         state.accessToken = null;
         state.isAuthenticated = false;

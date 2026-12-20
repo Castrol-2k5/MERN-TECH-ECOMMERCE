@@ -1,3 +1,4 @@
+import { formatVND } from '../../../utils/formatters.js';
 import { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import {
@@ -21,9 +22,12 @@ import {
 } from 'recharts';
 import { analyticsService } from '../services/analyticsService.js';
 
-const formatVND = (val) => `${Number(val || 0).toLocaleString('vi-VN')} ₫`;
 
-export const StaffDetailDrawer = ({
+export const StaffDetailDrawer = (props) => (
+  <StaffDetail key={[props.staffRow?.staffId, props.range, props.startDate, props.endDate].join(':')} {...props} />
+);
+
+const StaffDetail = ({
   staffRow,
   range,
   startDate,
@@ -38,8 +42,6 @@ export const StaffDetailDrawer = ({
   useEffect(() => {
     if (!staffRow?.staffId) return;
     let active = true;
-    setLoading(true);
-    setError('');
     analyticsService
       .getBranchStaffDetail(staffRow.staffId, { range, startDate, endDate })
       .then((res) => {

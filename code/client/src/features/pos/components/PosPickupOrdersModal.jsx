@@ -1,3 +1,4 @@
+import { formatVND as formatVnd } from '../../../utils/formatters.js';
 import { useState, useEffect, useMemo } from 'react';
 import {
   X,
@@ -9,7 +10,6 @@ import {
 } from 'lucide-react';
 import { orderService } from '../../orders/services/orderService.js';
 
-const formatVnd = (n) => `${Number(n || 0).toLocaleString('vi-VN')} ₫`;
 
 const STATUS_LABEL = {
   PENDING: 'Chờ xử lý',

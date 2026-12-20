@@ -19,6 +19,7 @@ import {
 import inventoryService from '../services/inventoryService.js';
 
 export const SerialListDrawer = ({ isOpen, onClose, item, branchId }) => {
+  const [now] = useState(Date.now);
   const [search, setSearch] = useState('');
   const [filterStatus, setFilterStatus] = useState('ALL');
   const [liveSerials, setLiveSerials] = useState([]);
@@ -251,11 +252,11 @@ export const SerialListDrawer = ({ isOpen, onClose, item, branchId }) => {
               filteredSerials.map((sn) => {
                 const ageDays =
                   sn.status === 'IN_STOCK' && sn.createdAt
-                    ? Math.max(0, Math.floor((Date.now() - new Date(sn.createdAt).getTime()) / 86400000))
+                    ? Math.max(0, Math.floor((now - new Date(sn.createdAt).getTime()) / 86400000))
                     : null;
                 const orderCode = typeof sn.orderId === 'object' ? sn.orderId?.orderCode : null;
                 const orderIdStr = typeof sn.orderId === 'object' ? sn.orderId?._id : sn.orderId;
-                const orderStatus = typeof sn.orderId === 'object' ? sn.orderId?.status : null;
+                const orderStatus = typeof sn.orderId === 'object' ? sn.orderId?.orderStatus : null;
                 const displayOrderRef = orderCode || (orderIdStr ? `#${String(orderIdStr).slice(-6).toUpperCase()}` : null);
 
                 return (

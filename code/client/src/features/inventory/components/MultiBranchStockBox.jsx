@@ -12,7 +12,7 @@ import {
 import inventoryService from '../services/inventoryService.js';
 import branchService from '../../branches/services/branchService.js';
 import useUserLocation from '../../branches/hooks/useUserLocation.js';
-import BranchMapModal from '../../branches/components/BranchMapModal.jsx';
+import BranchMapModal from '../../branches/components/LazyBranchMapModal.jsx';
 import {
   extractBranchCoordinates,
   calculateDistanceKm,
@@ -69,11 +69,12 @@ export const MultiBranchStockBox = ({
             }));
         }
 
+        if (!isMounted) return;
         setStockList(list);
 
         const totalStock = list.reduce((sum, b) => sum + (Number(b.quantity) || 0), 0);
         if (onStockSummaryChange) {
-          onStockSummaryChange({ totalStock, branches: list });
+          onStockSummaryChange({ skuId, totalStock, branches: list });
         }
       } catch (err) {
         console.warn('Failed to load branch stock for box:', err);
@@ -85,7 +86,7 @@ export const MultiBranchStockBox = ({
     return () => {
       isMounted = false;
     };
-  }, [skuId]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [skuId, onStockSummaryChange]);
 
   // Compute distance and sort branches intelligently
   const enrichedAndSortedBranches = useMemo(() => {
@@ -120,12 +121,9 @@ export const MultiBranchStockBox = ({
 
   // Auto-select nearest available branch if none selected yet
   useEffect(() => {
-    if (!selectedBranchId && enrichedAndSortedBranches.length > 0 && onSelectBranch) {
-      const firstAvail = enrichedAndSortedBranches.find((b) => b.quantity > 0) || enrichedAndSortedBranches[0];
-      if (firstAvail) {
-        onSelectBranch(firstAvail);
-      }
-    }
+    if (!enrichedAndSortedBranches.length || !onSelectBranch) return;
+    const selected = enrichedAndSortedBranches.find((b) => String(b.branchId) === String(selectedBranchId));
+    onSelectBranch(selected || enrichedAndSortedBranches.find((b) => b.quantity > 0) || enrichedAndSortedBranches[0]);
   }, [enrichedAndSortedBranches, selectedBranchId, onSelectBranch]);
 
   const badgeStyles = {

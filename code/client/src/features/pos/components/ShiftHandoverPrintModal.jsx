@@ -1,6 +1,6 @@
+import { formatVND } from '../../../utils/formatters.js';
 import { X, Printer, CheckCircle2, AlertTriangle } from 'lucide-react';
 
-const formatVND = (val) => `${Number(val || 0).toLocaleString('vi-VN')} ₫`;
 
 export const ShiftHandoverPrintModal = ({ isOpen, onClose, shift, branchName = 'TechOne Showroom' }) => {
   if (!isOpen || !shift) return null;

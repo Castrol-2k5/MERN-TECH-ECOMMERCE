@@ -1,3 +1,4 @@
+import { confirmAction } from '../../../components/common/confirm.js';
 import { useState, useEffect, useCallback, useMemo } from 'react';
 import {
   Plus,
@@ -189,7 +190,7 @@ export const CategoryManagementTab = ({ onCategoriesChanged }) => {
   };
 
   const handleDelete = async (cat) => {
-    if (!window.confirm(`Bạn có chắc muốn xóa danh mục "${cat.name}"?`)) return;
+    if (!await confirmAction(`Bạn có chắc muốn xóa danh mục "${cat.name}"?`)) return;
     try {
       await categoryService.deleteCategory(cat._id);
       setToastMsg({ type: 'success', message: `Đã xóa danh mục "${cat.name}"` });
@@ -333,7 +334,7 @@ export const CategoryManagementTab = ({ onCategoriesChanged }) => {
 
       {toastMsg && (
         <div
-          className={`p-3 rounded-xl border text-xs font-semibold flex items-center gap-2 ${
+          className={`fixed top-6 right-6 z-[100] max-w-md shadow-lg p-3 rounded-xl border text-xs font-semibold flex items-center gap-2 ${
             toastMsg.type === 'success'
               ? 'bg-emerald-950/80 border-emerald-500/50 text-emerald-300'
               : 'bg-rose-950/80 border-rose-500/50 text-rose-300'
@@ -406,7 +407,7 @@ export const CategoryManagementTab = ({ onCategoriesChanged }) => {
                     setFormData((prev) => ({
                       ...prev,
                       name,
-                      slug: prev.slug || name.toLowerCase().replace(/\s+/g, '-'),
+                      slug: !prev.slug || prev.slug === toSlug(prev.name) ? toSlug(name) : prev.slug,
                     }));
                   }}
                   placeholder="VD: Laptop Gaming"
@@ -484,3 +485,8 @@ export const CategoryManagementTab = ({ onCategoriesChanged }) => {
 };
 
 export default CategoryManagementTab;
+
+function toSlug(text) {
+  return text.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd')
+    .replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+}

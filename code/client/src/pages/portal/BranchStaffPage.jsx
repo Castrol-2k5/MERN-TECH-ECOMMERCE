@@ -1,3 +1,4 @@
+import { formatVND } from '../../utils/formatters.js';
 import { useState, useEffect, useMemo } from 'react';
 import { useSelector } from 'react-redux';
 import {
@@ -37,7 +38,6 @@ import { branchService } from '../../features/branches/services/branchService.js
 import UserFormModal from '../../features/users/components/UserFormModal.jsx';
 import StaffDetailDrawer from '../../features/analytics/components/StaffDetailDrawer.jsx';
 
-const formatVND = (val) => `${Number(val || 0).toLocaleString('vi-VN')} ₫`;
 const getErrMsg = (err, fallback = 'Đã xảy ra lỗi.') =>
   err?.response?.data?.error?.message || err?.response?.data?.message || err?.message || fallback;
 

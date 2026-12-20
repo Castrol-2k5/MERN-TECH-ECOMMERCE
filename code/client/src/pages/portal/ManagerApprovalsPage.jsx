@@ -1,3 +1,4 @@
+import { formatVND } from '../../utils/formatters.js';
 import { useState, useEffect } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { useSelector } from 'react-redux';
@@ -19,7 +20,6 @@ import {
 import approvalService from '../../features/approvals/services/approvalService.js';
 import DataTablePagination from '../../components/common/DataTablePagination';
 
-const formatVND = (val) => `${Number(val || 0).toLocaleString('vi-VN')} ₫`;
 
 const TYPE_META = {
   HIGH_VALUE_RETURN: {

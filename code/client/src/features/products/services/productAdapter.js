@@ -1,3 +1,4 @@
+import { defaultSku } from '../utils/defaultSku.js';
 /**
  * Product Adapter: Chuẩn hóa dữ liệu sản phẩm và SKU biến thể từ Backend API
  */
@@ -99,7 +100,7 @@ export const normalizeProduct = (p) => {
 
   // 1. Skus & Prices
   const rawSkus = Array.isArray(p.skus) && p.skus.length > 0 ? p.skus : [];
-  const primarySku = rawSkus.find((s) => s.isDefault) || rawSkus[0] || {};
+  const primarySku = defaultSku(rawSkus) || {};
 
   const price =
     p.price !== undefined && p.price !== null

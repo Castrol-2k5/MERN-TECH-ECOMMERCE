@@ -1,4 +1,4 @@
-import { useState, useMemo, useEffect } from 'react';
+import { useState, useMemo } from 'react';
 import { useParams, useSearchParams, Link } from 'react-router-dom';
 import DynamicFilterSidebar from '../../features/products/components/DynamicFilterSidebar.jsx';
 import SortBar from '../../features/products/components/SortBar.jsx';
@@ -28,6 +28,10 @@ const PRICE_RANGE_BOUNDS = {
 
 export const CategoryPage = () => {
   const { slug = 'laptop' } = useParams();
+  return <CategoryContent key={slug} slug={slug} />;
+};
+
+function CategoryContent({ slug }) {
   const [searchParams, setSearchParams] = useSearchParams();
   const searchKeyword = searchParams.get('search') || '';
   const isDev = import.meta.env.DEV;
@@ -37,11 +41,6 @@ export const CategoryPage = () => {
   const [viewMode, setViewMode] = useState('grid');
   const [currentPage, setCurrentPage] = useState(1);
 
-  // Reset filters and page when switching category slug
-  useEffect(() => {
-    setSelectedFilters({});
-    setCurrentPage(1);
-  }, [slug]);
 
   const queryParams = useMemo(() => {
     const params = {

@@ -1,3 +1,4 @@
+import { confirmAction } from '../../components/common/confirm.js';
 import { useEffect, useState } from 'react';
 import {
   Gift,
@@ -81,7 +82,10 @@ export default function LoyaltyAdminPage() {
   useEffect(() => {
     if (activeTab !== 'accounts') return undefined;
     let active = true;
-    loyaltyService
+    const timer = setTimeout(() => {
+      setAccountsLoading(true);
+      setError('');
+      loyaltyService
       .listAccounts({
         search: accountSearch.trim() || undefined,
         negativeOnly: negativeOnly ? 'true' : undefined,
@@ -97,7 +101,9 @@ export default function LoyaltyAdminPage() {
       .finally(() => {
         if (active) setAccountsLoading(false);
       });
+    }, 250);
     return () => {
+      clearTimeout(timer);
       active = false;
     };
   }, [activeTab, accountSearch, negativeOnly, accountPage, accountsRefresh]);
@@ -161,7 +167,7 @@ export default function LoyaltyAdminPage() {
   };
 
   const removeReward = async (reward) => {
-    if (!window.confirm(`Xóa phần thưởng "${reward.name}"? (Chỉ xóa được nếu chưa có khách đổi điểm)`)) {
+    if (!await confirmAction(`Xóa phần thưởng "${reward.name}"? (Chỉ xóa được nếu chưa có khách đổi điểm)`)) {
       return;
     }
     setBusy(`delete-${reward._id}`);
@@ -262,7 +268,7 @@ export default function LoyaltyAdminPage() {
       </header>
 
       {error && (
-        <p role="alert" className="rounded-xl border border-rose-500/30 bg-rose-500/10 p-3 text-sm text-rose-300">
+        <p role="alert" className="fixed right-6 top-6 z-[100] max-w-md rounded-xl border border-rose-500/30 bg-rose-950 p-3 text-sm text-rose-200">
           {error}
         </p>
       )}

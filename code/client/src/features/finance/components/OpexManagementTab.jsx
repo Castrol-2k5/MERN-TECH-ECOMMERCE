@@ -1,3 +1,4 @@
+import { formatVND } from '../../../utils/formatters.js';
 import { useState, useEffect, useCallback } from 'react';
 import { Receipt, Plus, Trash2, CheckCircle2, Clock, XCircle, RefreshCw } from 'lucide-react';
 import { hqService } from '../../hq/services/hqService.js';
@@ -17,7 +18,6 @@ const currentMonthKey = () => {
   return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
 };
 
-const formatVND = (val) => `${Number(val || 0).toLocaleString('vi-VN')} ₫`;
 
 export const OpexManagementTab = ({ branches = [], authUser }) => {
   const isSuperAdmin = authUser?.role === 'SUPER_ADMIN';

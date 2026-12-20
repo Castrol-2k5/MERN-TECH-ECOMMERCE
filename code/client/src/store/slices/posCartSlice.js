@@ -51,6 +51,7 @@ export const posCartSlice = createSlice({
   name: 'posCart',
   initialState,
   reducers: {
+    resetAllPosOrders: () => initialState,
     createOrderTab: (state) => {
       if (state.orders.length >= MAX_POS_TABS) return;
       const seq = state.nextOrderSeq || state.orders.length + 1;
@@ -290,10 +291,9 @@ export const posCartSlice = createSlice({
       const existing = order.items.find((i) => getCleanSkuId(i.productSkuId) === skuId);
 
       if (existing) {
+        if (p.serialNumber && existing.serialsAssigned.includes(p.serialNumber)) return;
         existing.quantity += 1;
-        if (p.serialNumber && !existing.serialsAssigned.includes(p.serialNumber)) {
-          existing.serialsAssigned.push(p.serialNumber);
-        }
+        if (p.serialNumber) existing.serialsAssigned.push(p.serialNumber);
       } else {
         order.items.push({
           productId: p.productId || p._id,
@@ -310,7 +310,7 @@ export const posCartSlice = createSlice({
           price: p.price || 0,
           quantity: p.quantity || 1,
           hasSerial: Boolean(p.hasSerial),
-          serialsAssigned: p.serialsAssigned || (p.serialNumber ? [p.serialNumber] : []),
+          serialsAssigned: p.serialNumber ? [p.serialNumber] : (p.serialsAssigned || []),
           image: p.image || '',
           availableSerials: Array.isArray(p.availableSerials) ? p.availableSerials : []
         });
@@ -483,6 +483,7 @@ export const {
   setPaymentMethod,
   setNote,
   clearCart,
+  resetAllPosOrders,
   resetPosCart
 } = posCartSlice.actions;
 

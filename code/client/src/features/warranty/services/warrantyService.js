@@ -8,6 +8,7 @@ const normalizeWarrantyResult = (raw, serialNumber) => {
     : 0;
 
   return {
+    isExpired,
     serialNumber: raw.serialNumber || serialNumber,
     productId: raw.productId || null,
     branchId: raw.branchId || null,

@@ -1,3 +1,4 @@
+import { formatVND } from '../../utils/formatters.js';
 import { useState, useEffect } from 'react';
 import { useSelector } from 'react-redux';
 import { Link } from 'react-router-dom';
@@ -29,7 +30,6 @@ import analyticsService from '../../features/analytics/services/analyticsService
 import { branchService } from '../../features/branches/services/branchService.js';
 import BranchReportHubTab from '../../features/analytics/components/BranchReportHubTab.jsx';
 
-const formatVND = (val) => `${Number(val || 0).toLocaleString('vi-VN')} ₫`;
 
 const DAY_FILTERS = [
   { value: 1, label: 'Hôm nay' },

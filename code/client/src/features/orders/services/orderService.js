@@ -59,6 +59,7 @@ export const orderService = {
     return {
       orders: response?.data?.orders || [],
       summary: response?.data?.summary || null,
+      stats: response?.data?.stats,
       meta: response?.meta || { page: 1, limit: 10, total: 0, totalPages: 1 }
     };
   },
@@ -73,8 +74,8 @@ export const orderService = {
     return response?.data?.order || response?.data;
   },
 
-  createVnpayUrl: async (orderId) => {
-    const response = await axiosClient.post(`/orders/${orderId}/vnpay-url`);
+  createVnpayUrl: async (orderId, paymentToken) => {
+    const response = await axiosClient.post(`/orders/${orderId}/vnpay-url`, { paymentToken });
     return response?.data || response;
   },
 

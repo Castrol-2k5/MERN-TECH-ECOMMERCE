@@ -1,4 +1,5 @@
-import { useState, useMemo, useEffect } from 'react';
+import { formatVND } from '../../../utils/formatters.js';
+import { useState, useMemo } from 'react';
 import { useSelector } from 'react-redux';
 import {
   X,
@@ -15,7 +16,6 @@ import {
 import { orderService } from '../services/orderService.js';
 import approvalService, { HIGH_VALUE_RETURN_THRESHOLD } from '../../approvals/services/approvalService.js';
 
-const formatVND = (val) => `${Number(val || 0).toLocaleString('vi-VN')} ₫`;
 
 const calcOrderLineRefund = (order, item, quantity) => {
   const orderItems = order?.items || [];
@@ -48,21 +48,12 @@ const calcOrderLineRefund = (order, item, quantity) => {
   );
 };
 
-export const ReturnOrderModal = ({ isOpen, onClose, order, onReturnSuccess }) => {
+export const ReturnOrderModal = (props) => props.isOpen && props.order ?
+  <Form key={props.order?._id || props.item?.productSkuId} {...props} /> : null;
+
+const Form = ({ isOpen, onClose, order, onReturnSuccess }) => {
   const authUser = useSelector((state) => state.auth?.user);
-  const [selectedMap, setSelectedMap] = useState({});
-  const [refundMethod, setRefundMethod] = useState('CASH');
-  const [reason, setReason] = useState('');
-  const [isSubmitting, setIsSubmitting] = useState(false);
-  const [errorMsg, setErrorMsg] = useState('');
-
-  // Khởi tạo map item có thể trả khi mở modal
-  useEffect(() => {
-    if (!isOpen || !order) return;
-    setErrorMsg('');
-    setReason('');
-    setRefundMethod('CASH');
-
+  const [selectedMap, setSelectedMap] = useState(() => {
     const initialMap = {};
     (order.items || []).forEach((it) => {
       const remainingQty = Number(it.quantity || 0) - Number(it.returnedQuantity || 0);
@@ -88,8 +79,14 @@ export const ReturnOrderModal = ({ isOpen, onClose, order, onReturnSuccess }) =>
         condition: 'GOOD'
       };
     });
-    setSelectedMap(initialMap);
-  }, [isOpen, order]);
+    return initialMap;
+  });
+  const [refundMethod, setRefundMethod] = useState('CASH');
+  const [reason, setReason] = useState('');
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [errorMsg, setErrorMsg] = useState('');
+
+  // Khởi tạo map item có thể trả khi mở modal
 
   const toggleItemChecked = (key) => {
     setSelectedMap((prev) => {

@@ -1,3 +1,6 @@
+import { PUBLIC_WARRANTY_BADGES as STATUS_MAP } from '../../../utils/statusBadges.js';
+import { formatVND } from '../../../utils/formatters.js';
+import { confirmAction } from '../../../components/common/confirm.js';
 import { useState } from 'react';
 import {
   ShieldCheck,
@@ -9,23 +12,12 @@ import {
   Wrench,
   Check,
   X,
-  FileText,
   Printer
 } from 'lucide-react';
 import RmaPrintReceiptModal from './RmaPrintReceiptModal';
 
-const STATUS_MAP = {
-  RECEIVED: { label: 'Đã tiếp nhận tại quầy', color: 'bg-amber-100 text-amber-800 border-amber-200' },
-  DIAGNOSING: { label: 'Kỹ thuật đang kiểm tra', color: 'bg-purple-100 text-purple-800 border-purple-200' },
-  QUOTATION_PENDING: { label: 'Chờ bạn duyệt báo giá', color: 'bg-yellow-100 text-yellow-800 border-yellow-200' },
-  REPAIRING: { label: 'Đang sửa chữa linh kiện', color: 'bg-blue-100 text-blue-800 border-blue-200' },
-  REPAIR_REJECTED: { label: 'Đã từ chối sửa (Chờ trả máy)', color: 'bg-rose-100 text-rose-800 border-rose-200' },
-  READY_FOR_PICKUP: { label: 'Đã xong • Mời bạn đến nhận máy', color: 'bg-emerald-100 text-emerald-800 border-emerald-200' },
-  RETURNED: { label: 'Đã bàn giao hoàn tất', color: 'bg-slate-100 text-slate-700 border-slate-200' },
-  CANCELLED: { label: 'Đã hủy tiếp nhận (Khách rút máy 0₫)', color: 'bg-slate-100 text-slate-600 border-slate-300' }
-};
 
-const formatVND = (v) => `${Number(v || 0).toLocaleString('vi-VN')} ₫`;
+
 
 const formatWarrantyDate = (rawValue) => {
   if (!rawValue) return '—';
@@ -40,6 +32,7 @@ const formatWarrantyDate = (rawValue) => {
 
 export const WarrantyResultCard = ({ data, onApproveQuotation }) => {
   const [selectedTicketForPrint, setSelectedTicketForPrint] = useState(null);
+  const [phone, setPhone] = useState('');
   const [approvingCode, setApprovingCode] = useState('');
 
   if (!data) return null;
@@ -49,13 +42,13 @@ export const WarrantyResultCard = ({ data, onApproveQuotation }) => {
     const confirmText = approved
       ? 'Bạn xác nhận ĐỒNG Ý với phương án và chi phí sửa chữa này?'
       : 'Bạn xác nhận TỪ CHỐI sửa chữa? Thiết bị sẽ được hoàn trả nguyên trạng 0₫ tại cửa hàng.';
-    if (!window.confirm(confirmText)) return;
+    if (!await confirmAction(confirmText)) return;
 
     setApprovingCode(ticketCode);
     try {
       await onApproveQuotation(ticketCode, {
         approved,
-        phone: data.customer?.phone || '',
+        phone: phone.trim(),
         note: approved ? 'Khách hàng duyệt trực tuyến trên web' : 'Khách từ chối báo giá trên web'
       });
     } finally {
@@ -278,11 +271,15 @@ export const WarrantyResultCard = ({ data, onApproveQuotation }) => {
                           Thiết bị cần thay thế linh kiện với chi phí {formatVND(totalCost)}. Quý khách vui lòng xác nhận phương án để kỹ thuật viên tiến hành:
                         </span>
                       </div>
-
+                      <label className="my-3 block text-sm font-medium">
+                        Số điện thoại đăng ký trên phiếu
+                        <input type="tel" autoComplete="tel" value={phone} onChange={(e) => setPhone(e.target.value)}
+                          className="mt-1 block w-full rounded-lg border border-slate-300 px-3 py-2" />
+                      </label>
                       <div className="flex items-center gap-3">
                         <button
                           type="button"
-                          disabled={approvingCode === event.ticketCode}
+                          disabled={Boolean(approvingCode) || !/^(?:0|\+84)[35789]\d{8}$/.test(phone.trim())}
                           onClick={() => handleDecision(event.ticketCode, true)}
                           className="px-4 py-2 bg-emerald-600 hover:bg-emerald-500 text-white rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 shadow-sm disabled:opacity-50"
                         >
@@ -291,7 +288,7 @@ export const WarrantyResultCard = ({ data, onApproveQuotation }) => {
                         </button>
                         <button
                           type="button"
-                          disabled={approvingCode === event.ticketCode}
+                          disabled={Boolean(approvingCode) || !/^(?:0|\+84)[35789]\d{8}$/.test(phone.trim())}
                           onClick={() => handleDecision(event.ticketCode, false)}
                           className="px-3.5 py-2 bg-white hover:bg-rose-50 text-rose-600 border border-rose-300 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 disabled:opacity-50"
                         >

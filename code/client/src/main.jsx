@@ -4,7 +4,7 @@ import { Provider } from 'react-redux';
 import { BrowserRouter } from 'react-router-dom';
 import store from './store/index.js';
 import './index.css';
-import 'leaflet/dist/leaflet.css';
+import ConfirmModal from './components/common/ConfirmModal.jsx';
 import App from './App.jsx';
 
 createRoot(document.getElementById('root')).render(
@@ -12,6 +12,7 @@ createRoot(document.getElementById('root')).render(
     <Provider store={store}>
       <BrowserRouter>
         <App />
+        <ConfirmModal />
       </BrowserRouter>
     </Provider>
   </StrictMode>
