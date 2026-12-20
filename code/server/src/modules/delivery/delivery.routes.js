@@ -1,9 +1,8 @@
+import { DeliveryController } from './delivery.controller.js';
 import { Router } from 'express';
 import { protect } from '../../middlewares/auth.middleware.js';
 import { authorize } from '../../middlewares/rbac.middleware.js';
 import { validateDto } from '../../middlewares/validate.middleware.js';
-import { catchAsync } from '../../utils/catchAsync.js';
-import { sendSuccess } from '../../utils/response.js';
 import { USER_ROLES } from '../users/user.model.js';
 import {
   deliveryAssignSchema,
@@ -14,7 +13,6 @@ import {
   deliveryRemitSchema,
   deliveryReturnSchema
 } from './delivery.dto.js';
-import { DeliveryService } from './delivery.service.js';
 
 const router = Router();
 const { STAFF, BRANCH_MANAGER, SUPER_ADMIN, SHIPPER } = USER_ROLES;
@@ -25,41 +23,14 @@ const validateId = validateDto(deliveryIdSchema, 'params');
 
 router.use(protect, authorize(STAFF, BRANCH_MANAGER, SUPER_ADMIN, SHIPPER));
 
-router.get('/', validateDto(deliveryQuerySchema, 'query'), catchAsync(async (req, res) => {
-  const data = await DeliveryService.list(req.query, req.user);
-  return sendSuccess(res, { data });
-}));
-router.get('/ready-orders', coordinate, validateDto(deliveryQuerySchema, 'query'), catchAsync(async (req, res) => {
-  const data = await DeliveryService.readyOrders(req.query, req.user);
-  return sendSuccess(res, { data });
-}));
-router.get('/shippers', coordinate, validateDto(deliveryQuerySchema, 'query'), catchAsync(async (req, res) => {
-  const shippers = await DeliveryService.shippers(req.query, req.user);
-  return sendSuccess(res, { data: { shippers } });
-}));
-router.post('/assign', coordinate, validateDto(deliveryAssignSchema), catchAsync(async (req, res) => {
-  const delivery = await DeliveryService.assign(req.body, req.user);
-  return sendSuccess(res, { data: { delivery } });
-}));
-router.patch('/:id/start', ownJobs, validateId, catchAsync(async (req, res) => {
-  const delivery = await DeliveryService.start(req.params.id, req.user);
-  return sendSuccess(res, { data: { delivery } });
-}));
-router.patch('/:id/fail', authorize(SHIPPER, BRANCH_MANAGER, SUPER_ADMIN), validateId, validateDto(deliveryFailSchema), catchAsync(async (req, res) => {
-  const delivery = await DeliveryService.fail(req.params.id, req.body, req.user);
-  return sendSuccess(res, { data: { delivery } });
-}));
-router.patch('/:id/confirm', ownJobs, validateId, validateDto(deliveryConfirmSchema), catchAsync(async (req, res) => {
-  const delivery = await DeliveryService.confirm(req.params.id, req.body, req.user);
-  return sendSuccess(res, { data: { delivery } });
-}));
-router.patch('/:id/return', coordinate, validateId, validateDto(deliveryReturnSchema), catchAsync(async (req, res) => {
-  const delivery = await DeliveryService.receiveReturn(req.params.id, req.body, req.user);
-  return sendSuccess(res, { data: { delivery } });
-}));
-router.patch('/:id/remit', manageMoney, validateId, validateDto(deliveryRemitSchema), catchAsync(async (req, res) => {
-  const delivery = await DeliveryService.remit(req.params.id, req.body, req.user);
-  return sendSuccess(res, { data: { delivery } });
-}));
+router.get('/', validateDto(deliveryQuerySchema, 'query'), DeliveryController.list);
+router.get('/ready-orders', coordinate, validateDto(deliveryQuerySchema, 'query'), DeliveryController.readyOrders);
+router.get('/shippers', coordinate, validateDto(deliveryQuerySchema, 'query'), DeliveryController.shippers);
+router.post('/assign', coordinate, validateDto(deliveryAssignSchema), DeliveryController.assign);
+router.patch('/:id/start', ownJobs, validateId, DeliveryController.start);
+router.patch('/:id/fail', authorize(SHIPPER, BRANCH_MANAGER, SUPER_ADMIN), validateId, validateDto(deliveryFailSchema), DeliveryController.fail);
+router.patch('/:id/confirm', ownJobs, validateId, validateDto(deliveryConfirmSchema), DeliveryController.confirm);
+router.patch('/:id/return', coordinate, validateId, validateDto(deliveryReturnSchema), DeliveryController.receiveReturn);
+router.patch('/:id/remit', manageMoney, validateId, validateDto(deliveryRemitSchema), DeliveryController.remit);
 
 export default router;

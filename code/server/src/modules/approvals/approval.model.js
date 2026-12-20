@@ -110,7 +110,7 @@ const approvalRequestSchema = new Schema(
     }
   },
   {
-    timestamps: true,
+    optimisticConcurrency: true, timestamps: true,
     collection: 'approval_requests'
   }
 );
@@ -118,5 +118,7 @@ const approvalRequestSchema = new Schema(
 approvalRequestSchema.index({ branchId: 1, status: 1, createdAt: -1 });
 approvalRequestSchema.index({ 'requestedBy.userId': 1, createdAt: -1 });
 approvalRequestSchema.index({ targetId: 1, type: 1, status: 1 });
+
+approvalRequestSchema.index({ approvalLevel: 1, status: 1, createdAt: -1 });
 
 export const ApprovalRequest = mongoose.model('ApprovalRequest', approvalRequestSchema);

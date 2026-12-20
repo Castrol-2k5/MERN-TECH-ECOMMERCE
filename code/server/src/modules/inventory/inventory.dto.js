@@ -61,7 +61,7 @@ export const bulkImportSchema = z
           serials: z.array(z.string().trim().toUpperCase()).optional().default([])
         })
       )
-      .min(1, 'Danh sách sản phẩm nhập kho không được trống')
+      .max(500).min(1, 'Danh sách sản phẩm nhập kho không được trống')
   })
   .strict();
 

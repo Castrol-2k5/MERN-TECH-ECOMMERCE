@@ -32,3 +32,9 @@ export const reviewSwapSchema = z.object({
 export const markAbsentSchema = z.object({
   reason: z.string().trim().max(300).optional().default('')
 });
+
+export const attendanceSchema = z.object({
+  lat: z.number().min(-90).max(90).nullish(),
+  lng: z.number().min(-180).max(180).nullish(),
+  reason: z.string().trim().max(300).optional()
+});

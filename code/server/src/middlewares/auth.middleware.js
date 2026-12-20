@@ -27,13 +27,23 @@ export const protect = catchAsync(async (req, res, next) => {
   }
 
   // 3. Check if user still exists and is active
-  const currentUser = await User.findById(decoded.id).select('+isActive');
+  const currentUser = await User.findById(decoded.id)
+    .select('email fullName role branchId isActive passwordChangedAt')
+    .lean();
   if (!currentUser) {
     throw new AppError('Tài khoản liên kết với token này không còn tồn tại.', 401, 'USER_NOT_FOUND');
   }
 
   if (!currentUser.isActive) {
     throw new AppError('Tài khoản của bạn đã bị khóa hoặc ngừng hoạt động.', 403, 'ACCOUNT_LOCKED');
+  }
+
+  if (
+    currentUser.passwordChangedAt &&
+    decoded.iat &&
+    decoded.iat * 1000 < new Date(currentUser.passwordChangedAt).getTime() - 1000
+  ) {
+    throw new AppError('Mật khẩu đã được thay đổi gần đây. Vui lòng đăng nhập lại.', 401, 'TOKEN_INVALIDATED');
   }
 
   // 4. Attach user context to request
@@ -61,8 +71,14 @@ export const attachUserIfAuthenticated = async (req, res, next) => {
       const token = req.headers.authorization.split(' ')[1];
       if (token) {
         const decoded = verifyAccessToken(token);
-        const currentUser = await User.findById(decoded.id).select('email fullName role branchId isActive').lean();
-        if (currentUser && currentUser.isActive !== false) {
+        const currentUser = await User.findById(decoded.id)
+          .select('email fullName role branchId isActive passwordChangedAt')
+          .lean();
+        const passwordInvalidated =
+          currentUser?.passwordChangedAt &&
+          decoded.iat &&
+          decoded.iat * 1000 < new Date(currentUser.passwordChangedAt).getTime() - 1000;
+        if (currentUser && currentUser.isActive !== false && !passwordInvalidated) {
           req.user = {
             id: currentUser._id.toString(),
             email: currentUser.email,

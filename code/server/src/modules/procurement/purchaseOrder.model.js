@@ -156,7 +156,7 @@ const purchaseOrderSchema = new Schema(
     }
   },
   {
-    timestamps: true,
+    optimisticConcurrency: true, timestamps: true,
     collection: 'purchase_orders'
   }
 );
@@ -164,5 +164,7 @@ const purchaseOrderSchema = new Schema(
 purchaseOrderSchema.index({ vendorId: 1, createdAt: -1 });
 purchaseOrderSchema.index({ status: 1, createdAt: -1 });
 purchaseOrderSchema.index({ warehouseBranchId: 1, status: 1 });
+
+purchaseOrderSchema.index({ vendorId: 1, status: 1, paymentStatus: 1, receivedAt: 1 });
 
 export const PurchaseOrder = mongoose.model('PurchaseOrder', purchaseOrderSchema);

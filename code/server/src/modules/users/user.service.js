@@ -7,6 +7,7 @@ import { AppError } from '../../utils/appError.js';
 import { AuditLogService } from '../audit/auditLog.service.js';
 import { AUDIT_ACTIONS } from '../audit/auditLog.model.js';
 import { DeliveryService } from '../delivery/delivery.service.js';
+import { escapeRegex } from '../../utils/validators.js';
 
 const BRANCH_POPULATE_FIELDS = 'name branchCode address phone isHeadquarter';
 const BRANCH_MANAGED_ROLES = [USER_ROLES.STAFF, USER_ROLES.SHIPPER];
@@ -55,10 +56,11 @@ export class UserService {
         throw new AppError('Tài khoản quản lý chưa được gán chi nhánh.', 403, 'BRANCH_REQUIRED');
       }
       filter.branchId = managerBranchId;
-      if (query.role && [USER_ROLES.STAFF, USER_ROLES.BRANCH_MANAGER].includes(query.role)) {
+      const managerVisibleRoles = [USER_ROLES.STAFF, USER_ROLES.SHIPPER, USER_ROLES.BRANCH_MANAGER];
+      if (query.role && managerVisibleRoles.includes(query.role)) {
         filter.role = query.role;
       } else {
-        filter.role = { $in: [USER_ROLES.STAFF, USER_ROLES.BRANCH_MANAGER] };
+        filter.role = { $in: managerVisibleRoles };
       }
     } else {
       if (query.role) {
@@ -75,12 +77,15 @@ export class UserService {
     }
 
     if (query.search) {
-      const searchRegex = new RegExp(query.search.trim(), 'i');
-      filter.$or = [
-        { fullName: searchRegex },
-        { email: searchRegex },
-        { phone: searchRegex }
-      ];
+      const escapedSearch = escapeRegex(query.search);
+      if (escapedSearch) {
+        const searchRegex = new RegExp(escapedSearch, 'i');
+        filter.$or = [
+          { fullName: searchRegex },
+          { email: searchRegex },
+          { phone: searchRegex }
+        ];
+      }
     }
 
     const [total, users] = await Promise.all([
@@ -104,13 +109,20 @@ export class UserService {
     };
   }
 
-  static async getUserById(id) {
+  static async getUserById(id, currentUser = null) {
     const user = await User.findById(id)
       .populate('branchId', BRANCH_POPULATE_FIELDS)
       .lean();
 
     if (!user) {
       throw new AppError('Không tìm thấy tài khoản người dùng', 404, 'USER_NOT_FOUND');
+    }
+
+    if (currentUser?.role === USER_ROLES.BRANCH_MANAGER) {
+      const isSelf = String(user._id) === String(currentUser.id || currentUser._id);
+      if (!isSelf) {
+        this.assertManagerStaffScope(user, currentUser);
+      }
     }
 
     return user;
@@ -305,9 +317,6 @@ export class UserService {
     const oldBranchId = user.branchId ? user.branchId.toString() : null;
     if (payload.role) {
       user.role = payload.role;
-      if (payload.role === USER_ROLES.SUPER_ADMIN || payload.role === USER_ROLES.CUSTOMER) {
-        user.branchId = null;
-      }
     }
 
     if (payload.branchId !== undefined) {
@@ -320,6 +329,10 @@ export class UserService {
       } else {
         user.branchId = null;
       }
+    }
+
+    if (user.role === USER_ROLES.SUPER_ADMIN || user.role === USER_ROLES.CUSTOMER) {
+      user.branchId = null;
     }
 
     const nextBranchId = user.branchId ? user.branchId.toString() : null;
@@ -418,7 +431,7 @@ export class UserService {
       });
     }
 
-    if (payload.isActive === false) {
+    if (payload.isActive === false || payload.password) {
       await Session.deleteMany({ userId: user._id });
     }
 
@@ -493,10 +506,31 @@ export class UserService {
     };
   }
 
-  static async deleteUser(id) {
+  static async deleteUser(id, currentUser = null) {
     const user = await User.findById(id);
     if (!user) {
       throw new AppError('Không tìm thấy tài khoản người dùng', 404, 'USER_NOT_FOUND');
+    }
+
+    const isSelf = currentUser && String(user._id) === String(currentUser.id || currentUser._id);
+    if (isSelf) {
+      throw new AppError(
+        'Không thể tự vô hiệu hóa chính tài khoản đang đăng nhập.',
+        400,
+        'SELF_LOCKOUT_FORBIDDEN'
+      );
+    }
+
+    const hasOpenShift = await PosShift.exists({
+      cashierId: user._id,
+      status: SHIFT_STATUS.OPEN
+    });
+    if (hasOpenShift) {
+      throw new AppError(
+        'Nhân sự đang giữ ca POS chưa chốt. Vui lòng chốt ca trước khi vô hiệu hóa tài khoản.',
+        409,
+        'OPEN_SHIFT_DELETE_BLOCKED'
+      );
     }
 
     if (
@@ -513,6 +547,25 @@ export class UserService {
     user.isActive = false;
     await user.save();
     await Session.deleteMany({ userId: user._id });
+
+    await AuditLogService.record({
+      actor: currentUser || undefined,
+      action: AUDIT_ACTIONS.USER_STATUS_TOGGLE,
+      target: {
+        model: 'User',
+        entityId: user._id,
+        code: user.email,
+        name: user.fullName
+      },
+      changes: {
+        before: { isActive: true },
+        after: { isActive: false },
+        diff: { isActive: false }
+      },
+      context: {
+        notes: 'Vô hiệu hóa tài khoản người dùng và thu hồi toàn bộ phiên đăng nhập'
+      }
+    });
 
     return { success: true, message: 'Đã vô hiệu hóa tài khoản người dùng thành công' };
   }
@@ -576,6 +629,7 @@ export class UserService {
 
     user.passwordHash = newPassword;
     await user.save();
+    await Session.deleteMany({ userId: user._id });
 
     return { success: true, message: 'Đổi mật khẩu thành công' };
   }

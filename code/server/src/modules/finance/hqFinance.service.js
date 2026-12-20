@@ -1,4 +1,6 @@
-import crypto from 'crypto';
+import { docCode } from '../../utils/docCode.js';
+import { resolveSkuCostPrice } from '../../utils/pricing.js';
+import { REVENUE_MATCH, UNIT_COST, allocatedExpense } from '../../utils/reportingCriteria.js';
 import mongoose from 'mongoose';
 import { BranchExpense, EXPENSE_CATEGORIES, EXPENSE_STATUS } from './branchExpense.model.js';
 import { Branch } from '../branches/branch.model.js';
@@ -16,41 +18,23 @@ import { AuditLogService } from '../audit/auditLog.service.js';
 import { AUDIT_ACTIONS } from '../audit/auditLog.model.js';
 import { AppError } from '../../utils/appError.js';
 
-const PNL_REVENUE_MATCH = {
-  $or: [
-    { orderStatus: { $in: [ORDER_STATUS.COMPLETED, ORDER_STATUS.PARTIALLY_RETURNED] } },
-    {
-      paymentStatus: PAYMENT_STATUS.PAID,
-      orderStatus: { $nin: [ORDER_STATUS.CANCELLED, ORDER_STATUS.RETURNED] }
-    }
-  ]
-};
+
 
 export class HqFinanceService {
   static generateExpenseCode() {
-    const now = new Date();
-    const dateStr = `${now.getFullYear()}${String(now.getMonth() + 1).padStart(2, '0')}${String(now.getDate()).padStart(2, '0')}`;
-    const rand = crypto.randomBytes(2).toString('hex').toUpperCase();
-    return `EXP-${dateStr}-${rand}`;
+    return docCode('EXP');
   }
 
   static resolvePeriod(startDate, endDate) {
-    const end = endDate ? new Date(endDate) : new Date();
-    end.setHours(23, 59, 59, 999);
-    const start = startDate ? new Date(startDate) : new Date(end);
-    if (!startDate) {
-      start.setDate(start.getDate() - 29);
-    }
-    start.setHours(0, 0, 0, 0);
-
+    const vnDay = (date) => new Date(+new Date(date) + 7 * 3600000).toISOString().slice(0, 10);
+    const end = new Date(vnDay(endDate || new Date()) + 'T23:59:59.999+07:00');
+    const start = new Date(vnDay(startDate || (+end - 29 * 86400000)) + 'T00:00:00+07:00');
     const monthKeys = [];
-    const cursor = new Date(start.getFullYear(), start.getMonth(), 1);
-    const endMonth = new Date(end.getFullYear(), end.getMonth(), 1);
-    while (cursor <= endMonth) {
-      monthKeys.push(`${cursor.getFullYear()}-${String(cursor.getMonth() + 1).padStart(2, '0')}`);
-      cursor.setMonth(cursor.getMonth() + 1);
+    const cursor = new Date(vnDay(start).slice(0, 7) + '-01T00:00:00Z');
+    while (cursor <= end) {
+      monthKeys.push(cursor.toISOString().slice(0, 7));
+      cursor.setUTCMonth(cursor.getUTCMonth() + 1);
     }
-
     return { start, end, monthKeys };
   }
 
@@ -68,8 +52,7 @@ export class HqFinanceService {
 
     if (
       currentUser.role === USER_ROLES.BRANCH_MANAGER &&
-      currentUser.branchId &&
-      currentUser.branchId.toString() !== dto.branchId.toString()
+      (!currentUser.branchId || currentUser.branchId.toString() !== dto.branchId.toString())
     ) {
       throw new AppError(
         'Quản lý chi nhánh chỉ được khai báo chi phí cho chi nhánh của mình.',
@@ -122,11 +105,8 @@ export class HqFinanceService {
 
     let approvalRequest = null;
     if (requiresExecutiveApproval) {
-      const now = new Date();
-      const dateStr = `${now.getFullYear()}${String(now.getMonth() + 1).padStart(2, '0')}${String(now.getDate()).padStart(2, '0')}`;
-      const rand = crypto.randomBytes(2).toString('hex').toUpperCase();
       approvalRequest = await ApprovalRequest.create({
-        requestCode: `APR-${dateStr}-${rand}`,
+        requestCode: docCode('APR'),
         branchId: branch._id,
         type: APPROVAL_TYPES.EXECUTIVE_EXPENSE,
         approvalLevel: APPROVAL_LEVELS.EXECUTIVE,
@@ -311,7 +291,7 @@ export class HqFinanceService {
 
     const orderFilter = {
       ...(start || end ? { createdAt: { ...(start ? { $gte: start } : {}), ...(end ? { $lte: end } : {}) } } : {}),
-      ...PNL_REVENUE_MATCH,
+      ...REVENUE_MATCH,
       ...(branchId && branchId !== 'ALL' && mongoose.Types.ObjectId.isValid(branchId)
         ? { branchId: new mongoose.Types.ObjectId(branchId) }
         : {})
@@ -343,10 +323,10 @@ export class HqFinanceService {
       Order.aggregate([
         { $match: orderFilter },
         { $unwind: '$items' },
-        { $project: { branchId: 1, keptQuantity: { $max: [0, { $subtract: ['$items.quantity', { $ifNull: ['$items.returnedQuantity', 0] }] }] }, unitCost: { $ifNull: ['$items.costPrice', 0] } } },
-        { $group: { _id: '$branchId', cogs: { $sum: { $multiply: ['$keptQuantity', '$unitCost'] } }, cogsLines: { $sum: { $cond: [{ $gt: ['$keptQuantity', 0] }, 1, 0] } }, missingCostLines: { $sum: { $cond: [{ $and: [{ $gt: ['$keptQuantity', 0] }, { $lte: ['$unitCost', 0] }] }, 1, 0] } } } }
+        { $project: { branchId: 1, keptQuantity: { $max: [0, { $subtract: ['$items.quantity', { $ifNull: ['$items.returnedQuantity', 0] }] }] }, unitCost: UNIT_COST, rawCost: { $ifNull: ['$items.costPrice', 0] } } },
+        { $group: { _id: '$branchId', cogs: { $sum: { $multiply: ['$keptQuantity', '$unitCost'] } }, cogsLines: { $sum: { $cond: [{ $gt: ['$keptQuantity', 0] }, 1, 0] } }, missingCostLines: { $sum: { $cond: [{ $and: [{ $gt: ['$keptQuantity', 0] }, { $lte: ['$rawCost', 0] }] }, 1, 0] } } } }
       ]),
-      BranchExpense.find(expenseFilter).select('branchId amount').lean(),
+      BranchExpense.find(expenseFilter).select('branchId monthKey amount').lean(),
       PosShift.find(shiftFilter).select('branchId cashVouchers').lean(),
       this.calculateCommissionReport({ startDate: start || new Date(0), endDate: end, branchId })
     ]);
@@ -360,7 +340,7 @@ export class HqFinanceService {
     const expenseByBranch = new Map();
     for (const e of expenses) {
       const key = String(e.branchId);
-      expenseByBranch.set(key, (expenseByBranch.get(key) || 0) + Number(e.amount || 0));
+      expenseByBranch.set(key, (expenseByBranch.get(key) || 0) + allocatedExpense(e, start, end));
     }
 
     const shiftVoucherOutByBranch = new Map();
@@ -513,7 +493,7 @@ export class HqFinanceService {
     };
     const orderFilter = {
       ...(Object.keys(dateFilter).length ? { createdAt: dateFilter } : {}),
-      ...PNL_REVENUE_MATCH,
+      ...REVENUE_MATCH,
       branchId: branchObjectId
     };
 
@@ -559,7 +539,7 @@ export class HqFinanceService {
             const quantity = Math.max(0, Number(item.quantity || 0) - Number(item.returnedQuantity || 0));
             const storedCost = Number(item.costPrice || 0);
             const hasCostSnapshot = storedCost > 0;
-            const unitCost = hasCostSnapshot ? storedCost : 0;
+            const unitCost = resolveSkuCostPrice({ price: item.unitPrice, costPrice: storedCost });
             return {
               productName: item.productName,
               sku: item.sku,
@@ -601,7 +581,7 @@ export class HqFinanceService {
           monthKey: expense.monthKey,
           createdAt: expense.createdAt,
           status: expense.status,
-          totalAmount: Number(expense.amount || 0),
+          totalAmount: allocatedExpense(expense, period.start, period.end),
           items: expense.items?.length
             ? expense.items
             : [{ category: expense.category, amount: expense.amount, description: expense.description }]

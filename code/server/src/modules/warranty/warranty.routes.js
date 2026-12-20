@@ -17,6 +17,7 @@ import {
 import { validateDto } from '../../middlewares/validate.middleware.js';
 import { protect } from '../../middlewares/auth.middleware.js';
 import { authorize, scopeBranch } from '../../middlewares/rbac.middleware.js';
+import { publicTrackRateLimiter } from '../../middlewares/rateLimiter.middleware.js';
 import { USER_ROLES } from '../users/user.model.js';
 
 const router = Router();
@@ -26,12 +27,14 @@ const router = Router();
 // ==========================================
 router.get(
   '/track',
+  publicTrackRateLimiter,
   validateDto(trackWarrantyPublicSchema, 'query'),
   WarrantyController.trackTicketPublic
 );
 
 router.patch(
   '/track/:ticketCode/approve',
+  publicTrackRateLimiter,
   validateDto(approveQuotationSchema),
   WarrantyController.customerApprovePublic
 );

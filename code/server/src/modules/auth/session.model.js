@@ -38,4 +38,6 @@ sessionSchema.index({ userId: 1, refreshTokenHash: 1 });
 // TTL Index: expiresAt (MongoDB auto cleans up expired sessions)
 sessionSchema.index({ expiresAt: 1 }, { expireAfterSeconds: 0 });
 
+sessionSchema.index({ refreshTokenHash: 1 }, { unique: true });
+
 export const Session = mongoose.model('Session', sessionSchema);

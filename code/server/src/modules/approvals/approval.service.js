@@ -1,10 +1,12 @@
-import crypto from 'crypto';
+import { docCode } from '../../utils/docCode.js';
+import { runMutation } from '../../config/transaction.js';
 import mongoose from 'mongoose';
 import {
   ApprovalRequest,
   APPROVAL_TYPES,
   APPROVAL_LEVELS,
-  APPROVAL_STATUS
+  APPROVAL_STATUS,
+  APPROVAL_THRESHOLDS
 } from './approval.model.js';
 import { Order, ORDER_STATUS, ORDER_TYPES } from '../orders/order.model.js';
 import { OrderReturnService } from '../orders/orderReturn.service.js';
@@ -20,10 +22,7 @@ import { AUDIT_ACTIONS } from '../audit/auditLog.model.js';
 
 export class ApprovalService {
   static generateRequestCode() {
-    const now = new Date();
-    const dateStr = `${now.getFullYear()}${String(now.getMonth() + 1).padStart(2, '0')}${String(now.getDate()).padStart(2, '0')}`;
-    const rand = crypto.randomBytes(2).toString('hex').toUpperCase();
-    return `APR-${dateStr}-${rand}`;
+    return docCode('APR');
   }
 
   /**
@@ -47,8 +46,7 @@ export class ApprovalService {
       }
       if (
         currentUser.role !== USER_ROLES.SUPER_ADMIN &&
-        currentUser.branchId &&
-        order.branchId.toString() !== currentUser.branchId.toString()
+        (!currentUser.branchId || order.branchId.toString() !== currentUser.branchId.toString())
       ) {
         throw new AppError('Bạn không thể gửi yêu cầu cho đơn của chi nhánh khác.', 403, 'CROSS_BRANCH_ACCESS_DENIED');
       }
@@ -56,7 +54,10 @@ export class ApprovalService {
         throw new AppError('Chỉ có thể gửi duyệt trả hàng cho đơn đã hoàn tất.', 400, 'INVALID_ORDER_STATUS');
       }
 
-      const items = Array.isArray(payload.items) ? payload.items : [];
+      const isPosExchange = payload.mode === 'POS_EXCHANGE';
+      const items = isPosExchange
+        ? (Array.isArray(payload.returnItems) ? payload.returnItems : [])
+        : (Array.isArray(payload.items) ? payload.items : []);
       if (items.length === 0) {
         throw new AppError('Danh sách sản phẩm hoàn trả không được để trống.', 400, 'EMPTY_RETURN_ITEMS');
       }
@@ -85,7 +86,10 @@ export class ApprovalService {
       branchId = order.branchId;
       targetModel = 'Order';
       targetCode = order.orderCode;
-      if (type === APPROVAL_TYPES.EXECUTIVE_HIGH_REFUND) {
+      if (
+        type === APPROVAL_TYPES.EXECUTIVE_HIGH_REFUND ||
+        estimatedAmount >= APPROVAL_THRESHOLDS.EXECUTIVE_HIGH_REFUND_VND
+      ) {
         approvalLevel = APPROVAL_LEVELS.EXECUTIVE;
       }
     } else if (type === APPROVAL_TYPES.EXECUTIVE_EXPENSE) {
@@ -98,10 +102,12 @@ export class ApprovalService {
       }
       if (
         currentUser.role !== USER_ROLES.SUPER_ADMIN &&
-        currentUser.branchId &&
-        expense.branchId?.toString() !== currentUser.branchId.toString()
+        (!currentUser.branchId || expense.branchId?.toString() !== currentUser.branchId.toString())
       ) {
         throw new AppError('Bạn không thể gửi yêu cầu chi phí cho chi nhánh khác.', 403, 'CROSS_BRANCH_ACCESS_DENIED');
+      }
+      if (expense.status !== EXPENSE_STATUS.PENDING_EXECUTIVE) {
+        throw new AppError('Phiếu chi phí không còn chờ duyệt.', 409, 'INVALID_EXPENSE_STATUS');
       }
       branchId = expense.branchId;
       targetModel = 'BranchExpense';
@@ -118,8 +124,7 @@ export class ApprovalService {
       }
       if (
         currentUser.role !== USER_ROLES.SUPER_ADMIN &&
-        currentUser.branchId &&
-        shift.branchId.toString() !== currentUser.branchId.toString()
+        (!currentUser.branchId || shift.branchId.toString() !== currentUser.branchId.toString())
       ) {
         throw new AppError('Bạn không thể gửi yêu cầu chi tiền cho ca của chi nhánh khác.', 403, 'CROSS_BRANCH_ACCESS_DENIED');
       }
@@ -147,8 +152,7 @@ export class ApprovalService {
       }
       if (
         currentUser.role !== USER_ROLES.SUPER_ADMIN &&
-        currentUser.branchId &&
-        order.branchId.toString() !== currentUser.branchId.toString()
+        (!currentUser.branchId || order.branchId.toString() !== currentUser.branchId.toString())
       ) {
         throw new AppError('Bạn không thể gửi yêu cầu hủy đơn của chi nhánh khác.', 403, 'CROSS_BRANCH_ACCESS_DENIED');
       }
@@ -193,7 +197,7 @@ export class ApprovalService {
       payload
     });
 
-    AuditLogService.record({
+    await AuditLogService.record({
       actor: currentUser,
       action: AUDIT_ACTIONS.APPROVAL_REQUEST_CREATE,
       target: {
@@ -346,9 +350,18 @@ export class ApprovalService {
     }
     if (
       currentUser.role === USER_ROLES.BRANCH_MANAGER &&
-      request.branchId.toString() !== currentUser.branchId?.toString()
+      (!currentUser.branchId || request.branchId.toString() !== currentUser.branchId.toString())
     ) {
       throw new AppError('Bạn không có quyền duyệt yêu cầu của chi nhánh khác.', 403, 'CROSS_BRANCH_ACCESS_DENIED');
+    }
+    const requesterId = request.requestedBy?.userId?.toString();
+    const reviewerId = (currentUser.id || currentUser._id)?.toString();
+    if (requesterId && reviewerId && requesterId === reviewerId) {
+      throw new AppError(
+        'Không được tự phê duyệt yêu cầu do chính mình tạo (nguyên tắc kiểm soát chéo).',
+        403,
+        'SELF_APPROVAL_FORBIDDEN'
+      );
     }
     if (request.status !== APPROVAL_STATUS.PENDING) {
       throw new AppError(`Yêu cầu này đã được xử lý trước đó (${request.status}).`, 400, 'APPROVAL_ALREADY_REVIEWED');
@@ -359,252 +372,263 @@ export class ApprovalService {
    * Phê duyệt yêu cầu & Tự động thực thi nghiệp vụ đích
    */
   static async approveRequest(id, { reviewNote = '' } = {}, currentUser) {
-    if (!mongoose.Types.ObjectId.isValid(id)) {
-      throw new AppError('Mã yêu cầu phê duyệt không hợp lệ.', 400, 'INVALID_ID');
-    }
-
-    const request = await ApprovalRequest.findById(id);
-    if (!request) {
-      throw new AppError('Không tìm thấy yêu cầu phê duyệt.', 404, 'APPROVAL_NOT_FOUND');
-    }
-
-    this.assertReviewPermission(request, currentUser);
-
-    let executionResult = null;
-
-    if (
-      request.type === APPROVAL_TYPES.HIGH_VALUE_RETURN ||
-      request.type === APPROVAL_TYPES.EXECUTIVE_HIGH_REFUND
-    ) {
-      if (request.payload?.mode === 'POS_EXCHANGE') {
-        const res = await OrderReturnService.processPosExchange(
-          request.targetId.toString(),
-          {
-            returnItems: request.payload.returnItems || [],
-            newItems: request.payload.newItems || [],
-            paymentMethod: request.payload.paymentMethod || 'CASH',
-            reason: request.reason
-          },
-          currentUser,
-          { bypassApproval: true }
-        );
-        executionResult = {
-          returnCode: res.returnRecord?.returnCode,
-          refundAmount: res.totalRefundAmount,
-          newOrderCode: res.newOrder?.orderCode || null,
-          netDelta: res.netDelta,
-          orderStatus: res.originalOrder?.orderStatus
-        };
-      } else {
-        const res = await OrderReturnService.processReturn(
-          request.targetId.toString(),
-          {
-            items: request.payload?.items || [],
-            refundMethod: request.payload?.refundMethod || 'CASH',
-            reason: request.reason
-          },
-          currentUser,
-          { bypassApproval: true }
-        );
-        executionResult = {
-          returnCode: res.returnRecord?.returnCode,
-          refundAmount: res.returnRecord?.refundAmount,
-          orderStatus: res.order?.orderStatus
-        };
+    return runMutation('approval:' + id, async () => {
+      if (!mongoose.Types.ObjectId.isValid(id)) {
+        throw new AppError('Mã yêu cầu phê duyệt không hợp lệ.', 400, 'INVALID_ID');
       }
-    } else if (request.type === APPROVAL_TYPES.LARGE_CASH_OUT) {
-      const updatedShift = await PosShiftService.recordCashVoucher(
-        request.targetId.toString(),
-        {
-          type: 'OUT',
-          category: request.payload?.category || 'Chi phí vận hành quầy',
-          amount: Number(request.payload?.amount || request.estimatedAmount),
-          reason: request.reason
-        },
-        currentUser,
-        { bypassApproval: true }
-      );
-      executionResult = {
-        shiftCode: updatedShift.shiftCode,
-        expectedEndingBalance: updatedShift.expectedEndingBalance
-      };
-    } else if (request.type === APPROVAL_TYPES.VOID_POS_ORDER) {
-      const res = await OrderService.voidCompletedPosOrder(
-        request.targetId.toString(),
-        { reason: request.reason },
-        currentUser,
-        { bypassApproval: true }
-      );
-      executionResult = {
-        orderCode: res.order?.orderCode,
-        orderStatus: res.order?.orderStatus,
-        shiftAdjusted: res.shiftAdjusted
-      };
-    } else if (request.type === APPROVAL_TYPES.EXECUTIVE_EXPENSE) {
-      const expense = await BranchExpense.findByIdAndUpdate(
-        request.targetId,
-        {
-          $set: {
-            status: EXPENSE_STATUS.APPROVED,
-            reviewedBy: {
-              userId: currentUser.id,
-              fullName: currentUser.fullName || 'Quản trị viên HQ'
+
+      const request = await ApprovalRequest.findById(id);
+      if (!request) {
+        throw new AppError('Không tìm thấy yêu cầu phê duyệt.', 404, 'APPROVAL_NOT_FOUND');
+      }
+
+      this.assertReviewPermission(request, currentUser);
+
+      let executionResult = null;
+
+      if (
+        request.type === APPROVAL_TYPES.HIGH_VALUE_RETURN ||
+        request.type === APPROVAL_TYPES.EXECUTIVE_HIGH_REFUND
+      ) {
+        if (request.payload?.mode === 'POS_EXCHANGE') {
+          const res = await OrderReturnService.processPosExchange(
+            request.targetId.toString(),
+            {
+              returnItems: request.payload.returnItems || [],
+              newItems: request.payload.newItems || [],
+              paymentMethod: request.payload.paymentMethod || 'CASH',
+              reason: request.reason
             },
-            reviewedAt: new Date(),
-            reviewNote: reviewNote || 'Duyệt ngân sách tối cao'
-          }
-        },
-        { new: true }
-      ).lean();
+            currentUser,
+            { bypassApproval: true }
+          );
+          executionResult = {
+            returnCode: res.returnRecord?.returnCode,
+            refundAmount: res.totalRefundAmount,
+            newOrderCode: res.newOrder?.orderCode || null,
+            netDelta: res.netDelta,
+            orderStatus: res.originalOrder?.orderStatus
+          };
+        } else {
+          const res = await OrderReturnService.processReturn(
+            request.targetId.toString(),
+            {
+              items: request.payload?.items || [],
+              refundMethod: request.payload?.refundMethod || 'CASH',
+              reason: request.reason
+            },
+            currentUser,
+            { bypassApproval: true }
+          );
+          executionResult = {
+            returnCode: res.returnRecord?.returnCode,
+            refundAmount: res.returnRecord?.refundAmount,
+            orderStatus: res.order?.orderStatus
+          };
+        }
+      } else if (request.type === APPROVAL_TYPES.LARGE_CASH_OUT) {
+        const updatedShift = await PosShiftService.recordCashVoucher(
+          request.targetId.toString(),
+          {
+            type: 'OUT',
+            category: request.payload?.category || 'Chi phí vận hành quầy',
+            amount: Number(request.payload?.amount || request.estimatedAmount),
+            reason: request.reason
+          },
+          currentUser,
+          { bypassApproval: true }
+        );
+        executionResult = {
+          shiftCode: updatedShift.shiftCode,
+          expectedEndingBalance: updatedShift.expectedEndingBalance
+        };
+      } else if (request.type === APPROVAL_TYPES.VOID_POS_ORDER) {
+        const res = await OrderService.voidCompletedPosOrder(
+          request.targetId.toString(),
+          { reason: request.reason },
+          currentUser,
+          { bypassApproval: true }
+        );
+        executionResult = {
+          orderCode: res.order?.orderCode,
+          orderStatus: res.order?.orderStatus,
+          shiftAdjusted: res.shiftAdjusted
+        };
+      } else if (request.type === APPROVAL_TYPES.EXECUTIVE_EXPENSE) {
+        const expense = await BranchExpense.findByIdAndUpdate(
+          request.targetId,
+          {
+            $set: {
+              status: EXPENSE_STATUS.APPROVED,
+              reviewedBy: {
+                userId: currentUser.id,
+                fullName: currentUser.fullName || 'Quản trị viên HQ'
+              },
+              reviewedAt: new Date(),
+              reviewNote: reviewNote || 'Duyệt ngân sách tối cao'
+            }
+          },
+          { new: true }
+        ).lean();
 
-      executionResult = {
-        expenseCode: expense?.expenseCode,
-        amount: expense?.amount,
-        status: expense?.status
-      };
-    }
-
-    request.status = APPROVAL_STATUS.APPROVED;
-    request.reviewedBy = {
-      userId: currentUser.id,
-      fullName: currentUser.fullName || 'Quản lý chi nhánh'
-    };
-    request.reviewedAt = new Date();
-    request.reviewNote = reviewNote;
-    request.executionResult = executionResult;
-    await request.save();
-
-    AuditLogService.record({
-      actor: currentUser,
-      action: AUDIT_ACTIONS.APPROVAL_REQUEST_APPROVE,
-      target: {
-        model: 'ApprovalRequest',
-        entityId: request._id,
-        code: request.requestCode,
-        name: `Duyệt ${request.type} (${request.targetCode})`
-      },
-      changes: {
-        before: { status: APPROVAL_STATUS.PENDING },
-        after: { status: APPROVAL_STATUS.APPROVED, executionResult }
-      },
-      context: {
-        reason: reviewNote || request.reason
+        executionResult = {
+          expenseCode: expense?.expenseCode,
+          amount: expense?.amount,
+          status: expense?.status
+        };
       }
-    });
 
-    return request;
+      request.status = APPROVAL_STATUS.APPROVED;
+      request.reviewedBy = {
+        userId: currentUser.id,
+        fullName: currentUser.fullName || 'Quản lý chi nhánh'
+      };
+      request.reviewedAt = new Date();
+      request.reviewNote = reviewNote;
+      request.executionResult = executionResult;
+      await request.save();
+
+      await AuditLogService.record({
+        actor: currentUser,
+        action: AUDIT_ACTIONS.APPROVAL_REQUEST_APPROVE,
+        target: {
+          model: 'ApprovalRequest',
+          entityId: request._id,
+          code: request.requestCode,
+          name: `Duyệt ${request.type} (${request.targetCode})`
+        },
+        changes: {
+          before: { status: APPROVAL_STATUS.PENDING },
+          after: { status: APPROVAL_STATUS.APPROVED, executionResult }
+        },
+        context: {
+          reason: reviewNote || request.reason
+        }
+      });
+
+      return request;
+    });
   }
 
   /**
    * Từ chối yêu cầu phê duyệt
    */
   static async rejectRequest(id, { reviewNote = '' } = {}, currentUser) {
-    if (!mongoose.Types.ObjectId.isValid(id)) {
-      throw new AppError('Mã yêu cầu phê duyệt không hợp lệ.', 400, 'INVALID_ID');
-    }
+    return runMutation('approval:' + id, async () => {
+      if (!mongoose.Types.ObjectId.isValid(id)) {
+        throw new AppError('Mã yêu cầu phê duyệt không hợp lệ.', 400, 'INVALID_ID');
+      }
 
-    const request = await ApprovalRequest.findById(id);
-    if (!request) {
-      throw new AppError('Không tìm thấy yêu cầu phê duyệt.', 404, 'APPROVAL_NOT_FOUND');
-    }
+      const request = await ApprovalRequest.findById(id);
+      if (!request) {
+        throw new AppError('Không tìm thấy yêu cầu phê duyệt.', 404, 'APPROVAL_NOT_FOUND');
+      }
 
-    this.assertReviewPermission(request, currentUser);
+      this.assertReviewPermission(request, currentUser);
 
-    request.status = APPROVAL_STATUS.REJECTED;
-    request.reviewedBy = {
-      userId: currentUser.id,
-      fullName: currentUser.fullName || 'Quản lý chi nhánh'
-    };
-    request.reviewedAt = new Date();
-    request.reviewNote = reviewNote || 'Quản lý chi nhánh từ chối phê duyệt';
-    await request.save();
+      request.status = APPROVAL_STATUS.REJECTED;
+      request.reviewedBy = {
+        userId: currentUser.id,
+        fullName: currentUser.fullName || 'Quản lý chi nhánh'
+      };
+      request.reviewedAt = new Date();
+      request.reviewNote = reviewNote || 'Quản lý chi nhánh từ chối phê duyệt';
+      await request.save();
 
-    if (request.type === APPROVAL_TYPES.EXECUTIVE_EXPENSE) {
-      await BranchExpense.findByIdAndUpdate(request.targetId, {
-        $set: {
-          status: EXPENSE_STATUS.REJECTED,
-          reviewedBy: {
-            userId: currentUser.id,
-            fullName: currentUser.fullName || 'Quản trị viên HQ'
-          },
-          reviewedAt: new Date(),
-          reviewNote: request.reviewNote
+      if (request.type === APPROVAL_TYPES.EXECUTIVE_EXPENSE) {
+        await BranchExpense.findByIdAndUpdate(request.targetId, {
+          $set: {
+            status: EXPENSE_STATUS.REJECTED,
+            reviewedBy: {
+              userId: currentUser.id,
+              fullName: currentUser.fullName || 'Quản trị viên HQ'
+            },
+            reviewedAt: new Date(),
+            reviewNote: request.reviewNote
+          }
+        });
+      }
+
+      await AuditLogService.record({
+        actor: currentUser,
+        action: AUDIT_ACTIONS.APPROVAL_REQUEST_REJECT,
+        target: {
+          model: 'ApprovalRequest',
+          entityId: request._id,
+          code: request.requestCode,
+          name: `Từ chối ${request.type} (${request.targetCode})`
+        },
+        changes: {
+          before: { status: APPROVAL_STATUS.PENDING },
+          after: { status: APPROVAL_STATUS.REJECTED, reviewNote: request.reviewNote }
+        },
+        context: {
+          reason: request.reviewNote
         }
       });
-    }
 
-    AuditLogService.record({
-      actor: currentUser,
-      action: AUDIT_ACTIONS.APPROVAL_REQUEST_REJECT,
-      target: {
-        model: 'ApprovalRequest',
-        entityId: request._id,
-        code: request.requestCode,
-        name: `Từ chối ${request.type} (${request.targetCode})`
-      },
-      changes: {
-        before: { status: APPROVAL_STATUS.PENDING },
-        after: { status: APPROVAL_STATUS.REJECTED, reviewNote: request.reviewNote }
-      },
-      context: {
-        reason: request.reviewNote
-      }
+      return request;
     });
-
-    return request;
   }
 
   /**
    * Người gửi tự hủy yêu cầu phê duyệt khi còn trạng thái PENDING
    */
   static async cancelRequest(id, { reviewNote = '' } = {}, currentUser) {
-    if (!mongoose.Types.ObjectId.isValid(id)) {
-      throw new AppError('Mã yêu cầu phê duyệt không hợp lệ.', 400, 'INVALID_ID');
-    }
-
-    const request = await ApprovalRequest.findById(id);
-    if (!request) {
-      throw new AppError('Không tìm thấy yêu cầu phê duyệt.', 404, 'APPROVAL_NOT_FOUND');
-    }
-
-    const requesterId = request.requestedBy?.userId?.toString();
-    const actorId = (currentUser.id || currentUser._id)?.toString();
-    if (currentUser.role !== USER_ROLES.SUPER_ADMIN && requesterId !== actorId) {
-      throw new AppError('Chỉ người đã gửi yêu cầu hoặc Super Admin mới có quyền hủy.', 403, 'ACCESS_DENIED');
-    }
-
-    if (request.status !== APPROVAL_STATUS.PENDING) {
-      throw new AppError(`Yêu cầu này đã được xử lý (${request.status}), không thể hủy.`, 400, 'APPROVAL_ALREADY_REVIEWED');
-    }
-
-    request.status = APPROVAL_STATUS.CANCELLED;
-    request.reviewedBy = {
-      userId: currentUser.id,
-      fullName: currentUser.fullName || 'Người gửi'
-    };
-    request.reviewedAt = new Date();
-    request.reviewNote = reviewNote || 'Người gửi tự hủy yêu cầu phê duyệt';
-    await request.save();
-
-    AuditLogService.record({
-      actor: currentUser,
-      action: AUDIT_ACTIONS.APPROVAL_REQUEST_CANCEL,
-      target: {
-        model: 'ApprovalRequest',
-        entityId: request._id,
-        code: request.requestCode,
-        name: `Hủy ${request.type} (${request.targetCode})`
-      },
-      changes: {
-        before: { status: APPROVAL_STATUS.PENDING },
-        after: { status: APPROVAL_STATUS.CANCELLED, reviewNote: request.reviewNote }
-      },
-      context: {
-        reason: request.reviewNote
+    return runMutation('approval:' + id, async () => {
+      if (!mongoose.Types.ObjectId.isValid(id)) {
+        throw new AppError('Mã yêu cầu phê duyệt không hợp lệ.', 400, 'INVALID_ID');
       }
-    });
 
-    return request;
+      const request = await ApprovalRequest.findById(id);
+      if (!request) {
+        throw new AppError('Không tìm thấy yêu cầu phê duyệt.', 404, 'APPROVAL_NOT_FOUND');
+      }
+
+      const requesterId = request.requestedBy?.userId?.toString();
+      const actorId = (currentUser.id || currentUser._id)?.toString();
+      if (currentUser.role !== USER_ROLES.SUPER_ADMIN && requesterId !== actorId) {
+        throw new AppError('Chỉ người đã gửi yêu cầu hoặc Super Admin mới có quyền hủy.', 403, 'ACCESS_DENIED');
+      }
+
+      if (request.status !== APPROVAL_STATUS.PENDING) {
+        throw new AppError(`Yêu cầu này đã được xử lý (${request.status}), không thể hủy.`, 400, 'APPROVAL_ALREADY_REVIEWED');
+      }
+
+      request.status = APPROVAL_STATUS.CANCELLED;
+      request.reviewedBy = {
+        userId: currentUser.id,
+        fullName: currentUser.fullName || 'Người gửi'
+      };
+      request.reviewedAt = new Date();
+      request.reviewNote = reviewNote || 'Người gửi tự hủy yêu cầu phê duyệt';
+      await request.save();
+      if (request.type === APPROVAL_TYPES.EXECUTIVE_EXPENSE) {
+        await BranchExpense.updateOne({ _id: request.targetId, status: EXPENSE_STATUS.PENDING_EXECUTIVE }, {
+          $set: { status: EXPENSE_STATUS.REJECTED, reviewedBy: request.reviewedBy, reviewedAt: request.reviewedAt, reviewNote: request.reviewNote }
+        });
+      }
+
+      await AuditLogService.record({
+        actor: currentUser,
+        action: AUDIT_ACTIONS.APPROVAL_REQUEST_CANCEL,
+        target: {
+          model: 'ApprovalRequest',
+          entityId: request._id,
+          code: request.requestCode,
+          name: `Hủy ${request.type} (${request.targetCode})`
+        },
+        changes: {
+          before: { status: APPROVAL_STATUS.PENDING },
+          after: { status: APPROVAL_STATUS.CANCELLED, reviewNote: request.reviewNote }
+        },
+        context: {
+          reason: request.reviewNote
+        }
+      });
+
+      return request;
+    });
   }
 }
 

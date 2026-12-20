@@ -189,7 +189,7 @@ describe('Auth & RBAC Flow Integration Tests (16 AC Matrix)', () => {
       });
     });
 
-    test('Case 6 (Happy Path B2C - AC-02.1): Customer đăng nhập thành công -> HTTP 200, Access Token (15m), HttpOnly; SameSite=Strict cookie, session 14 ngày', async () => {
+    test('Case 6 (Happy Path B2C - AC-02.1): Customer đăng nhập thành công -> HTTP 200, Access Token (15m), HttpOnly; SameSite=Lax (dev/test) cookie, session 14 ngày', async () => {
       // Act
       const res = await request(app)
         .post('/api/v1/auth/login')
@@ -209,7 +209,7 @@ describe('Auth & RBAC Flow Integration Tests (16 AC Matrix)', () => {
       const cookieStr = cookies.join(';');
       expect(cookieStr).toContain('refreshToken=');
       expect(cookieStr.toLowerCase()).toContain('httponly');
-      expect(cookieStr.toLowerCase()).toContain('samesite=strict');
+      expect(cookieStr.toLowerCase()).toContain('samesite=lax');
 
       // Check Session in DB (expires in approx 14 days)
       const session = await Session.findOne({});

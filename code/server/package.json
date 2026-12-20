@@ -1,6 +1,7 @@
 {
   "name": "server",
   "version": "1.0.0",
+  "engines": { "node": ">=22" },
   "description": "MERN Stack Omnichannel Retail Platform - Backend API",
   "main": "src/server.js",
   "type": "module",
@@ -9,6 +10,7 @@
     "dev": "nodemon src/server.js",
     "dev:demo": "node src/scripts/startDemo.js",
     "lint": "eslint .",
+    "db:indexes": "node src/scripts/createIndexes.js",
     "seed": "node src/scripts/seed.js",
     "seed:operations": "node src/scripts/seedOperations.js",
     "test": "cross-env NODE_OPTIONS=--experimental-vm-modules jest --runInBand --detectOpenHandles",
@@ -25,6 +27,7 @@
   "license": "ISC",
   "dependencies": {
     "bcryptjs": "^3.0.2",
+    "cloudinary": "^2.12.0",
     "cookie-parser": "^1.4.7",
     "cors": "^2.8.5",
     "dotenv": "^16.4.7",

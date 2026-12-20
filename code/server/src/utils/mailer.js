@@ -1,4 +1,5 @@
 import nodemailer from 'nodemailer';
+import { env } from '../config/environment.js';
 
 const escapeHtml = (str = '') =>
   String(str)
@@ -12,9 +13,9 @@ const formatVnd = (amount) =>
   `${new Intl.NumberFormat('vi-VN').format(Number(amount || 0))} ₫`;
 
 const isMailConfigured = () => {
-  if (process.env.NODE_ENV === 'test') return false;
-  const user = process.env.SMTP_USER?.trim();
-  const pass = process.env.SMTP_PASS?.trim();
+  if (env.NODE_ENV === 'test') return false;
+  const user = env.SMTP_USER;
+  const pass = env.SMTP_PASS;
   if (!user || !pass) return false;
   if (user === 'your_email@gmail.com' || pass === 'your_app_password_here') return false;
   return true;
@@ -24,26 +25,25 @@ let cachedTransporter = null;
 
 const getTransporter = () => {
   if (cachedTransporter) return cachedTransporter;
-  const port = Number(process.env.SMTP_PORT) || 587;
+  const port = env.SMTP_PORT;
   cachedTransporter = nodemailer.createTransport({
-    host: process.env.SMTP_HOST || 'smtp.gmail.com',
+    host: env.SMTP_HOST,
     port,
     secure: port === 465,
+    connectionTimeout: 10000,
+    greetingTimeout: 10000,
+    socketTimeout: 15000,
     auth: {
-      user: process.env.SMTP_USER.trim(),
-      pass: process.env.SMTP_PASS.trim()
+      user: env.SMTP_USER,
+      pass: env.SMTP_PASS
     }
   });
   return cachedTransporter;
 };
 
-const getFromAddress = () => {
-  const name = (process.env.MAIL_FROM_NAME || 'TechOne Vietnam').replace(/"/g, '');
-  const address = process.env.MAIL_FROM_ADDRESS || process.env.SMTP_USER || 'noreply@techone.vn';
-  return `"${name}" <${address}>`;
-};
+const getFromAddress = () => `"${env.MAIL_FROM_NAME}" <${env.MAIL_FROM_ADDRESS}>`;
 
-const getClientUrl = () => (process.env.CLIENT_URL || 'http://localhost:5173').replace(/\/+$/, '');
+const getClientUrl = () => env.CLIENT_URL;
 
 export async function sendMailSafe({ to, subject, html, text }) {
   if (!to) return { skipped: true, reason: 'NO_RECIPIENT' };
@@ -201,7 +201,7 @@ export async function sendRegisterOtpEmail({ to, fullName, otp }) {
 
   return sendMailSafe({
     to,
-    subject: `[TechOne] Mã OTP xác thực đăng ký tài khoản: ${otp}`,
+    subject: '[TechOne] Mã OTP xác thực đăng ký tài khoản của bạn',
     text: `Xin chào ${fullName || 'Quý khách'}, mã OTP xác thực đăng ký TechOne của bạn là: ${otp} (hiệu lực 5 phút).`,
     html
   });

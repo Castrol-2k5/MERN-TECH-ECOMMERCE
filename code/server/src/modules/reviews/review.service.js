@@ -19,9 +19,9 @@ export class ReviewService {
       throw new AppError('Không tìm thấy đơn hàng để đánh giá.', 404, 'ORDER_NOT_FOUND');
     }
 
-    // Kiểm tra quyền sở hữu đơn (khớp customerId hoặc SĐT chuẩn hóa cho đơn POS)
-    let isOwner = order.customerId && String(order.customerId) === String(customerId);
-    if (!isOwner && order.customerInfo?.phone) {
+    // Kiểm tra quyền sở hữu đơn (khớp customerId; chỉ fallback SĐT cho đơn POS/khách vãng lai chưa gắn customerId)
+    let isOwner = Boolean(order.customerId && String(order.customerId) === String(customerId));
+    if (!isOwner && !order.customerId && order.customerInfo?.phone) {
       const customer = await User.findById(customerId).select('phone').lean();
       const userVariants = OrderService.buildPhoneVariants(customer?.phone);
       const orderPhoneVariants = OrderService.buildPhoneVariants(order.customerInfo.phone);

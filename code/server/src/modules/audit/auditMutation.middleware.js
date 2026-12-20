@@ -6,22 +6,13 @@ const transientRoutes = new Set(['/refresh', '/refresh-token', '/quote', '/previ
 const transientUrlSuffixes = ['/refresh', '/refresh-token', '/quote', '/preview'];
 
 function extractIp(req) {
-  const forwarded = req.headers?.['x-forwarded-for'];
-  if (typeof forwarded === 'string' && forwarded.trim()) {
-    return forwarded.split(',')[0].trim();
-  }
   return req.ip || req.socket?.remoteAddress || '127.0.0.1';
 }
 
 export function auditMutation(req, res, next) {
   if (!mutationMethods.has(req.method)) return next();
 
-  const sendJson = res.json.bind(res);
-  let recorded = false;
-
-  res.json = (body) => {
-    if (recorded) return sendJson(body);
-    recorded = true;
+  res.once('finish', () => {
 
     const route = typeof req.route?.path === 'string' ? req.route.path : null;
     const cleanUrl = (req.originalUrl || req.url || '').split('?')[0];
@@ -32,12 +23,12 @@ export function auditMutation(req, res, next) {
       transientUrlSuffixes.some((suffix) => cleanUrl.endsWith(suffix)) ||
       (req.method === 'PUT' && cleanUrl.endsWith('/cart'))
     ) {
-      return sendJson(body);
+      return;
     }
 
     // Nếu không khớp route nào (ví dụ 404 URL lạ) thì bỏ qua, nhưng vẫn ghi lại lỗi phân quyền 401/403 ở tầng router
     if (!route && statusCode !== 401 && statusCode !== 403) {
-      return sendJson(body);
+      return;
     }
 
     const path = route ? `${req.baseUrl}${route}` : cleanUrl;
@@ -59,9 +50,9 @@ export function auditMutation(req, res, next) {
         ipAddress: extractIp(req),
         userAgent: typeof req.get === 'function' ? req.get('user-agent') || '' : ''
       },
+      severity: statusCode >= 500 || statusCode === 403 ? 'CRITICAL' : statusCode === 401 ? 'WARNING' : 'INFO',
       status: statusCode < 400 ? 'SUCCESS' : 'FAILURE'
-    }).finally(() => sendJson(body));
-    return res;
-  };
+    });
+  });
   next();
 }

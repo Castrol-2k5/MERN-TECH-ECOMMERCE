@@ -239,7 +239,21 @@ describe('Branch Manager Wave 2: Cash Monitor, Discrepancy Resolution & Privileg
       expect(vchRes.body.errorCode).toBe('APPROVAL_REQUIRED');
     });
 
-    it('STAFF gửi yêu cầu hoàn tiền 28tr -> Manager Q1 bấm Duyệt -> Tự động hoàn kho, Serial & trừ két ca', async () => {
+    it('STAFF gửi yêu cầu hoàn tiền 28tr (>= 20tr) -> Tự nâng cấp EXECUTIVE (chặn Manager 403, SUPER_ADMIN duyệt thành công) & hoàn tiền 15tr (< 20tr) -> Manager Q1 duyệt thành công', async () => {
+      await User.create({
+        fullName: 'Super Admin W2',
+        email: 'admin.w2@techstore.com',
+        phone: '0909400099',
+        passwordHash: 'Pass@123',
+        role: USER_ROLES.SUPER_ADMIN,
+        isActive: true
+      });
+      const loginAdmin = await request(app).post('/api/v1/auth/login').send({
+        identifier: 'admin.w2@techstore.com',
+        password: 'Pass@123'
+      });
+      const adminToken = loginAdmin.body.data.accessToken;
+
       const createRes = await request(app)
         .post('/api/v1/approvals')
         .set('Authorization', `Bearer ${staffAToken}`)
@@ -263,13 +277,21 @@ describe('Branch Manager Wave 2: Cash Monitor, Discrepancy Resolution & Privileg
       expect(createRes.status).toBe(201);
       const approvalId = createRes.body.data.request._id;
       expect(createRes.body.data.request.estimatedAmount).toBe(28000000);
+      expect(createRes.body.data.request.approvalLevel).toBe(APPROVAL_LEVELS.EXECUTIVE);
 
-      // Chặn Manager chi nhánh khác duyệt (HTTP 403)
+      // Chặn Manager chi nhánh khác và cả Manager Q1 tự duyệt đơn >= 20tr (HTTP 403)
       const crossApprove = await request(app)
         .patch(`/api/v1/approvals/${approvalId}/approve`)
         .set('Authorization', `Bearer ${managerBToken}`)
         .send({ reviewNote: 'Duyệt nhầm' });
       expect(crossApprove.status).toBe(403);
+
+      const managerTryExec = await request(app)
+        .patch(`/api/v1/approvals/${approvalId}/approve`)
+        .set('Authorization', `Bearer ${managerAToken}`)
+        .send({ reviewNote: 'Vượt quyền duyệt >= 20tr' });
+      expect(managerTryExec.status).toBe(403);
+      expect(managerTryExec.body.errorCode).toBe('EXECUTIVE_APPROVAL_REQUIRED');
 
       // Chặn STAFF tự duyệt yêu cầu của mình (HTTP 403)
       const selfApprove = await request(app)
@@ -278,11 +300,11 @@ describe('Branch Manager Wave 2: Cash Monitor, Discrepancy Resolution & Privileg
         .send({});
       expect(selfApprove.status).toBe(403);
 
-      // Manager Q1 duyệt -> Tự động thực thi OrderReturnService
+      // SUPER_ADMIN duyệt -> Tự động thực thi OrderReturnService
       const approveRes = await request(app)
         .patch(`/api/v1/approvals/${approvalId}/approve`)
-        .set('Authorization', `Bearer ${managerAToken}`)
-        .send({ reviewNote: 'Đã kiểm tra máy nguyên vẹn, đồng ý hoàn tiền' });
+        .set('Authorization', `Bearer ${adminToken}`)
+        .send({ reviewNote: 'Ban điều hành đã duyệt hoàn tiền >= 20tr' });
 
       expect(approveRes.status).toBe(200);
       expect(approveRes.body.data.request.status).toBe(APPROVAL_STATUS.APPROVED);
@@ -297,6 +319,54 @@ describe('Branch Manager Wave 2: Cash Monitor, Discrepancy Resolution & Privileg
       const shiftAfter = await PosShift.findById(openShift._id).lean();
       expect(shiftAfter.cashRefunds).toBe(28000000);
       expect(shiftAfter.expectedEndingBalance).toBe(4000000);
+
+      // Đơn 12tr (5tr < 12tr < 20tr) -> cấp BRANCH_MANAGER và Manager Q1 duyệt thành công
+      await PosShift.updateOne({ _id: openShift._id }, { $set: { expectedEndingBalance: 20000000 } });
+      const midOrder = await Order.create({
+        orderCode: 'POS-W2-MID-001',
+        orderType: ORDER_TYPES.POS_STORE,
+        branchId: branchA._id,
+        staffId: staffA._id,
+        customerInfo: { fullName: 'Khách Trả 12tr', phone: '0911223355' },
+        items: [
+          {
+            productId: prodId,
+            productSkuId: skuId,
+            productName: 'iPad Air M2',
+            sku: 'IPAD-AIR-M2',
+            quantity: 1,
+            unitPrice: 12000000,
+            subtotal: 12000000,
+            serialsAssigned: []
+          }
+        ],
+        totalAmount: 12000000,
+        paymentMethod: PAYMENT_METHODS.CASH,
+        paymentStatus: PAYMENT_STATUS.PAID,
+        orderStatus: ORDER_STATUS.COMPLETED
+      });
+
+      const midCreate = await request(app)
+        .post('/api/v1/approvals')
+        .set('Authorization', `Bearer ${staffAToken}`)
+        .send({
+          type: APPROVAL_TYPES.HIGH_VALUE_RETURN,
+          targetId: midOrder._id.toString(),
+          reason: 'Khách đổi ý trả iPad 12tr',
+          payload: {
+            refundMethod: 'CASH',
+            items: [{ productSkuId: skuId.toString(), quantity: 1, condition: 'GOOD', serialsReturned: [] }]
+          }
+        });
+      expect(midCreate.status).toBe(201);
+      expect(midCreate.body.data.request.approvalLevel).toBe(APPROVAL_LEVELS.BRANCH_MANAGER);
+
+      const midApprove = await request(app)
+        .patch(`/api/v1/approvals/${midCreate.body.data.request._id}/approve`)
+        .set('Authorization', `Bearer ${managerAToken}`)
+        .send({ reviewNote: 'Manager duyệt hoàn 12tr' });
+      expect(midApprove.status).toBe(200);
+      expect(midApprove.body.data.request.status).toBe(APPROVAL_STATUS.APPROVED);
     });
 
     it('STAFF gửi yêu cầu chi két 2.5tr -> Manager duyệt -> Tự động trừ két; Và luồng Từ chối hủy hóa đơn POS', async () => {

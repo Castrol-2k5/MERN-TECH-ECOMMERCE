@@ -1,13 +1,15 @@
 import express from 'express';
 import path from 'path';
+import mongoose from 'mongoose';
 import cors from 'cors';
 import helmet from 'helmet';
 import morgan from 'morgan';
 import cookieParser from 'cookie-parser';
 
-import { env } from './config/environment.js';
+import { env, normalizeOrigin } from './config/environment.js';
 import { AppError } from './utils/appError.js';
 import { globalErrorHandler } from './middlewares/error.middleware.js';
+import { apiRateLimiter } from './middlewares/rateLimiter.middleware.js';
 import { protect } from './middlewares/auth.middleware.js';
 import { authorize, scopeBranch } from './middlewares/rbac.middleware.js';
 import authRoutes from './modules/auth/auth.routes.js';
@@ -39,6 +41,9 @@ import { auditMutation } from './modules/audit/auditMutation.middleware.js';
 
 const app = express();
 
+// Trust first proxy hop (Render / reverse proxy) so req.ip, req.protocol, and rate-limiter work properly
+app.set('trust proxy', 1);
+
 // Security HTTP headers (cho phép nạp ảnh static cross-origin từ Frontend)
 app.use(
   helmet({
@@ -46,22 +51,31 @@ app.use(
   })
 );
 
-// CORS configuration
+// CORS configuration supporting primary CLIENT_URL + optional comma-separated CORS_ORIGINS
+const allowedOrigins = new Set(env.CORS_ORIGINS);
 app.use(
   cors({
-    origin: env.CLIENT_URL,
+    origin: (origin, callback) => {
+      // Allow server-to-server, Postman, curl, and same-origin requests without Origin header
+      if (!origin) return callback(null, true);
+      const normalized = normalizeOrigin(origin);
+      if (allowedOrigins.has(normalized)) {
+        return callback(null, true);
+      }
+      return callback(new AppError('Nguồn truy cập (CORS Origin) không được phép.', 403, 'CORS_NOT_ALLOWED'));
+    },
     credentials: true,
     methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
     allowedHeaders: ['Content-Type', 'Authorization']
   })
 );
 
-// Body and Cookie Parsers
-app.use(express.json({ limit: '10mb' }));
-app.use(express.urlencoded({ extended: true, limit: '10mb' }));
+// Body and Cookie Parsers (file uploads use multipart/form-data via multer)
+app.use(express.json({ limit: '1mb' }));
+app.use(express.urlencoded({ extended: true, limit: '1mb' }));
 app.use(cookieParser());
 
-// Static files for uploaded product images
+// Static files for uploaded product images (fallback when Cloudinary is not configured)
 app.use('/uploads', express.static(path.resolve('uploads')));
 
 // Development logging
@@ -69,17 +83,23 @@ if (env.NODE_ENV === 'development') {
   app.use(morgan('dev'));
 }
 
-// Health check endpoint
+// Health check endpoint (verifies MongoDB Atlas connectivity)
 app.get(`${env.API_PREFIX}/health`, (req, res) => {
-  res.status(200).json({
-    success: true,
-    statusCode: 200,
-    message: 'Omnichannel Retail Backend API is running smoothly',
+  const dbReady = mongoose.connection.readyState === 1;
+  const statusCode = dbReady ? 200 : 503;
+  res.status(statusCode).json({
+    success: dbReady,
+    statusCode,
+    message: dbReady
+      ? 'Omnichannel Retail Backend API is running smoothly'
+      : 'Database connection is unavailable',
+    dbStatus: dbReady ? 'connected' : 'disconnected',
     timestamp: new Date().toISOString()
   });
 });
 
-// Mount Module Routes
+// Mount Module Routes (with baseline API rate limiter)
+app.use(env.API_PREFIX, apiRateLimiter);
 app.use(env.API_PREFIX, auditMutation);
 app.use(`${env.API_PREFIX}/auth`, authRoutes);
 app.use(`${env.API_PREFIX}/branches`, branchRoutes);
@@ -107,18 +127,20 @@ app.use(`${env.API_PREFIX}/promotions`, promotionRoutes);
 app.use(`${env.API_PREFIX}/loyalty`, loyaltyRoutes);
 app.use(`${env.API_PREFIX}/cashflow`, cashflowRoutes);
 
-// Internal routes for integration testing RBAC and data scoping
-app.get(`${env.API_PREFIX}/test/admin-only`, protect, authorize('SUPER_ADMIN'), (req, res) => {
-  res.status(200).json({ success: true, message: 'Super admin access granted' });
-});
-
-app.get(`${env.API_PREFIX}/test/scoped-branch`, protect, scopeBranch, (req, res) => {
-  res.status(200).json({
-    success: true,
-    scopedBranchId: req.scopedBranchId,
-    branchId: req.query?.branchId
+// Internal routes for integration testing RBAC and data scoping (test environment only)
+if (env.NODE_ENV === 'test') {
+  app.get(`${env.API_PREFIX}/test/admin-only`, protect, authorize('SUPER_ADMIN'), (req, res) => {
+    res.status(200).json({ success: true, message: 'Super admin access granted' });
   });
-});
+
+  app.get(`${env.API_PREFIX}/test/scoped-branch`, protect, scopeBranch, (req, res) => {
+    res.status(200).json({
+      success: true,
+      scopedBranchId: req.scopedBranchId,
+      branchId: req.query?.branchId
+    });
+  });
+}
 
 // Unhandled route handler (404)
 app.all('*', (req, res, next) => {

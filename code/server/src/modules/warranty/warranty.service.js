@@ -1,4 +1,5 @@
-import crypto from 'crypto';
+import { docCode, retryDuplicateCode } from '../../utils/docCode.js';
+import { runMutation } from '../../config/transaction.js';
 import { WarrantyTicket, WARRANTY_STATUS } from './warranty.model.js';
 import { Serial, SERIAL_STATUS } from '../serials/serial.model.js';
 import { Order } from '../orders/order.model.js';
@@ -22,9 +23,8 @@ export class WarrantyService {
     if (
       currentUser &&
       currentUser.role !== USER_ROLES.SUPER_ADMIN &&
-      currentUser.branchId &&
-      doc?.branchId &&
-      doc.branchId.toString() !== currentUser.branchId.toString()
+      (!currentUser.branchId ||
+        (doc?.branchId && doc.branchId.toString() !== currentUser.branchId.toString()))
     ) {
       throw new AppError(
         'Bạn không có quyền thao tác dữ liệu bảo hành của chi nhánh khác.',
@@ -66,9 +66,7 @@ export class WarrantyService {
    * Sinh mã phiếu tiếp nhận bảo hành duy nhất dạng RMA-YYYYMMDD-XXXX
    */
   static generateTicketCode() {
-    const todayStr = new Date().toISOString().slice(0, 10).replace(/-/g, '');
-    const randomHex = crypto.randomBytes(2).toString('hex').toUpperCase();
-    return `RMA-${todayStr}-${randomHex}`;
+    return docCode('RMA');
   }
 
   /**
@@ -98,7 +96,7 @@ export class WarrantyService {
     }
 
     // 2. Kiểm tra Serial đã được bán chưa
-    if (serial.status !== SERIAL_STATUS.SOLD && serial.status !== SERIAL_STATUS.WARRANTY) {
+    if (!serial.orderId || ![SERIAL_STATUS.SOLD, SERIAL_STATUS.WARRANTY].includes(serial.status)) {
       throw new AppError(
         `Mã Serial/IMEI chưa được xuất bán (Hiện tại: ${serial.status}), không đủ điều kiện tiếp nhận bảo hành.`,
         400,
@@ -121,14 +119,6 @@ export class WarrantyService {
       );
     }
 
-    // 3. Sinh mã ticketCode không trùng lặp
-    let ticketCode;
-    let isCodeUnique = false;
-    while (!isCodeUnique) {
-      ticketCode = this.generateTicketCode();
-      const existing = await WarrantyTicket.findOne({ ticketCode }).lean();
-      if (!existing) isCodeUnique = true;
-    }
 
     // 4. Xác định chi nhánh tiếp nhận
     const branchId = currentUser.branchId || currentUser.scopedBranchId || payload.branchId || serial.branchId;
@@ -160,8 +150,8 @@ export class WarrantyService {
       .lean();
 
     // 6. Tạo bản ghi WarrantyTicket với trạng thái RECEIVED
-    const ticket = await WarrantyTicket.create({
-      ticketCode,
+    const ticket = await retryDuplicateCode('ticketCode', () => WarrantyTicket.create({
+      ticketCode: this.generateTicketCode(),
       serialNumber: cleanSerial,
       productId: serial.productId,
       customerId,
@@ -183,7 +173,7 @@ export class WarrantyService {
       estimatedReturnDate: estimatedReturnDate || '',
       status: WARRANTY_STATUS.RECEIVED,
       notes: notes || ''
-    });
+    }));
 
     // 7. Chuyển trạng thái Serial sang WARRANTY (giữ nguyên branchId bán hàng gốc trên Serial)
     await Serial.updateOne({ _id: serial._id }, { status: SERIAL_STATUS.WARRANTY });
@@ -198,7 +188,7 @@ export class WarrantyService {
           $set: {
             warrantyTicketId: ticket._id,
             status: COMPLAINT_STATUS.INVESTIGATING,
-            resolutionNote: `Đã tiếp nhận phiếu bảo hành ${ticketCode} tại ${branchLabel}`
+            resolutionNote: `Đã tiếp nhận phiếu bảo hành ${ticket.ticketCode} tại ${branchLabel}`
           }
         }
       );
@@ -359,6 +349,14 @@ export class WarrantyService {
       );
     }
 
+    this.assertBranchScope(ticket, currentUser);
+    const transitions = {
+      RECEIVED: ['DIAGNOSING'],
+      REPAIRING: ['READY_FOR_PICKUP']
+    };
+    if (!transitions[ticket.status]?.includes(payload.status)) {
+      throw new AppError('Chuyển trạng thái bảo hành không hợp lệ.', 409, 'INVALID_WARRANTY_TRANSITION');
+    }
     ticket.status = payload.status;
     if (payload.notes !== undefined) {
       ticket.notes = payload.notes;
@@ -703,131 +701,136 @@ export class WarrantyService {
    * Bước 5 & 6: Bàn giao máy cho khách tại quầy -> Thu tiền (nối PosShift nếu CASH) -> Đóng phiếu RETURNED
    */
   static async handoverTicket(ticketId, payload, currentUser) {
-    const ticket = await WarrantyTicket.findById(ticketId);
-    if (!ticket) {
-      throw new AppError('Không tìm thấy phiếu bảo hành.', 404, 'WARRANTY_TICKET_NOT_FOUND');
-    }
+    return runMutation('warranty:' + ticketId, async () => {
+      const ticket = await WarrantyTicket.findById(ticketId);
+      if (!ticket) {
+        throw new AppError('Không tìm thấy phiếu bảo hành.', 404, 'WARRANTY_TICKET_NOT_FOUND');
+      }
 
-    this.assertBranchScope(ticket, currentUser);
+      this.assertBranchScope(ticket, currentUser);
 
-    if (![WARRANTY_STATUS.READY_FOR_PICKUP, WARRANTY_STATUS.REPAIR_REJECTED].includes(ticket.status)) {
-      throw new AppError(
-        `Chỉ có thể bàn giao thiết bị khi phiếu ở trạng thái READY_FOR_PICKUP hoặc REPAIR_REJECTED (Hiện tại: ${ticket.status}).`,
-        400,
-        'INVALID_WARRANTY_TRANSITION'
-      );
-    }
-
-    const isRejected = ticket.status === WARRANTY_STATUS.REPAIR_REJECTED;
-    const finalAmount = isRejected ? 0 : Number(ticket.quotation?.totalCost || 0);
-    const finalPaymentMethod = finalAmount > 0 ? (payload.paymentMethod || 'NONE') : 'NONE';
-
-    if (finalAmount > 0 && finalPaymentMethod === 'NONE') {
-      throw new AppError(
-        'Vui lòng chọn hình thức thanh toán cho chi phí sửa chữa.',
-        400,
-        'PAYMENT_METHOD_REQUIRED'
-      );
-    }
-
-    let shiftId = null;
-    let voucherCode = '';
-
-    if (finalAmount > 0 && finalPaymentMethod === 'CASH') {
-      const activeShift = await PosShiftService.getCurrentShift(currentUser, {
-        branchId: ticket.branchId
-      });
-      if (!activeShift) {
+      if (![WARRANTY_STATUS.READY_FOR_PICKUP, WARRANTY_STATUS.REPAIR_REJECTED].includes(ticket.status)) {
         throw new AppError(
-          'Vui lòng mở Ca POS trước khi thu tiền mặt dịch vụ bảo hành để tránh lệch quỹ két tiền.',
+          `Chỉ có thể bàn giao thiết bị khi phiếu ở trạng thái READY_FOR_PICKUP hoặc REPAIR_REJECTED (Hiện tại: ${ticket.status}).`,
           400,
-          'POS_SHIFT_REQUIRED'
+          'INVALID_WARRANTY_TRANSITION'
         );
       }
 
-      if (finalAmount >= 1000) {
-        const updatedShift = await PosShiftService.recordCashVoucher(
-          activeShift._id,
-          {
-            type: VOUCHER_TYPES.IN,
-            category: 'Thu phí dịch vụ bảo hành',
-            amount: finalAmount,
-            reason: `Thu phí sửa chữa phiếu ${ticket.ticketCode} (Serial: ${ticket.serialNumber})`
-          },
-          currentUser
+      const isRejected = ticket.status === WARRANTY_STATUS.REPAIR_REJECTED;
+      const finalAmount = isRejected ? 0 : Number(ticket.quotation?.totalCost || 0);
+      const finalPaymentMethod = finalAmount > 0 ? (payload.paymentMethod || 'NONE') : 'NONE';
+
+      if (finalAmount > 0 && finalPaymentMethod === 'NONE') {
+        throw new AppError(
+          'Vui lòng chọn hình thức thanh toán cho chi phí sửa chữa.',
+          400,
+          'PAYMENT_METHOD_REQUIRED'
         );
-        shiftId = updatedShift._id;
-        voucherCode =
-          updatedShift.cashVouchers?.[updatedShift.cashVouchers.length - 1]?.voucherCode || '';
-      } else {
-        shiftId = activeShift._id;
       }
-    } else if (finalAmount > 0) {
-      const activeShift = await PosShiftService.getCurrentShift(currentUser, {
-        branchId: ticket.branchId
-      });
-      if (activeShift) {
-        shiftId = activeShift._id;
-      }
-    }
 
-    ticket.handover = {
-      returnedAt: new Date(),
-      staffId: currentUser?._id || currentUser?.id,
-      paymentMethod: finalPaymentMethod,
-      amountPaid: finalAmount,
-      shiftId,
-      voucherCode,
-      customerNotes: payload.customerNotes || ''
-    };
-    ticket.status = WARRANTY_STATUS.RETURNED;
+      let shiftId = null;
+      let voucherCode = '';
 
-    await ticket.save();
+      if (finalAmount > 0 && finalPaymentMethod === 'CASH') {
+        const activeShift = await PosShiftService.getCurrentShift(currentUser, {
+          branchId: ticket.branchId
+        });
+        if (!activeShift) {
+          throw new AppError(
+            'Vui lòng mở Ca POS trước khi thu tiền mặt dịch vụ bảo hành để tránh lệch quỹ két tiền.',
+            400,
+            'POS_SHIFT_REQUIRED'
+          );
+        }
 
-    // Khôi phục Serial về trạng thái SOLD
-    await Serial.updateOne(
-      { serialNumber: ticket.serialNumber },
-      { status: SERIAL_STATUS.SOLD }
-    );
-
-    // Đóng các yêu cầu bảo hành Online liên kết nếu có
-    await Complaint.updateMany(
-      {
-        warrantyTicketId: ticket._id,
-        status: { $in: [COMPLAINT_STATUS.OPEN, COMPLAINT_STATUS.INVESTIGATING] }
-      },
-      {
-        $set: {
-          status: COMPLAINT_STATUS.RESOLVED,
-          resolutionNote: isRejected
-            ? `Đã bàn giao hoàn trả nguyên trạng 0₫ phiếu ${ticket.ticketCode}`
-            : `Đã hoàn tất bảo hành & bàn giao thiết bị phiếu ${ticket.ticketCode}`,
-          resolvedAt: new Date()
+          const updatedShift = await PosShiftService.recordCashVoucher(
+            activeShift._id,
+            {
+              type: VOUCHER_TYPES.IN,
+              category: 'Thu phí dịch vụ bảo hành',
+              amount: finalAmount,
+              reason: `Thu phí sửa chữa phiếu ${ticket.ticketCode} (Serial: ${ticket.serialNumber})`
+            },
+            currentUser
+          );
+          shiftId = updatedShift._id;
+          voucherCode =
+            updatedShift.cashVouchers?.[updatedShift.cashVouchers.length - 1]?.voucherCode || '';
+      } else if (finalAmount > 0) {
+        const activeShift = await PosShiftService.getCurrentShift(currentUser, {
+          branchId: ticket.branchId
+        });
+        if (activeShift) {
+          shiftId = activeShift._id;
         }
       }
-    );
 
-    const populated = await WarrantyTicket.findById(ticket._id)
-      .populate('productId', 'name slug images brand')
-      .populate('branchId', 'name branchCode')
-      .populate('staffId', 'fullName email')
-      .populate('handover.staffId', 'fullName email')
-      .lean();
+      ticket.handover = {
+        returnedAt: new Date(),
+        staffId: currentUser?._id || currentUser?.id,
+        paymentMethod: finalPaymentMethod,
+        amountPaid: finalAmount,
+        shiftId,
+        voucherCode,
+        customerNotes: payload.customerNotes || ''
+      };
+      ticket.status = WARRANTY_STATUS.RETURNED;
 
-    return this.enrichTicketsWithSerialMeta(populated);
+      await ticket.save();
+
+      // Khôi phục Serial về trạng thái SOLD
+      await Serial.updateOne(
+        { serialNumber: ticket.serialNumber },
+        { status: SERIAL_STATUS.SOLD }
+      );
+
+      // Đóng các yêu cầu bảo hành Online liên kết nếu có
+      await Complaint.updateMany(
+        {
+          warrantyTicketId: ticket._id,
+          status: { $in: [COMPLAINT_STATUS.OPEN, COMPLAINT_STATUS.INVESTIGATING] }
+        },
+        {
+          $set: {
+            status: COMPLAINT_STATUS.RESOLVED,
+            resolutionNote: isRejected
+              ? `Đã bàn giao hoàn trả nguyên trạng 0₫ phiếu ${ticket.ticketCode}`
+              : `Đã hoàn tất bảo hành & bàn giao thiết bị phiếu ${ticket.ticketCode}`,
+            resolvedAt: new Date()
+          }
+        }
+      );
+
+      const populated = await WarrantyTicket.findById(ticket._id)
+        .populate('productId', 'name slug images brand')
+        .populate('branchId', 'name branchCode')
+        .populate('staffId', 'fullName email')
+        .populate('handover.staffId', 'fullName email')
+        .lean();
+
+      return this.enrichTicketsWithSerialMeta(populated);
+    });
+  }
+
+  static maskPhone(phone = '') {
+    const clean = String(phone).trim();
+    if (!clean) return '';
+    if (clean.length <= 4) return '****';
+    return `${clean.slice(0, 3)}****${clean.slice(-3)}`;
   }
 
   /**
    * Tra cứu công khai phiếu bảo hành bằng ticketCode + phone
    */
   static async trackTicketPublic(ticketCode, phone) {
-    const cleanCode = ticketCode.trim().toUpperCase();
-    const cleanPhone = phone.trim();
+    const cleanCode = String(ticketCode || '').trim().toUpperCase();
+    const cleanPhone = String(phone || '').trim();
 
     const ticket = await WarrantyTicket.findOne({ ticketCode: cleanCode })
       .populate('productId', 'name slug images brand skus')
       .populate('branchId', 'name branchCode address phone')
-      .populate('staffId', 'fullName email')
+      .populate('staffId', 'fullName')
       .populate('diagnosis.diagnosedBy', 'fullName')
       .populate('resolution.repairedBy', 'fullName')
       .populate('handover.staffId', 'fullName')
@@ -838,10 +841,27 @@ export class WarrantyService {
     }
 
     const ticketPhone = (ticket.customerInfo?.phone || '').trim();
-    if (ticketPhone && cleanPhone !== ticketPhone && !ticketPhone.endsWith(cleanPhone)) {
+    const inputVariants = OrderService.buildPhoneVariants(cleanPhone);
+    const ticketVariants = OrderService.buildPhoneVariants(ticketPhone);
+    const isPhoneMatched =
+      Boolean(ticketPhone) &&
+      inputVariants.length > 0 &&
+      inputVariants.some((v) => ticketVariants.includes(v));
+
+    if (!isPhoneMatched) {
       throw new AppError('Số điện thoại xác thực không khớp với phiếu tiếp nhận.', 403, 'PHONE_MISMATCH');
     }
 
-    return ticket;
+    // Ẩn tuyệt đối devicePassword & thông tin nhạy cảm trên endpoint công khai
+    const safeTicket = { ...ticket };
+    delete safeTicket.devicePassword;
+    if (safeTicket.customerInfo) {
+      safeTicket.customerInfo = {
+        fullName: safeTicket.customerInfo.fullName || '',
+        phone: this.maskPhone(safeTicket.customerInfo.phone)
+      };
+    }
+
+    return safeTicket;
   }
 }

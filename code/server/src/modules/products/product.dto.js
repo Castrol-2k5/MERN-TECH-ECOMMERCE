@@ -7,7 +7,7 @@ const skuOptionValueSchema = z
   })
   .strict();
 
-export const skuSchema = z
+const buildSkuSchema = (creating) => z
   .object({
     _id: z
       .string()
@@ -26,11 +26,7 @@ export const skuSchema = z
       .number()
       .min(0, 'Giá khuyến mãi không được âm')
       .optional(),
-    costPrice: z
-      .number()
-      .min(0, 'Giá vốn nhập không được âm')
-      .optional()
-      .default(0),
+    costPrice: creating ? z.number().min(0).default(0) : z.number().min(0).optional(),
     images: z.array(z.string().trim()).optional().default([]),
     optionValues: z.array(skuOptionValueSchema).optional().default([]),
     isDefault: z.boolean().optional().default(false),
@@ -44,6 +40,9 @@ export const skuSchema = z
       path: ['salePrice']
     }
   );
+
+export const skuSchema = buildSkuSchema(true);
+export const updateSkuSchema = buildSkuSchema(false);
 
 export const dynamicAttributeSchema = z
   .object({
@@ -112,7 +111,7 @@ export const updateProductSchema = z
     isActive: z.boolean().optional(),
     attributes: z.array(dynamicAttributeSchema).optional(),
     options: z.array(productOptionSchema).optional(),
-    skus: z.array(skuSchema).min(1, 'Nếu cập nhật SKUs, cần ít nhất 1 biến thể SKU').optional()
+    skus: z.array(updateSkuSchema).min(1, 'Nếu cập nhật SKUs, cần ít nhất 1 biến thể SKU').optional()
   })
   .strict();
 

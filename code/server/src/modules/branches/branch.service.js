@@ -7,6 +7,30 @@ import { Order, ORDER_STATUS } from '../orders/order.model.js';
 import { AuditLogService } from '../audit/auditLog.service.js';
 import { AUDIT_ACTIONS } from '../audit/auditLog.model.js';
 import { AppError } from '../../utils/appError.js';
+import { escapeRegex } from '../../utils/validators.js';
+
+const MANAGEMENT_ROLES = new Set([USER_ROLES.SUPER_ADMIN, USER_ROLES.BRANCH_MANAGER]);
+const INTERNAL_STAFF_ROLES = new Set([USER_ROLES.SUPER_ADMIN, USER_ROLES.BRANCH_MANAGER, USER_ROLES.STAFF]);
+
+const sanitizeBranchForViewer = (branch, currentUser = null) => {
+  const role = currentUser?.role;
+  const isManagement = MANAGEMENT_ROLES.has(role);
+  const isInternalStaff = INTERNAL_STAFF_ROLES.has(role);
+
+  if (isManagement) return branch;
+
+  const sanitized = { ...branch };
+  delete sanitized.monthlyRevenueTarget;
+  delete sanitized.stockCount;
+  delete sanitized.managerName;
+  delete sanitized.requireGpsCheckIn;
+  delete sanitized.checkInRadiusMeters;
+  if (!isInternalStaff) {
+    delete sanitized.bankInfo;
+  }
+
+  return sanitized;
+};
 
 export class BranchService {
   /**
@@ -121,20 +145,24 @@ export class BranchService {
   }
 
   /**
-   * Get branches (supports includeInactive=true for Admin management)
+   * Get branches (supports includeInactive=true for Admin/Manager only)
    */
-  static async getAllBranches(filter = {}) {
+  static async getAllBranches(filter = {}, currentUser = null) {
+    const isManagement = MANAGEMENT_ROLES.has(currentUser?.role);
     const query = {};
-    if (filter.includeInactive !== 'true' && filter.includeInactive !== true) {
+    if (!isManagement || (filter.includeInactive !== 'true' && filter.includeInactive !== true)) {
       query.isActive = true;
     }
 
     if (filter.search) {
-      query.$or = [
-        { name: { $regex: filter.search, $options: 'i' } },
-        { branchCode: { $regex: filter.search, $options: 'i' } },
-        { address: { $regex: filter.search, $options: 'i' } }
-      ];
+      const safeSearch = escapeRegex(filter.search);
+      if (safeSearch) {
+        query.$or = [
+          { name: { $regex: safeSearch, $options: 'i' } },
+          { branchCode: { $regex: safeSearch, $options: 'i' } },
+          { address: { $regex: safeSearch, $options: 'i' } }
+        ];
+      }
     }
 
     const branches = await Branch.find(query)
@@ -143,6 +171,13 @@ export class BranchService {
 
     if (branches.length === 0) {
       return [];
+    }
+
+    if (!isManagement) {
+      return branches.map((b) => {
+        const isHq = Boolean(b.isHeadquarter || b.branchCode === 'BR-HQ');
+        return sanitizeBranchForViewer({ ...b, isHeadquarter: isHq }, currentUser);
+      });
     }
 
     const branchIds = branches.map((b) => b._id);
@@ -191,23 +226,33 @@ export class BranchService {
   /**
    * Get a single active branch by ID
    */
-  static async getBranchById(branchId) {
+  static async getBranchById(branchId, currentUser = null) {
     const branch = await Branch.findOne({ _id: branchId, isActive: true }).lean();
 
     if (!branch) {
       throw new AppError('Không tìm thấy chi nhánh yêu cầu.', 404, 'BRANCH_NOT_FOUND');
     }
 
-    return branch;
+    return sanitizeBranchForViewer(branch, currentUser);
   }
 
   /**
    * Thống kê doanh thu thực tế theo tháng (tháng hiện tại, tháng trước, TB 3 tháng)
    * làm cơ sở cho SUPER_ADMIN đặt monthlyRevenueTarget
    */
-  static async getBranchRevenueBenchmark(branchId) {
+  static async getBranchRevenueBenchmark(branchId, currentUser = null) {
     if (!mongoose.Types.ObjectId.isValid(branchId)) {
       throw new AppError('Mã chi nhánh không hợp lệ.', 400, 'INVALID_BRANCH_ID');
+    }
+    if (currentUser && currentUser.role !== USER_ROLES.SUPER_ADMIN) {
+      const userBranchId = currentUser.branchId?._id?.toString() || currentUser.branchId?.toString();
+      if (!userBranchId || String(branchId) !== userBranchId) {
+        throw new AppError(
+          'Bạn chỉ có quyền xem dữ liệu doanh thu thuộc chi nhánh của mình.',
+          403,
+          'CROSS_BRANCH_FORBIDDEN'
+        );
+      }
     }
     const branchObjId = new mongoose.Types.ObjectId(branchId);
     const now = new Date();
@@ -274,11 +319,9 @@ export class BranchService {
    * Update an existing branch (allows re-activating an inactive branch)
    */
   static async updateBranch(branchId, rawUpdateData, currentUser = null) {
-    const {
-      bootstrapInventory: _bootstrapInventory,
-      bootstrapFromBranchId: _bootstrapFromBranchId,
-      ...updateData
-    } = rawUpdateData || {};
+    const updateData = { ...rawUpdateData };
+    delete updateData.bootstrapInventory;
+    delete updateData.bootstrapFromBranchId;
 
     const beforeBranch = await Branch.findById(branchId).lean();
     if (!beforeBranch) {
@@ -357,7 +400,7 @@ export class BranchService {
   /**
    * Find nearest branches using MongoDB 2dsphere $near geospatial operator
    */
-  static async getNearbyBranches({ lng, lat, distance = 10000 }) {
+  static async getNearbyBranches({ lng, lat, distance = 10000 }, currentUser = null) {
     const branches = await Branch.find({
       isActive: true,
       location: {
@@ -371,6 +414,6 @@ export class BranchService {
       }
     }).lean();
 
-    return branches;
+    return branches.map((b) => sanitizeBranchForViewer(b, currentUser));
   }
 }

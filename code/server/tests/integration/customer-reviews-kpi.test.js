@@ -19,9 +19,7 @@ setupTestDB();
 describe('Customer Omnichannel Wave 3: Order Reviews & Staff KPI Sync', () => {
   let branch;
   let staffUser;
-  let managerUser;
   let customerUser;
-  let otherCustomer;
   let staffToken;
   let managerToken;
   let customerToken;
@@ -50,7 +48,7 @@ describe('Customer Omnichannel Wave 3: Order Reviews & Staff KPI Sync', () => {
       skus: [{ sku: 'IP16P-TEST', price: 28990000, isActive: true }]
     });
 
-    [staffUser, managerUser, customerUser, otherCustomer] = await User.create([
+    [staffUser, , customerUser] = await User.create([
       {
         fullName: 'Thu Ngân A',
         email: 'staff.rev@techstore.com',

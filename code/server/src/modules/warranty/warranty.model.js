@@ -162,7 +162,7 @@ const warrantyTicketSchema = new Schema(
     }
   },
   {
-    timestamps: true,
+    optimisticConcurrency: true, timestamps: true,
     collection: 'warrantytickets'
   }
 );
@@ -171,5 +171,7 @@ const warrantyTicketSchema = new Schema(
 warrantyTicketSchema.index({ ticketCode: 1 }, { unique: true });
 warrantyTicketSchema.index({ serialNumber: 1 });
 warrantyTicketSchema.index({ customerId: 1 });
+
+warrantyTicketSchema.index({ branchId: 1, status: 1, createdAt: -1 });
 
 export const WarrantyTicket = mongoose.model('WarrantyTicket', warrantyTicketSchema);

@@ -1,6 +1,9 @@
 import { AuthService } from './auth.service.js';
 import { catchAsync } from '../../utils/catchAsync.js';
 import { sendSuccess } from '../../utils/response.js';
+import { getBaseCookieOptions } from '../../utils/token.js';
+import { env } from '../../config/environment.js';
+import { AppError } from '../../utils/appError.js';
 
 export class AuthController {
   static sendRegisterOtp = catchAsync(async (req, res) => {
@@ -35,6 +38,14 @@ export class AuthController {
   });
 
   static register = catchAsync(async (req, res) => {
+    if (env.NODE_ENV !== 'test') {
+      throw new AppError(
+        'Vui lòng đăng ký tài khoản thông qua quy trình xác thực OTP Email.',
+        403,
+        'OTP_VERIFICATION_REQUIRED'
+      );
+    }
+
     const deviceInfo = req.headers['user-agent'] || 'Unknown Device';
     const ipAddress = req.ip || req.connection?.remoteAddress || '';
 
@@ -105,12 +116,8 @@ export class AuthController {
 
     await AuthService.logout(rawRefreshToken);
 
-    // Clear HttpOnly cookie
-    res.clearCookie('refreshToken', {
-      httpOnly: true,
-      secure: process.env.NODE_ENV === 'production',
-      sameSite: 'strict'
-    });
+    // Clear HttpOnly cookie with matching SameSite/Secure/Path attributes
+    res.clearCookie('refreshToken', getBaseCookieOptions());
 
     return sendSuccess(res, {
       statusCode: 200,
@@ -122,12 +129,8 @@ export class AuthController {
   static logoutAll = catchAsync(async (req, res) => {
     await AuthService.logoutAll(req.user.id);
 
-    // Clear HttpOnly cookie
-    res.clearCookie('refreshToken', {
-      httpOnly: true,
-      secure: process.env.NODE_ENV === 'production',
-      sameSite: 'strict'
-    });
+    // Clear HttpOnly cookie with matching SameSite/Secure/Path attributes
+    res.clearCookie('refreshToken', getBaseCookieOptions());
 
     return sendSuccess(res, {
       statusCode: 200,

@@ -197,7 +197,7 @@ const stockTransferSchema = new Schema(
     }
   },
   {
-    timestamps: true,
+    optimisticConcurrency: true, timestamps: true,
     collection: 'stock_transfers'
   }
 );

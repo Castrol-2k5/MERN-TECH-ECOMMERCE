@@ -97,4 +97,9 @@ prompt.md
 
 # AI Plan artifacts
 .ai_plans/
-.codegraph/
+.codegraph/
+
+# Local uploaded images (fallback when Cloudinary is not configured)
+uploads/
+code/server/uploads/
+

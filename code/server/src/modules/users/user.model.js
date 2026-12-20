@@ -1,5 +1,6 @@
 import mongoose from 'mongoose';
 import bcrypt from 'bcryptjs';
+import { env } from '../../config/environment.js';
 
 const { Schema } = mongoose;
 
@@ -85,6 +86,10 @@ const userSchema = new Schema(
       default: null,
       select: false
     },
+    passwordChangedAt: {
+      type: Date,
+      default: null
+    },
     monthlyKpiTarget: {
       type: Number,
       default: 0,
@@ -116,8 +121,11 @@ userSchema.pre('save', async function (next) {
   }
 
   try {
-    const salt = await bcrypt.genSalt(10);
+    const salt = await bcrypt.genSalt(env.BCRYPT_SALT_ROUNDS);
     this.passwordHash = await bcrypt.hash(this.passwordHash, salt);
+    if (!this.isNew) {
+      this.passwordChangedAt = new Date();
+    }
     next();
   } catch (error) {
     next(error);

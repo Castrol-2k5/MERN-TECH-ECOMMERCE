@@ -81,7 +81,7 @@ const transferRequestSchema = new Schema(
     }
   },
   {
-    timestamps: true,
+    optimisticConcurrency: true, timestamps: true,
     collection: 'transfer_requests'
   }
 );

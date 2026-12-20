@@ -290,7 +290,7 @@ const orderSchema = new Schema(
     ]
   },
   {
-    timestamps: true,
+    optimisticConcurrency: true, timestamps: true,
     collection: 'orders'
   }
 );
@@ -303,5 +303,11 @@ orderSchema.index({ customerId: 1 });
 orderSchema.index({ orderStatus: 1 });
 orderSchema.index({ paymentStatus: 1 });
 orderSchema.index({ orderStatus: 1, paymentStatus: 1, holdExpiresAt: 1 });
+
+orderSchema.index({ 'items.productId': 1 });
+orderSchema.index({ 'customerInfo.phone': 1 });
+orderSchema.index({ customerId: 1, createdAt: -1 });
+orderSchema.index({ customerId: 1, orderStatus: 1, updatedAt: 1 });
+orderSchema.index({ staffId: 1, createdAt: -1 });
 
 export const Order = mongoose.model('Order', orderSchema);
