@@ -4,8 +4,11 @@ title = "Gitleaks configuration for MERN-TECH-ECOMMERCE"
 useDefault = true
 
 [allowlist]
-description = "Ignore false-positive dummy serials and test secrets in seed/test files"
+description = "Ignore false-positive dummy serials, test secrets, and local fallback constants"
 paths = [
   '''code/server/src/scripts/seed\.js''',
   '''code/server/tests/.*''',
+]
+regexes = [
+  '''SECRETKEYVNPAY2026''',
 ]
