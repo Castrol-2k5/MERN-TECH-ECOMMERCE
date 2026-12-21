@@ -100,7 +100,6 @@ jobs:
 
       - name: Linter Check (TC2.4 Static Analysis)
         run: npm run lint
-        continue-on-error: true # Temporary while prioritizing backend deploy
 
       - name: Dependency Vulnerability Scan (TC2.4 & TC2.6)
         run: npm audit --audit-level=high
