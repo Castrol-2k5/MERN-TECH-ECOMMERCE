@@ -1,0 +1,1343 @@
+[
+  {
+    "category": "catIphone",
+    "name": "Apple iPhone 17 256GB",
+    "slug": "apple-iphone-17-256gb",
+    "brand": "Apple",
+    "code": "IP17",
+    "price": 24990000,
+    "salePrice": 22990000,
+    "description": "Màn hình ProMotion 120Hz giúp thao tác cuộn và chuyển ứng dụng mượt mà.",
+    "attributes": {
+      "screen_size": "6.3 inch",
+      "storage": "256GB",
+      "chipset": "Apple A19"
+    },
+    "colors": [
+      "Đen",
+      "Trắng",
+      "Xanh Lam Khói"
+    ],
+    "images": [
+      "https://cdn2.cellphones.com.vn/x/media/catalog/product/i/p/iphone_17_256gb_2.jpg",
+      "https://cdn2.cellphones.com.vn/x/media/catalog/product/2/5/256gb_2.jpg",
+      "https://cdn2.cellphones.com.vn/x/media/catalog/product/i/p/iphone_17_256gb-2.jpg",
+      "https://cdn2.cellphones.com.vn/x/media/catalog/product/i/p/iphone-17-256gb-6.jpg",
+      "https://cdn2.cellphones.com.vn/x/media/catalog/product/i/p/iphone-17-256gb-7.jpg"
+    ]
+  },
+  {
+    "category": "catIphone",
+    "name": "Apple iPhone 17 Pro 256GB",
+    "slug": "apple-iphone-17-pro-256gb",
+    "brand": "Apple",
+    "code": "IP17PRO",
+    "price": 34990000,
+    "salePrice": 32990000,
+    "description": "Cụm camera Pro và chip A19 Pro phù hợp quay dựng video trên điện thoại.",
+    "attributes": {
+      "screen_size": "6.3 inch",
+      "storage": "256GB",
+      "chipset": "Apple A19 Pro"
+    },
+    "colors": [
+      "Bạc",
+      "Cam Vũ Trụ",
+      "Xanh Đậm"
+    ],
+    "images": [
+      "https://cdn2.cellphones.com.vn/x/media/catalog/product/i/p/iphone-17-pro-3.jpg",
+      "https://cdn2.cellphones.com.vn/x/media/catalog/product/i/p/iphone-17-pro-cam.jpg",
+      "https://cdn2.cellphones.com.vn/x/media/catalog/product/i/p/iphone-17-pro-2.jpg",
+      "https://cdn2.cellphones.com.vn/x/media/catalog/product/i/p/iphone-17-pro-6_1.jpg",
+      "https://cdn2.cellphones.com.vn/x/media/catalog/product/i/p/iphone-17-pro-7_1.jpg"
+    ]
+  },
+  {
+    "category": "catIphone",
+    "name": "Apple iPhone 17 Pro Max 256GB",
+    "slug": "apple-iphone-17-pro-max-256gb",
+    "brand": "Apple",
+    "code": "IP17PM",
+    "price": 37990000,
+    "salePrice": 36490000,
+    "description": "Màn hình lớn cho phép xem lại cảnh quay và chỉnh ảnh ngay trên máy.",
+    "attributes": {
+      "screen_size": "6.9 inch",
+      "storage": "256GB",
+      "chipset": "Apple A19 Pro"
+    },
+    "colors": [
+      "Bạc",
+      "Cam Vũ Trụ",
+      "Xanh đậm"
+    ],
+    "images": [
+      "https://cdn2.cellphones.com.vn/x/media/catalog/product/i/p/iphone-17-pro-max-2.jpg",
+      "https://cdn2.cellphones.com.vn/x/media/catalog/product/i/p/iphone-17-pro-max.jpg",
+      "https://cdn2.cellphones.com.vn/x/media/catalog/product/i/p/iphone-17-pro-max-1.jpg",
+      "https://cdn2.cellphones.com.vn/x/media/catalog/product/i/p/iphone-17-pro-max-6.jpg",
+      "https://cdn2.cellphones.com.vn/x/media/catalog/product/i/p/iphone-17-pro-max-7.jpg"
+    ]
+  },
+  {
+    "category": "catIphone",
+    "name": "Apple iPhone 16 128GB",
+    "slug": "apple-iphone-16-128gb",
+    "brand": "Apple",
+    "code": "IP16",
+    "price": 19990000,
+    "salePrice": 16990000,
+    "description": "Nút Điều khiển Camera cho phép mở nhanh máy ảnh và chỉnh khung hình.",
+    "attributes": {
+      "screen_size": "6.1 inch",
+      "storage": "128GB",
+      "chipset": "Apple A18"
+    },
+    "colors": [
+      "Đen",
+      "Trắng",
+      "Hồng"
+    ],
+    "images": [
+      "https://cdn2.cellphones.com.vn/x/media/catalog/product/i/p/iphone-16-den.png",
+      "https://cdn2.cellphones.com.vn/x/media/catalog/product/i/p/iphone-16-trang.png",
+      "https://cdn2.cellphones.com.vn/x/media/catalog/product/i/p/iphone-16-hong.png",
+      "https://cdn2.cellphones.com.vn/x/media/catalog/product/i/p/iphone-16-7.png",
+      "https://cdn2.cellphones.com.vn/x/media/catalog/product/i/p/iphone-16-8.png"
+    ]
+  },
+  {
+    "category": "catIphone",
+    "name": "Apple iPhone 16 Plus 128GB",
+    "slug": "apple-iphone-16-plus-128gb",
+    "brand": "Apple",
+    "code": "IP16PLUS",
+    "price": 22990000,
+    "salePrice": 19490000,
+    "description": "Màn hình OLED rộng, thích hợp đọc tài liệu và xem phim khi di chuyển.",
+    "attributes": {
+      "screen_size": "6.7 inch",
+      "storage": "128GB",
+      "chipset": "Apple A18"
+    },
+    "colors": [
+      "Đen",
+      "Trắng",
+      "Hồng"
+    ],
+    "images": [
+      "https://cdn2.cellphones.com.vn/x/media/catalog/product/i/p/iphone-16-plus-den.png",
+      "https://cdn2.cellphones.com.vn/x/media/catalog/product/i/p/iphone-16-plus-trang.png",
+      "https://cdn2.cellphones.com.vn/x/media/catalog/product/i/p/iphone-16-plus-hong_2.png",
+      "https://cdn2.cellphones.com.vn/x/media/catalog/product/i/p/iphone-16-plus-7.png",
+      "https://cdn2.cellphones.com.vn/x/media/catalog/product/i/p/iphone-16-plus-8.png"
+    ]
+  },
+  {
+    "category": "catIphone",
+    "name": "Apple iPhone 16e 128GB",
+    "slug": "apple-iphone-16e-128gb",
+    "brand": "Apple",
+    "code": "IP16E",
+    "price": 16990000,
+    "salePrice": 13490000,
+    "description": "Thiết kế gọn với cổng USB-C và camera Fusion 48MP.",
+    "attributes": {
+      "screen_size": "6.1 inch",
+      "storage": "128GB",
+      "chipset": "Apple A18"
+    },
+    "colors": [
+      "Đen",
+      "Trắng"
+    ],
+    "images": [
+      "https://cdn2.cellphones.com.vn/x/media/catalog/product/i/p/iphone-16e-128gb_1_1.png",
+      "https://cdn2.cellphones.com.vn/x/media/catalog/product/i/p/iphone-16e-128gb_1__1.png",
+      "https://cdn2.cellphones.com.vn/x/media/catalog/product/i/p/iphone-16e-128gb_5_.png",
+      "https://cdn2.cellphones.com.vn/x/media/catalog/product/i/p/iphone-16e-128gb_6_.png",
+      "https://cdn2.cellphones.com.vn/x/media/catalog/product/i/p/iphone-16e-128gb_7_.png"
+    ]
+  },
+  {
+    "category": "catIphone",
+    "name": "Apple iPhone Air 256GB",
+    "slug": "apple-iphone-air-256gb",
+    "brand": "Apple",
+    "code": "IPAIR",
+    "price": 31990000,
+    "salePrice": 26490000,
+    "description": "Thân máy mỏng kết hợp khung titan và màn hình Super Retina XDR.",
+    "attributes": {
+      "screen_size": "6.5 inch",
+      "storage": "256GB",
+      "chipset": "Apple A19 Pro"
+    },
+    "colors": [
+      "Đen Không Gian",
+      "Trắng mây",
+      "Vàng Nhạt"
+    ],
+    "images": [
+      "https://cdn2.cellphones.com.vn/x/media/catalog/product/i/p/iphone_air-2.jpg",
+      "https://cdn2.cellphones.com.vn/x/media/catalog/product/i/p/iphone_17_256gb-4.jpg",
+      "https://cdn2.cellphones.com.vn/x/media/catalog/product/i/p/iphone_17_256gb-5.jpg",
+      "https://cdn2.cellphones.com.vn/x/media/catalog/product/i/p/iphone-air-256gb-6.jpg",
+      "https://cdn2.cellphones.com.vn/x/media/catalog/product/i/p/iphone-air-256gb-7.jpg"
+    ]
+  },
+  {
+    "category": "catIphone",
+    "name": "Apple iPhone 15 Plus 128GB",
+    "slug": "apple-iphone-15-plus-128gb",
+    "brand": "Apple",
+    "code": "IP15PLUS",
+    "price": 20990000,
+    "salePrice": 16490000,
+    "description": "Dynamic Island hiển thị hoạt động đang diễn ra ngay trên màn hình chính.",
+    "attributes": {
+      "screen_size": "6.7 inch",
+      "storage": "128GB",
+      "chipset": "Apple A16 Bionic"
+    },
+    "colors": [
+      "Đen",
+      "Hồng",
+      "Vàng"
+    ],
+    "images": [
+      "https://cdn2.cellphones.com.vn/x/media/catalog/product/i/p/iphone-15-plus-update-01_7.png",
+      "https://cdn2.cellphones.com.vn/x/media/catalog/product/i/p/iphone-15-plus-update-04_7.png",
+      "https://cdn2.cellphones.com.vn/x/media/catalog/product/i/p/iphone-15-plus-update-05_7.png",
+      "https://cdn2.cellphones.com.vn/x/media/catalog/product/i/p/iphone-15-plus-series-image-04.png",
+      "https://cdn2.cellphones.com.vn/x/media/catalog/product/i/p/iphone-15-plus-series-image-05.png"
+    ]
+  },
+  {
+    "category": "catAndroid",
+    "name": "Samsung Galaxy S25 Ultra 5G 256GB",
+    "slug": "samsung-galaxy-s25-ultra-5g-256gb",
+    "brand": "Samsung",
+    "code": "S25U",
+    "price": 33990000,
+    "salePrice": 27990000,
+    "description": "Bút S Pen tích hợp tiện cho ghi chú và đánh dấu tài liệu.",
+    "attributes": {
+      "screen_size": "6.9 inch",
+      "storage": "256GB",
+      "ram": "12GB",
+      "chipset": "Snapdragon 8 Elite for Galaxy",
+      "camera": "200MP"
+    },
+    "colors": [
+      "Xanh dương",
+      "Đen",
+      "Xám"
+    ],
+    "images": [
+      "https://cdn2.cellphones.com.vn/x/media/catalog/product/d/i/dien-thoai-samsung-galaxy-s25-ultra_2__6.png",
+      "https://cdn2.cellphones.com.vn/x/media/catalog/product/d/i/dien-thoai-samsung-galaxy-s25-ultra_3__6.png",
+      "https://cdn2.cellphones.com.vn/x/media/catalog/product/d/i/dien-thoai-samsung-galaxy-s25-ultra_1__6.png",
+      "https://cdn2.cellphones.com.vn/x/media/catalog/product/d/i/dien-thoai-samsung-galaxy-s25-utra_3_.png",
+      "https://cdn2.cellphones.com.vn/x/media/catalog/product/d/i/dien-thoai-samsung-galaxy-s25-utra_2_.png"
+    ]
+  },
+  {
+    "category": "catAndroid",
+    "name": "Samsung Galaxy S25 5G 256GB",
+    "slug": "samsung-galaxy-s25-5g-256gb",
+    "brand": "Samsung",
+    "code": "S25",
+    "price": 22990000,
+    "salePrice": 17990000,
+    "description": "Thân máy nhỏ gọn với ba camera sau và màn hình AMOLED.",
+    "attributes": {
+      "screen_size": "6.2 inch",
+      "storage": "256GB",
+      "ram": "12GB",
+      "chipset": "Snapdragon 8 Elite for Galaxy",
+      "camera": "50MP"
+    },
+    "colors": [
+      "Xanh navy",
+      "Xanh da trời",
+      "Xanh lá"
+    ],
+    "images": [
+      "https://cdn2.cellphones.com.vn/x/media/catalog/product/s/2/s25_-_navy_1.png",
+      "https://cdn2.cellphones.com.vn/x/media/catalog/product/s/2/s25_-_blue_1.png",
+      "https://cdn2.cellphones.com.vn/x/media/catalog/product/s/2/s25_-_mint_1.png",
+      "https://cdn2.cellphones.com.vn/x/media/catalog/product/d/i/dien-thoai-samsung-galaxy-s25_45__2.png",
+      "https://cdn2.cellphones.com.vn/x/media/catalog/product/d/i/dien-thoai-samsung-galaxy-s25_43__2.png"
+    ]
+  },
+  {
+    "category": "catAndroid",
+    "name": "Samsung Galaxy Z Flip7 5G 256GB",
+    "slug": "samsung-galaxy-z-flip7-5g-256gb",
+    "brand": "Samsung",
+    "code": "ZFLIP7",
+    "price": 28990000,
+    "salePrice": 23490000,
+    "description": "Màn hình ngoài cho phép xem thông báo và căn khung ảnh khi máy gập.",
+    "attributes": {
+      "screen_size": "6.9 inch",
+      "storage": "256GB",
+      "ram": "12GB",
+      "chipset": "Exynos 2500",
+      "camera": "50MP"
+    },
+    "colors": [
+      "Xanh",
+      "Đen",
+      "Đỏ"
+    ],
+    "images": [
+      "https://cdn2.cellphones.com.vn/x/media/catalog/product/s/a/samsung-galaxy-z-flip-7-1_1.jpg",
+      "https://cdn2.cellphones.com.vn/x/media/catalog/product/s/a/samsung-galaxy-z-flip-7-2.jpg",
+      "https://cdn2.cellphones.com.vn/x/media/catalog/product/s/a/samsung-galaxy-z-flip-7.jpg",
+      "https://cdn2.cellphones.com.vn/x/media/catalog/product/s/a/samsung-galaxy-z-flip-7-xanh.jpg",
+      "https://cdn2.cellphones.com.vn/x/media/catalog/product/s/a/samsung-galaxy-z-flip-7-do-6.jpg"
+    ]
+  },
+  {
+    "category": "catAndroid",
+    "name": "Samsung Galaxy Z Fold7 5G 256GB",
+    "slug": "samsung-galaxy-z-fold7-5g-256gb",
+    "brand": "Samsung",
+    "code": "ZFOLD7",
+    "price": 46990000,
+    "salePrice": 39990000,
+    "description": "Mở màn hình chính để đọc tài liệu và chạy nhiều ứng dụng cạnh nhau.",
+    "attributes": {
+      "screen_size": "8 inch",
+      "storage": "256GB",
+      "ram": "12GB",
+      "chipset": "Snapdragon 8 Elite for Galaxy",
+      "camera": "200MP"
+    },
+    "colors": [
+      "Xám",
+      "Xanh",
+      "Đen"
+    ],
+    "images": [
+      "https://cdn2.cellphones.com.vn/x/media/catalog/product/s/a/samsung-galaxy-z-fold-7-2.jpg",
+      "https://cdn2.cellphones.com.vn/x/media/catalog/product/s/a/samsung-galaxy-z-fold-7_1.jpg",
+      "https://cdn2.cellphones.com.vn/x/media/catalog/product/s/a/samsung-galaxy-z-fold-7-1.jpg",
+      "https://cdn2.cellphones.com.vn/x/media/catalog/product/s/a/samsung-galaxy-z-fold-7-xam-6.jpg",
+      "https://cdn2.cellphones.com.vn/x/media/catalog/product/s/a/samsung-galaxy-z-fold-7-xam-7.jpg"
+    ]
+  },
+  {
+    "category": "catAndroid",
+    "name": "Samsung Galaxy A56 5G 128GB",
+    "slug": "samsung-galaxy-a56-5g-128gb",
+    "brand": "Samsung",
+    "code": "A56",
+    "price": 9990000,
+    "salePrice": 7990000,
+    "description": "Màn hình Super AMOLED và camera chính chống rung quang học.",
+    "attributes": {
+      "screen_size": "6.7 inch",
+      "storage": "128GB",
+      "ram": "8GB",
+      "chipset": "Exynos 1580",
+      "camera": "50MP"
+    },
+    "colors": [
+      "Đen",
+      "Xám",
+      "Xanh"
+    ],
+    "images": [
+      "https://cdn2.cellphones.com.vn/x/media/catalog/product/d/i/dien-thoai-samsung-galaxy-a56.1_1_1.png",
+      "https://cdn2.cellphones.com.vn/x/media/catalog/product/d/i/dien-thoai-samsung-galaxy-a56_1__2_2.png",
+      "https://cdn2.cellphones.com.vn/x/media/catalog/product/d/i/dien-thoai-samsung-galaxy-a56_2__1.png",
+      "https://cdn2.cellphones.com.vn/x/media/catalog/product/d/i/dien-thoai-samsung-galaxy-a56.1_1.png",
+      "https://cdn2.cellphones.com.vn/x/media/catalog/product/d/i/dien-thoai-samsung-galaxy-a56_11_.png"
+    ]
+  },
+  {
+    "category": "catAndroid",
+    "name": "Xiaomi 15 Ultra 512GB",
+    "slug": "xiaomi-15-ultra-512gb",
+    "brand": "Xiaomi",
+    "code": "MI15U",
+    "price": 34990000,
+    "salePrice": 29990000,
+    "description": "Hệ thống camera Leica hỗ trợ chụp chân dung và chủ thể ở xa.",
+    "attributes": {
+      "screen_size": "6.73 inch",
+      "storage": "512GB",
+      "ram": "16GB",
+      "chipset": "Snapdragon 8 Elite",
+      "camera": "50MP"
+    },
+    "colors": [
+      "Bạc",
+      "Đen"
+    ],
+    "images": [
+      "https://cdn2.cellphones.com.vn/x/media/catalog/product/d/i/dien-thoai-xiaomi-15-ultra_16_.png",
+      "https://cdn2.cellphones.com.vn/x/media/catalog/product/d/i/dien-thoai-xiaomi-15-ultra_17_.png",
+      "https://cdn2.cellphones.com.vn/x/media/catalog/product/d/i/dien-thoai-xiaomi-15-ultra_13_.png",
+      "https://cdn2.cellphones.com.vn/x/media/catalog/product/d/i/dien-thoai-xiaomi-15-ultra_14_.png",
+      "https://cdn2.cellphones.com.vn/x/media/catalog/product/g/r/group_406_1__1.png"
+    ]
+  },
+  {
+    "category": "catAndroid",
+    "name": "OPPO Find X8 5G 512GB",
+    "slug": "oppo-find-x8-5g-512gb",
+    "brand": "OPPO",
+    "code": "FINDX8",
+    "price": 22990000,
+    "salePrice": 18990000,
+    "description": "Bộ nhớ lớn giúp lưu trữ ảnh và video từ cụm camera Hasselblad.",
+    "attributes": {
+      "screen_size": "6.59 inch",
+      "storage": "512GB",
+      "ram": "16GB",
+      "chipset": "Dimensity 9400",
+      "camera": "50MP"
+    },
+    "colors": [
+      "Đen",
+      "Xám"
+    ],
+    "images": [
+      "https://cdn2.cellphones.com.vn/x/media/catalog/product/c/o/combo_product_find_x8_-_black_1.png",
+      "https://cdn2.cellphones.com.vn/x/media/catalog/product/c/o/combo_product_find_x8_-_grey_1.png",
+      "https://cdn2.cellphones.com.vn/x/media/catalog/product/d/i/dien-thoai-oppo-find-x8-den_4__1.png",
+      "https://cdn2.cellphones.com.vn/x/media/catalog/product/d/i/dien-thoai-oppo-find-x8-den_1__1.png",
+      "https://cdn2.cellphones.com.vn/x/media/catalog/product/d/i/dien-thoai-oppo-find-x8-den_5__1.png"
+    ]
+  },
+  {
+    "category": "catAndroid",
+    "name": "vivo V50 Lite 5G 256GB",
+    "slug": "vivo-v50-lite-5g-256gb",
+    "brand": "vivo",
+    "code": "V50L",
+    "price": 9990000,
+    "salePrice": 8490000,
+    "description": "Màn hình AMOLED và pin dung lượng cao cho nhu cầu sử dụng hằng ngày.",
+    "attributes": {
+      "screen_size": "6.77 inch",
+      "storage": "256GB",
+      "ram": "12GB",
+      "chipset": "Dimensity 6300",
+      "camera": "50MP"
+    },
+    "colors": [
+      "Đen/Tím",
+      "Vàng"
+    ],
+    "images": [
+      "https://cdn2.cellphones.com.vn/x/media/catalog/product/v/i/vivo-v50-lite-5g_1__1_2.png",
+      "https://cdn2.cellphones.com.vn/x/media/catalog/product/v/i/vivo-v50-lite-5g.1_1.png",
+      "https://cdn2.cellphones.com.vn/x/media/catalog/product/v/i/vivo-v50-lite-5g_1__2.png",
+      "https://cdn2.cellphones.com.vn/x/media/catalog/product/v/i/vivo-v50-lite-5g_1_1.png",
+      "https://cdn2.cellphones.com.vn/x/media/catalog/product/v/i/vivo-v50-lite-5g_3__1.png"
+    ]
+  },
+  {
+    "category": "catAndroid",
+    "name": "Xiaomi Redmi Note 14 Pro 5G 256GB",
+    "slug": "xiaomi-redmi-note-14-pro-5g-256gb",
+    "brand": "Xiaomi",
+    "code": "RN14P",
+    "price": 9490000,
+    "salePrice": 7690000,
+    "description": "Camera chính hỗ trợ chống rung quang học khi chụp thiếu sáng.",
+    "attributes": {
+      "screen_size": "6.67 inch",
+      "storage": "256GB",
+      "ram": "8GB",
+      "chipset": "Dimensity 7300-Ultra",
+      "camera": "200MP"
+    },
+    "colors": [],
+    "images": [
+      "https://cdn2.cellphones.com.vn/x/media/catalog/product/x/i/xiaomi-redmi-note-14-pro-5g-8gb-256gb_5_.png",
+      "https://cdn2.cellphones.com.vn/x/media/catalog/product/x/i/xiaomi-redmi-note-14-pro-5g-8gb-256gb_2_.png",
+      "https://cdn2.cellphones.com.vn/x/media/catalog/product/x/i/xiaomi-redmi-note-14-pro-5g-8gb-256gb_4_.png",
+      "https://cdn2.cellphones.com.vn/x/media/catalog/product/x/i/xiaomi-redmi-note-14-pro-5g-8gb-256gb_1_.png",
+      "https://cdn2.cellphones.com.vn/x/media/catalog/product/x/i/xiaomi-redmi-note-14-pro-5g-8gb-256gb.png"
+    ]
+  },
+  {
+    "category": "catAndroid",
+    "name": "Xiaomi 15 5G 256GB",
+    "slug": "xiaomi-15-5g-256gb",
+    "brand": "Xiaomi",
+    "code": "MI15",
+    "price": 22990000,
+    "salePrice": 18990000,
+    "description": "Máy có thiết kế gọn và cụm camera Leica với nhiều tiêu cự.",
+    "attributes": {
+      "screen_size": "6.36 inch",
+      "storage": "256GB",
+      "ram": "12GB",
+      "chipset": "Snapdragon 8 Elite",
+      "camera": "50MP"
+    },
+    "colors": [],
+    "images": [
+      "https://cdn2.cellphones.com.vn/x/media/catalog/product/d/i/dien-thoai-xiaomi-15-5g-12gb-256gb_3_.png",
+      "https://cdn2.cellphones.com.vn/x/media/catalog/product/d/i/dien-thoai-xiaomi-15-5g-12gb-256gb_2_.png",
+      "https://cdn2.cellphones.com.vn/x/media/catalog/product/d/i/dien-thoai-xiaomi-15-5g-12gb-256gb_1_.png",
+      "https://cdn2.cellphones.com.vn/x/media/catalog/product/d/i/dien-thoai-xiaomi-15-5g-12gb-256gb.png"
+    ]
+  },
+  {
+    "category": "catTablet",
+    "name": "Apple iPad mini 7 Wi-Fi 128GB",
+    "slug": "apple-ipad-mini-7-wi-fi-128gb",
+    "brand": "Apple",
+    "code": "IPMINI7",
+    "price": 13990000,
+    "salePrice": 11990000,
+    "description": "Kích thước nhỏ gọn để đọc sách và ghi chú bằng Apple Pencil Pro.",
+    "attributes": {
+      "screen_size": "8.3 inch",
+      "storage": "128GB",
+      "chipset": "Apple A17 Pro",
+      "connectivity": "Wi-Fi"
+    },
+    "colors": [
+      "Xanh dương",
+      "Tím",
+      "Xám"
+    ],
+    "images": [
+      "https://cdn2.cellphones.com.vn/x/media/catalog/product/i/p/ipad-mini-blue.jpg",
+      "https://cdn2.cellphones.com.vn/x/media/catalog/product/i/p/ipad-mini-purple.jpg",
+      "https://cdn2.cellphones.com.vn/x/media/catalog/product/i/p/ipad-mini-gray.jpg",
+      "https://cdn2.cellphones.com.vn/x/media/catalog/product/i/p/ipad_mini_blue_pdp_image_position_7_cellular__vn-vi_2.jpg",
+      "https://cdn2.cellphones.com.vn/x/media/catalog/product/i/p/ipad_mini_blue_pdp_image_position_8_cellular__vn-vi_2.jpg"
+    ]
+  },
+  {
+    "category": "catTablet",
+    "name": "Apple iPad A16 Wi-Fi 128GB",
+    "slug": "apple-ipad-a16-wi-fi-128gb",
+    "brand": "Apple",
+    "code": "IPA16",
+    "price": 9990000,
+    "salePrice": 8490000,
+    "description": "Camera trước nằm ở cạnh ngang, thuận tiện học trực tuyến và gọi video.",
+    "attributes": {
+      "screen_size": "11 inch",
+      "storage": "128GB",
+      "chipset": "Apple A16",
+      "connectivity": "Wi-Fi"
+    },
+    "colors": [
+      "Bạc",
+      "Xanh",
+      "Vàng"
+    ],
+    "images": [
+      "https://cdn2.cellphones.com.vn/x/media/catalog/product/t/e/text_ng_n_37_.jpg",
+      "https://cdn2.cellphones.com.vn/x/media/catalog/product/t/e/text_ng_n_26_.jpg",
+      "https://cdn2.cellphones.com.vn/x/media/catalog/product/t/e/text_ng_n_36_.jpg",
+      "https://cdn2.cellphones.com.vn/x/media/catalog/product/i/p/ipad-a16-11-inch_4__1.jpg",
+      "https://cdn2.cellphones.com.vn/x/media/catalog/product/i/p/ipad-a16-11-inch_7__1.jpg"
+    ]
+  },
+  {
+    "category": "catTablet",
+    "name": "Apple iPad Air M3 Wi-Fi 128GB",
+    "slug": "apple-ipad-air-m3-wi-fi-128gb",
+    "brand": "Apple",
+    "code": "IPAIRM3",
+    "price": 16990000,
+    "salePrice": 14490000,
+    "description": "Hỗ trợ Apple Pencil Pro để vẽ minh họa và ghi chú trực tiếp lên tài liệu.",
+    "attributes": {
+      "screen_size": "11 inch",
+      "storage": "128GB",
+      "chipset": "Apple M3",
+      "connectivity": "Wi-Fi"
+    },
+    "colors": [
+      "Xám",
+      "Xanh dương",
+      "Trắng vàng"
+    ],
+    "images": [
+      "https://cdn2.cellphones.com.vn/x/media/catalog/product/t/e/text_ng_n_53_.jpg",
+      "https://cdn2.cellphones.com.vn/x/media/catalog/product/t/e/text_ng_n_54_.jpg",
+      "https://cdn2.cellphones.com.vn/x/media/catalog/product/t/e/text_ng_n_52_.jpg",
+      "https://cdn2.cellphones.com.vn/x/media/catalog/product/i/p/ipad-air-m3-11-inch-7_4.jpg",
+      "https://cdn2.cellphones.com.vn/x/media/catalog/product/i/p/ipad-air-m3-11-inch-8_4.jpg"
+    ]
+  },
+  {
+    "category": "catTablet",
+    "name": "Xiaomi Pad 7 Wi-Fi 128GB",
+    "slug": "xiaomi-pad-7-wi-fi-128gb",
+    "brand": "Xiaomi",
+    "code": "PAD7",
+    "price": 9490000,
+    "salePrice": 7990000,
+    "description": "Tỉ lệ màn hình 3:2 cho thêm không gian đọc và soạn văn bản.",
+    "attributes": {
+      "screen_size": "11.2 inch",
+      "storage": "128GB",
+      "chipset": "Snapdragon 7+ Gen 3",
+      "connectivity": "Wi-Fi"
+    },
+    "colors": [
+      "Xám",
+      "Xanh dương",
+      "Xanh lá"
+    ],
+    "images": [
+      "https://cdn2.cellphones.com.vn/x/media/catalog/product/p/h/photo_2025-02-22_00-26-55.jpg",
+      "https://cdn2.cellphones.com.vn/x/media/catalog/product/p/h/photo_2025-02-22_00-27-04_2_.jpg",
+      "https://cdn2.cellphones.com.vn/x/media/catalog/product/p/h/photo_2025-02-22_00-26-50.jpg",
+      "https://cdn2.cellphones.com.vn/x/media/catalog/product/x/i/xiaomi-pad-7_4_.png",
+      "https://cdn2.cellphones.com.vn/x/media/catalog/product/x/i/xiaomi-pad-7_5_.png"
+    ]
+  },
+  {
+    "category": "catTablet",
+    "name": "Samsung Galaxy Tab S10 Ultra 5G 256GB",
+    "slug": "samsung-galaxy-tab-s10-ultra-5g-256gb",
+    "brand": "Samsung",
+    "code": "TABS10U",
+    "price": 33990000,
+    "salePrice": 27990000,
+    "description": "Màn hình Dynamic AMOLED 2X và S Pen hỗ trợ làm việc đa cửa sổ.",
+    "attributes": {
+      "screen_size": "14.6 inch",
+      "storage": "256GB",
+      "chipset": "Dimensity 9300+",
+      "connectivity": "Wi-Fi / 5G"
+    },
+    "colors": [
+      "Xám",
+      "Bạc"
+    ],
+    "images": [
+      "https://cdn2.cellphones.com.vn/x/media/catalog/product/t/a/tab-10-ultra-xam.jpg",
+      "https://cdn2.cellphones.com.vn/x/media/catalog/product/t/a/tab-10-ultra-bac_1.jpg",
+      "https://cdn2.cellphones.com.vn/x/media/catalog/product/m/a/may-tinh-bang-samsung-galaxy-tab-s10-plus-5g_6_-_sao_ch_p.png",
+      "https://cdn2.cellphones.com.vn/x/media/catalog/product/m/a/may-tinh-bang-samsung-galaxy-tab-s10-plus-5g_4__2.png",
+      "https://cdn2.cellphones.com.vn/x/media/catalog/product/m/a/may-tinh-bang-samsung-galaxy-tab-s10-plus-5g_8__2.png"
+    ]
+  },
+  {
+    "category": "catLaptopOffice",
+    "name": "Laptop Apple MacBook Air 13 M4 16GB/256GB",
+    "slug": "laptop-apple-macbook-air-13-m4-16gb-256gb",
+    "brand": "Apple",
+    "code": "MBA13M4",
+    "price": 26990000,
+    "salePrice": 22990000,
+    "description": "Máy không dùng quạt, phù hợp làm việc trong thư viện hoặc phòng họp.",
+    "attributes": {
+      "cpu": "Apple M4",
+      "ram": "16GB",
+      "screen_size": "13.6 inch",
+      "storage": "256GB SSD",
+      "weight": "1.24 kg"
+    },
+    "colors": [
+      "Xanh da trời",
+      "Bạc",
+      "Ánh sao"
+    ],
+    "images": [
+      "https://cdn2.cellphones.com.vn/x/media/catalog/product/t/e/text_ng_n_13__7_16.png",
+      "https://cdn2.cellphones.com.vn/x/media/catalog/product/t/e/text_ng_n_14__8_17.png",
+      "https://cdn2.cellphones.com.vn/x/media/catalog/product/t/e/text_ng_n_15__7_163.png",
+      "https://cdn2.cellphones.com.vn/x/media/catalog/product/t/e/text_ng_n_9__7.png",
+      "https://cdn2.cellphones.com.vn/x/media/catalog/product/t/e/text_ng_n_10__5_16.png"
+    ]
+  },
+  {
+    "category": "catLaptopOffice",
+    "name": "Laptop Apple MacBook Air 15 M4 16GB/256GB",
+    "slug": "laptop-apple-macbook-air-15-m4-16gb-256gb",
+    "brand": "Apple",
+    "code": "MBA15M4",
+    "price": 32990000,
+    "salePrice": 28490000,
+    "description": "Màn hình Liquid Retina rộng để đặt hai cửa sổ làm việc cạnh nhau.",
+    "attributes": {
+      "cpu": "Apple M4",
+      "ram": "16GB",
+      "screen_size": "15.3 inch",
+      "storage": "256GB SSD",
+      "weight": "1.51 kg"
+    },
+    "colors": [
+      "Xanh da trời",
+      "Bạc",
+      "Ánh sao"
+    ],
+    "images": [
+      "https://cdn2.cellphones.com.vn/x/media/catalog/product/t/e/text_ng_n_13__7_19.png",
+      "https://cdn2.cellphones.com.vn/x/media/catalog/product/t/e/text_ng_n_14__8_20.png",
+      "https://cdn2.cellphones.com.vn/x/media/catalog/product/t/e/text_ng_n_15__7_166.png",
+      "https://cdn2.cellphones.com.vn/x/media/catalog/product/t/e/text_ng_n_18__6_61.png",
+      "https://cdn2.cellphones.com.vn/x/media/catalog/product/t/e/text_ng_n_10__5_17.png"
+    ]
+  },
+  {
+    "category": "catLaptopOffice",
+    "name": "Laptop Apple MacBook Pro 14 M4 16GB/512GB",
+    "slug": "laptop-apple-macbook-pro-14-m4-16gb-512gb",
+    "brand": "Apple",
+    "code": "MBP14M4",
+    "price": 39990000,
+    "salePrice": 34990000,
+    "description": "Màn hình Liquid Retina XDR và khe thẻ SDXC thuận tiện cho chỉnh sửa ảnh.",
+    "attributes": {
+      "cpu": "Apple M4",
+      "ram": "16GB",
+      "screen_size": "14.2 inch",
+      "storage": "512GB SSD",
+      "weight": "1.55 kg"
+    },
+    "colors": [
+      "Bạc",
+      "Đen"
+    ],
+    "images": [
+      "https://cdn2.cellphones.com.vn/x/media/catalog/product/m/a/macbook_pro_14-inch_m4_chip_silver_pdp_image_position_1__vn-vi.jpg",
+      "https://cdn2.cellphones.com.vn/x/media/catalog/product/m/a/macbook_pro_14-inch_m4_chip_space_black_pdp_image_position_1__vn-vi.jpg",
+      "https://cdn2.cellphones.com.vn/x/media/catalog/product/m/a/macbook_pro_14_inch_m4_chip_silver_pdp_image_position_5_vn_vi.jpg",
+      "https://cdn2.cellphones.com.vn/x/media/catalog/product/m/a/macbook_pro_14_inch_m4_chip_silver_pdp_image_position_6_vn_vi.jpg",
+      "https://cdn2.cellphones.com.vn/x/media/catalog/product/m/a/macbook_pro_14_inch_m4_chip_silver_pdp_image_position_7_vn_vi.jpg"
+    ]
+  },
+  {
+    "category": "catLaptopOffice",
+    "name": "Laptop Apple MacBook Air 13 M3 8GB/256GB",
+    "slug": "laptop-apple-macbook-air-13-m3-8gb-256gb",
+    "brand": "Apple",
+    "code": "MBA13M3",
+    "price": 23990000,
+    "salePrice": 19490000,
+    "description": "Thiết kế mỏng nhẹ với sạc MagSafe và hai cổng Thunderbolt.",
+    "attributes": {
+      "cpu": "Apple M3",
+      "ram": "8GB",
+      "screen_size": "13.6 inch",
+      "storage": "256GB SSD",
+      "weight": "1.24 kg"
+    },
+    "colors": [],
+    "images": [
+      "https://cdn2.cellphones.com.vn/x/media/catalog/product/m/a/macbook-air-m3-13-inch-2024_1__3_1.png",
+      "https://cdn2.cellphones.com.vn/x/media/catalog/product/m/a/macbook-air-m3-13-inch-2024_4__3_1.png",
+      "https://cdn2.cellphones.com.vn/x/media/catalog/product/m/a/macbook-air-m3-13-inch-2024_5__3_1.png",
+      "https://cdn2.cellphones.com.vn/x/media/catalog/product/m/a/macbook-air-m3-13-inch-2024_8__4.png",
+      "https://cdn2.cellphones.com.vn/x/media/catalog/product/m/a/macbook-air-m3-13-inch-2024_2__3_1.png"
+    ]
+  },
+  {
+    "category": "catLaptopOffice",
+    "name": "Laptop ASUS Zenbook 14 OLED UX3405MA-PP151W 16GB/512GB",
+    "slug": "laptop-asus-zenbook-14-oled-ux3405ma-pp151w-16gb-512gb",
+    "brand": "ASUS",
+    "code": "UX3405",
+    "price": 25990000,
+    "salePrice": 21990000,
+    "description": "Màn hình OLED 3K hiển thị rõ chữ và hình ảnh trên thân máy gọn nhẹ.",
+    "attributes": {
+      "cpu": "Intel Core Ultra 5 125H",
+      "ram": "16GB",
+      "screen_size": "14 inch",
+      "storage": "512GB SSD",
+      "weight": "1.2 kg"
+    },
+    "colors": [],
+    "images": [
+      "https://cdn2.cellphones.com.vn/x/media/catalog/product/a/s/asus-zenbook-14-oled-ux3405ma-ultra-5-pp151w-3.jpg",
+      "https://cdn2.cellphones.com.vn/x/media/catalog/product/a/s/asus-zenbook-14-oled-ux3405ma-ultra-5-pp151w-2.jpg",
+      "https://cdn2.cellphones.com.vn/x/media/catalog/product/a/s/asus-zenbook-14-oled-ux3405ma-ultra-5-pp151w-1.jpg",
+      "https://cdn2.cellphones.com.vn/x/media/catalog/product/a/s/asus-zenbook-14-oled-ux3405ma-ultra-5-pp151w-5.jpg",
+      "https://cdn2.cellphones.com.vn/x/media/catalog/product/a/s/asus-zenbook-14-oled-ux3405ma-ultra-5-pp151w-4.jpg"
+    ]
+  },
+  {
+    "category": "catLaptopGaming",
+    "name": "Laptop ASUS TUF Gaming F15 FX506HC-HN144W 8GB/512GB",
+    "slug": "laptop-asus-tuf-gaming-f15-fx506hc-hn144w-8gb-512gb",
+    "brand": "ASUS",
+    "code": "FX506HC",
+    "price": 18990000,
+    "salePrice": 15490000,
+    "description": "Card đồ họa rời và màn hình Full HD 144Hz cho các tựa game thể thao điện tử.",
+    "attributes": {
+      "cpu": "Intel Core i5-11400H",
+      "ram": "8GB",
+      "screen_size": "15.6 inch",
+      "storage": "512GB SSD",
+      "vga": "NVIDIA GeForce RTX 3050",
+      "refresh_rate": "144Hz"
+    },
+    "colors": [],
+    "images": [
+      "https://cdn2.cellphones.com.vn/x/media/catalog/product/_/0/_0001_21163_laptop_asus_tuf_gaming_f15_2_.jpg",
+      "https://cdn2.cellphones.com.vn/x/media/catalog/product/_/0/_0008_21163_laptop_asus_tuf_gaming_f15.jpg",
+      "https://cdn2.cellphones.com.vn/x/media/catalog/product/_/0/_0000_21163_laptop_asus_tuf_gaming_f15_1_.jpg",
+      "https://cdn2.cellphones.com.vn/x/media/catalog/product/_/0/_0004_21163_laptop_asus_tuf_gaming_f15_5_.jpg",
+      "https://cdn2.cellphones.com.vn/x/media/catalog/product/_/0/_0002_21163_laptop_asus_tuf_gaming_f15_3_.jpg"
+    ]
+  },
+  {
+    "category": "catLaptopGaming",
+    "name": "Laptop Lenovo Legion 5 15IRX9 83JJ000FVN 24GB/512GB",
+    "slug": "laptop-lenovo-legion-5-15irx9-83jj000fvn-24gb-512gb",
+    "brand": "Lenovo",
+    "code": "LEGION5",
+    "price": 34990000,
+    "salePrice": 29990000,
+    "description": "Bộ nhớ 24GB hỗ trợ chạy game cùng các ứng dụng ghi hình và trò chuyện.",
+    "attributes": {
+      "cpu": "Intel Core i7-13650HX",
+      "ram": "24GB",
+      "screen_size": "15.6 inch",
+      "storage": "512GB SSD",
+      "vga": "NVIDIA GeForce RTX 4060",
+      "refresh_rate": "144Hz"
+    },
+    "colors": [],
+    "images": [
+      "https://cdn2.cellphones.com.vn/x/media/catalog/product/t/e/text_ng_n_32__7_10.png",
+      "https://cdn2.cellphones.com.vn/x/media/catalog/product/t/e/text_ng_n_34__7_12.png",
+      "https://cdn2.cellphones.com.vn/x/media/catalog/product/t/e/text_ng_n_26__6_15.png",
+      "https://cdn2.cellphones.com.vn/x/media/catalog/product/t/e/text_ng_n_33__9_8.png",
+      "https://cdn2.cellphones.com.vn/x/media/catalog/product/l/a/laptop_lenovo_legion_5_15irx9_83jj000fvn_-_2.png"
+    ]
+  },
+  {
+    "category": "catLaptopGaming",
+    "name": "Laptop MSI Thin 15 B13VE-2824VN 16GB/512GB",
+    "slug": "laptop-msi-thin-15-b13ve-2824vn-16gb-512gb",
+    "brand": "MSI",
+    "code": "THIN15",
+    "price": 22490000,
+    "salePrice": 18490000,
+    "description": "GPU GeForce RTX 4050 hỗ trợ DLSS và tăng tốc xử lý video.",
+    "attributes": {
+      "cpu": "Intel Core i5-13420H",
+      "ram": "16GB",
+      "screen_size": "15.6 inch",
+      "storage": "512GB SSD",
+      "vga": "NVIDIA GeForce RTX 4050",
+      "refresh_rate": "144Hz"
+    },
+    "colors": [],
+    "images": [
+      "https://cdn2.cellphones.com.vn/x/media/catalog/product/t/e/text_ng_n_13__7_6.png",
+      "https://cdn2.cellphones.com.vn/x/media/catalog/product/t/e/text_ng_n_12__6_7.png",
+      "https://cdn2.cellphones.com.vn/x/media/catalog/product/t/e/text_ng_n_16__6_117.png",
+      "https://cdn2.cellphones.com.vn/x/media/catalog/product/t/e/text_ng_n_15__7_152.png",
+      "https://cdn2.cellphones.com.vn/x/media/catalog/product/l/a/laptop_msi_gaming_thin_15_b13ve-2824vn_-_2.png"
+    ]
+  },
+  {
+    "category": "catAudio",
+    "name": "Tai nghe Apple AirPods Pro 2 USB-C",
+    "slug": "tai-nghe-apple-airpods-pro-2-usb-c",
+    "brand": "Apple",
+    "code": "APP2C",
+    "price": 6190000,
+    "salePrice": 4890000,
+    "description": "Chống ồn chủ động và chế độ xuyên âm, kèm hộp sạc USB-C.",
+    "attributes": {
+      "audio_type": "Tai nghe nhét tai",
+      "connection_type": "Bluetooth",
+      "battery_life": "6 giờ",
+      "anc": "Có"
+    },
+    "colors": [],
+    "images": [
+      "https://cdn2.cellphones.com.vn/x/media/catalog/product/a/i/airpods_pro_2_sep24_pdp_image_position_1__vn-vi.jpg",
+      "https://cdn2.cellphones.com.vn/x/media/catalog/product/a/i/airpods_pro_2_sep24_pdp_image_position_2__vn-vi.jpg",
+      "https://cdn2.cellphones.com.vn/x/media/catalog/product/a/i/airpods_pro_2_sep24_pdp_image_position_4__vn-vi.jpg",
+      "https://cdn2.cellphones.com.vn/x/media/catalog/product/a/i/airpods_pro_2_sep24_pdp_image_position_5__vn-vi.jpg",
+      "https://cdn2.cellphones.com.vn/x/media/catalog/product/a/i/airpods_pro_2_sep24_pdp_image_position_6__vn-vi.jpg"
+    ]
+  },
+  {
+    "category": "catAudio",
+    "name": "Tai nghe Apple AirPods 4 ANC",
+    "slug": "tai-nghe-apple-airpods-4-anc",
+    "brand": "Apple",
+    "code": "AP4ANC",
+    "price": 4790000,
+    "salePrice": 3990000,
+    "description": "Thiết kế không nút silicon, hỗ trợ chống ồn chủ động và âm thanh thích ứng.",
+    "attributes": {
+      "audio_type": "Tai nghe mở",
+      "connection_type": "Bluetooth",
+      "battery_life": "4 giờ",
+      "anc": "Có"
+    },
+    "colors": [],
+    "images": [
+      "https://cdn2.cellphones.com.vn/x/media/catalog/product/a/i/airpods-4-chong-on-1.png",
+      "https://cdn2.cellphones.com.vn/x/media/catalog/product/a/i/airpods-4-chong-on-2.png",
+      "https://cdn2.cellphones.com.vn/x/media/catalog/product/a/i/airpods-4-chong-on-3.png",
+      "https://cdn2.cellphones.com.vn/x/media/catalog/product/a/i/airpods-4-chong-on-4.png",
+      "https://cdn2.cellphones.com.vn/x/media/catalog/product/a/i/airpods-4-chong-on-5.png"
+    ]
+  },
+  {
+    "category": "catAudio",
+    "name": "Tai nghe Sony WH-1000XM6",
+    "slug": "tai-nghe-sony-wh-1000xm6",
+    "brand": "Sony",
+    "code": "WHXM6",
+    "price": 11990000,
+    "salePrice": 10490000,
+    "description": "Đệm tai ôm kín và thiết kế có thể gập gọn để mang đi xa.",
+    "attributes": {
+      "audio_type": "Tai nghe chụp tai",
+      "connection_type": "Bluetooth",
+      "battery_life": "30 giờ",
+      "anc": "Có"
+    },
+    "colors": [
+      "Bạc",
+      "Xanh",
+      "Đen"
+    ],
+    "images": [
+      "https://cdn2.cellphones.com.vn/x/media/catalog/product/s/o/sony-wh-1000xm6-11_1.jpg",
+      "https://cdn2.cellphones.com.vn/x/media/catalog/product/s/o/sony-wh-1000xm6-1_1.jpg",
+      "https://cdn2.cellphones.com.vn/x/media/catalog/product/s/o/sony-wh-1000xm6-6_2.jpg",
+      "https://cdn2.cellphones.com.vn/x/media/catalog/product/s/o/sony-wh-1000xm6-15.jpg",
+      "https://cdn2.cellphones.com.vn/x/media/catalog/product/s/o/sony-wh-1000xm6-16.jpg"
+    ]
+  },
+  {
+    "category": "catAudio",
+    "name": "Loa Bluetooth JBL Charge 5",
+    "slug": "loa-bluetooth-jbl-charge-5",
+    "brand": "JBL",
+    "code": "CHARGE5",
+    "price": 3990000,
+    "salePrice": 2990000,
+    "description": "Loa chống nước IP67 có thể dùng để sạc điện thoại qua cổng USB.",
+    "attributes": {
+      "audio_type": "Loa di động",
+      "connection_type": "Bluetooth",
+      "battery_life": "20 giờ",
+      "anc": "Không"
+    },
+    "colors": [
+      "Camo",
+      "Hồng",
+      "Đen"
+    ],
+    "images": [
+      "https://cdn2.cellphones.com.vn/x/media/catalog/product/l/o/loa-jbl-charge-5-camo-squad-4_2.jpg",
+      "https://cdn2.cellphones.com.vn/x/media/catalog/product/l/o/loa-jbl-charge-5-hong-pink-4_1.jpg",
+      "https://cdn2.cellphones.com.vn/x/media/catalog/product/l/o/loa-jbl-charge-5-den-black-4_1.jpg",
+      "https://cdn2.cellphones.com.vn/x/media/catalog/product/j/b/jbl_charge_5_2.png",
+      "https://cdn2.cellphones.com.vn/x/media/catalog/product/j/b/jbl_charge_5_3.png"
+    ]
+  },
+  {
+    "category": "catAudio",
+    "name": "Loa Bluetooth JBL Flip 7",
+    "slug": "loa-bluetooth-jbl-flip-7",
+    "brand": "JBL",
+    "code": "FLIP7",
+    "price": 3490000,
+    "salePrice": 2990000,
+    "description": "Loa nhỏ gọn với dây đeo tháo rời và hỗ trợ kết nối Auracast.",
+    "attributes": {
+      "audio_type": "Loa di động",
+      "connection_type": "Bluetooth",
+      "battery_life": "14 giờ",
+      "anc": "Không"
+    },
+    "colors": [
+      "Đen",
+      "Trắng",
+      "Xanh dương"
+    ],
+    "images": [
+      "https://cdn2.cellphones.com.vn/x/media/catalog/product/l/o/loa-bluetooth-jbl-flip-7_23__1.png",
+      "https://cdn2.cellphones.com.vn/x/media/catalog/product/l/o/loa-bluetooth-jbl-flip-7_11__1.png",
+      "https://cdn2.cellphones.com.vn/x/media/catalog/product/l/o/loa-bluetooth-jbl-flip-7_47__1.png",
+      "https://cdn2.cellphones.com.vn/x/media/catalog/product/j/b/jbl-flip-7-6.png",
+      "https://cdn2.cellphones.com.vn/x/media/catalog/product/j/b/jbl-flip-7-5.png"
+    ]
+  },
+  {
+    "category": "catAudio",
+    "name": "Tai nghe Sony WH-CH520",
+    "slug": "tai-nghe-sony-wh-ch520",
+    "brand": "Sony",
+    "code": "CH520",
+    "price": 1290000,
+    "salePrice": 990000,
+    "description": "Trọng lượng nhẹ, hỗ trợ kết nối đồng thời với hai thiết bị Bluetooth.",
+    "attributes": {
+      "audio_type": "Tai nghe áp tai",
+      "connection_type": "Bluetooth",
+      "battery_life": "50 giờ",
+      "anc": "Không"
+    },
+    "colors": [
+      "Đen",
+      "Kem",
+      "Xanh dương"
+    ],
+    "images": [
+      "https://cdn2.cellphones.com.vn/x/media/catalog/product/t/a/tai-nghe-chup-tai-sony-wh-ch520-11_1.png",
+      "https://cdn2.cellphones.com.vn/x/media/catalog/product/t/a/tai-nghe-chup-tai-sony-wh-ch520-9_1.png",
+      "https://cdn2.cellphones.com.vn/x/media/catalog/product/t/a/tai-nghe-chup-tai-sony-wh-ch520-10_1.png",
+      "https://cdn2.cellphones.com.vn/x/media/catalog/product/t/a/tai-nghe-chup-tai-sony-wh-ch520_1_.png",
+      "https://cdn2.cellphones.com.vn/x/media/catalog/product/t/a/tai-nghe-chup-tai-sony-wh-ch520_2.png"
+    ]
+  },
+  {
+    "category": "catGamingGear",
+    "name": "Chuột Logitech G304 LIGHTSPEED",
+    "slug": "chuot-logitech-g304-lightspeed",
+    "brand": "Logitech",
+    "code": "G304",
+    "price": 990000,
+    "salePrice": 690000,
+    "description": "Chuột chơi game không dây sử dụng cảm biến HERO và một viên pin AA.",
+    "attributes": {
+      "connection_type": "2.4GHz",
+      "dpi": "12000 DPI"
+    },
+    "colors": [
+      "Đen",
+      "Trắng"
+    ],
+    "images": [
+      "https://cdn2.cellphones.com.vn/x/media/catalog/product/t/_/t_i_xu_ng_36__1.png",
+      "https://cdn2.cellphones.com.vn/x/media/catalog/product/g/3/g304-wireless.png",
+      "https://cdn2.cellphones.com.vn/x/media/catalog/product/t/_/t_i_xu_ng_41__4.png",
+      "https://cdn2.cellphones.com.vn/x/media/catalog/product/c/h/chuot-gaming-khong-day-logitech-g304-lightspeed_1_.png",
+      "https://cdn2.cellphones.com.vn/x/media/catalog/product/c/h/chuot-gaming-khong-day-logitech-g304-lightspeed_3.png"
+    ]
+  },
+  {
+    "category": "catGamingGear",
+    "name": "Chuột Logitech G PRO X Superlight 2",
+    "slug": "chuot-logitech-g-pro-x-superlight-2",
+    "brand": "Logitech",
+    "code": "GPX2",
+    "price": 3790000,
+    "salePrice": 2990000,
+    "description": "Chuột chơi game trọng lượng nhẹ, sạc qua USB-C và dùng switch quang cơ.",
+    "attributes": {
+      "connection_type": "2.4GHz / USB-C",
+      "dpi": "32000 DPI"
+    },
+    "colors": [
+      "Đen",
+      "Trắng",
+      "Hồng"
+    ],
+    "images": [
+      "https://cdn2.cellphones.com.vn/x/media/catalog/product/c/h/chuot-gaming-logitech-pro-x-superlight-2-lightspeed-12_1.png",
+      "https://cdn2.cellphones.com.vn/x/media/catalog/product/c/h/chuot-gaming-logitech-pro-x-superlight-2-lightspeed-7_1.png",
+      "https://cdn2.cellphones.com.vn/x/media/catalog/product/c/h/chuot-gaming-logitech-pro-x-superlight-2-lightspeed-2_1.png",
+      "https://cdn2.cellphones.com.vn/x/media/catalog/product/c/h/chuot-gaming-logitech-pro-x-superlight-2-lightspeed-13.png",
+      "https://cdn2.cellphones.com.vn/x/media/catalog/product/c/h/chuot-gaming-logitech-pro-x-superlight-2-lightspeed-14.png"
+    ]
+  },
+  {
+    "category": "catGamingGear",
+    "name": "Chuột Logitech Pebble Mouse 2 M350s",
+    "slug": "chuot-logitech-pebble-mouse-2-m350s",
+    "brand": "Logitech",
+    "code": "M350S",
+    "price": 690000,
+    "salePrice": 490000,
+    "description": "Chuột dáng mỏng có nút bấm êm, chuyển đổi giữa ba thiết bị.",
+    "attributes": {
+      "connection_type": "Bluetooth",
+      "dpi": "4000 DPI"
+    },
+    "colors": [
+      "Đen",
+      "Hồng",
+      "Trắng"
+    ],
+    "images": [
+      "https://cdn2.cellphones.com.vn/x/media/catalog/product/c/h/chuot-khong-day-bluetooth-logitech-pebble-m350s-1_1.png",
+      "https://cdn2.cellphones.com.vn/x/media/catalog/product/c/h/chuot-khong-day-bluetooth-logitech-pebble-m350s-4_1.png",
+      "https://cdn2.cellphones.com.vn/x/media/catalog/product/c/h/chuot-khong-day-bluetooth-logitech-pebble-m350s-9_1.png",
+      "https://cdn2.cellphones.com.vn/x/media/catalog/product/c/h/chuot-khong-day-bluetooth-logitech-pebble-m350s-2.png",
+      "https://cdn2.cellphones.com.vn/x/media/catalog/product/c/h/chuot-khong-day-bluetooth-logitech-pebble-m350s-3.png"
+    ]
+  },
+  {
+    "category": "catGamingGear",
+    "name": "Chuột Razer DeathAdder Essential",
+    "slug": "chuot-razer-deathadder-essential",
+    "brand": "Razer",
+    "code": "DAESS",
+    "price": 690000,
+    "salePrice": 390000,
+    "description": "Chuột có dây với dáng công thái học cho tay phải và năm nút lập trình.",
+    "attributes": {
+      "connection_type": "USB",
+      "dpi": "6400 DPI"
+    },
+    "colors": [
+      "Trắng",
+      "Đen"
+    ],
+    "images": [
+      "https://cdn2.cellphones.com.vn/x/media/catalog/product/_/0/_0000_screenshot_2021-06-22_084125_bc9.jpg",
+      "https://cdn2.cellphones.com.vn/x/media/catalog/product/_/0/_0003_screenshot_1.jpg",
+      "https://cdn2.cellphones.com.vn/x/media/catalog/product/_/0/_0000_screenshot_1__1.jpg",
+      "https://cdn2.cellphones.com.vn/x/media/catalog/product/_/0/_0001_screenshot_2_.jpg"
+    ]
+  },
+  {
+    "category": "catGamingGear",
+    "name": "Bàn phím Logitech Pebble Keys 2 K380s",
+    "slug": "ban-phim-logitech-pebble-keys-2-k380s",
+    "brand": "Logitech",
+    "code": "K380S",
+    "price": 1090000,
+    "salePrice": 849000,
+    "description": "Bàn phím nhỏ gọn với phím tròn và ba nút chuyển thiết bị nhanh.",
+    "attributes": {
+      "connection_type": "Bluetooth",
+      "switch_type": "Cắt kéo"
+    },
+    "colors": [
+      "Đen",
+      "Hồng",
+      "Trắng"
+    ],
+    "images": [
+      "https://cdn2.cellphones.com.vn/x/media/catalog/product/b/a/ban-phim-bluetooth-logitech-pebble-k380s-8_1.png",
+      "https://cdn2.cellphones.com.vn/x/media/catalog/product/b/a/ban-phim-bluetooth-logitech-pebble-k380s-2_1.png",
+      "https://cdn2.cellphones.com.vn/x/media/catalog/product/b/a/ban-phim-bluetooth-logitech-pebble-k380s-6_1.png",
+      "https://cdn2.cellphones.com.vn/x/media/catalog/product/f/r/frame_379_-_2025-05-16t155857.789.png",
+      "https://cdn2.cellphones.com.vn/x/media/catalog/product/f/r/frame_379_-_2025-05-16t155840.665.png"
+    ]
+  },
+  {
+    "category": "catMonitors",
+    "name": "Màn hình Xiaomi Gaming Monitor G27i 27 inch 165Hz",
+    "slug": "man-hinh-xiaomi-gaming-monitor-g27i-27-inch-165hz",
+    "brand": "Xiaomi",
+    "code": "G27I",
+    "price": 3990000,
+    "salePrice": 3190000,
+    "description": "Màn hình chơi game với tốc độ quét cao và góc nhìn rộng.",
+    "attributes": {
+      "screen_size": "27 inch",
+      "resolution": "Full HD",
+      "panel_type": "IPS",
+      "refresh_rate": "165Hz"
+    },
+    "colors": [],
+    "images": [
+      "https://cdn2.cellphones.com.vn/x/media/catalog/product/m/a/man-hinh-gaming-xiaomi-g27i-ela5375eu-27-inch.jpg",
+      "https://cdn2.cellphones.com.vn/x/media/catalog/product/t/e/text_ng_n_3__9_71.png",
+      "https://cdn2.cellphones.com.vn/x/media/catalog/product/t/e/text_ng_n_5__11_51.png",
+      "https://cdn2.cellphones.com.vn/x/media/catalog/product/m/_/m_n_h_nh_gaming_xiaomi_27_inch_g27i_ela5375eu_-_1.png"
+    ]
+  },
+  {
+    "category": "catMonitors",
+    "name": "Màn hình Dell P2425H 23.8 inch 100Hz",
+    "slug": "man-hinh-dell-p2425h-23-8-inch-100hz",
+    "brand": "Dell",
+    "code": "P2425H",
+    "price": 4690000,
+    "salePrice": 3990000,
+    "description": "Chân đế điều chỉnh độ cao và xoay dọc tiện cho đọc tài liệu.",
+    "attributes": {
+      "screen_size": "23.8 inch",
+      "resolution": "Full HD",
+      "panel_type": "IPS",
+      "refresh_rate": "100Hz"
+    },
+    "colors": [],
+    "images": [
+      "https://cdn2.cellphones.com.vn/x/media/catalog/product/t/e/text_ng_n_54__3_15.png",
+      "https://cdn2.cellphones.com.vn/x/media/catalog/product/t/e/text_ng_n_53__3_18.png",
+      "https://cdn2.cellphones.com.vn/x/media/catalog/product/t/e/text_ng_n_59__2_4.png",
+      "https://cdn2.cellphones.com.vn/x/media/catalog/product/t/e/text_ng_n_55__2_21.png",
+      "https://cdn2.cellphones.com.vn/x/media/catalog/product/t/e/text_ng_n_57__1_17.png"
+    ]
+  },
+  {
+    "category": "catMonitors",
+    "name": "Màn hình LG 24MR400-B 23.8 inch 100Hz",
+    "slug": "man-hinh-lg-24mr400-b-23-8-inch-100hz",
+    "brand": "LG",
+    "code": "LG24MR",
+    "price": 2590000,
+    "salePrice": 2190000,
+    "description": "Màn hình viền mỏng hỗ trợ AMD FreeSync cho công việc và giải trí.",
+    "attributes": {
+      "screen_size": "23.8 inch",
+      "resolution": "Full HD",
+      "panel_type": "IPS",
+      "refresh_rate": "100Hz"
+    },
+    "colors": [],
+    "images": [
+      "https://cdn2.cellphones.com.vn/x/media/catalog/product/s/s/ssss_3__24.png",
+      "https://cdn2.cellphones.com.vn/x/media/catalog/product/s/s/ssss_6__18.png",
+      "https://cdn2.cellphones.com.vn/x/media/catalog/product/s/s/ssss_5__22.png",
+      "https://cdn2.cellphones.com.vn/x/media/catalog/product/s/s/ssss_4__24.png",
+      "https://cdn2.cellphones.com.vn/x/media/catalog/product/m/_/m_n_h_nh_v_n_ph_ng_lg_24mr400-b_24_inch_-_2.png"
+    ]
+  },
+  {
+    "category": "catMonitors",
+    "name": "Màn hình Samsung Odyssey OLED G5 G50SF 27 inch 180Hz",
+    "slug": "man-hinh-samsung-odyssey-oled-g5-g50sf-27-inch-180hz",
+    "brand": "Samsung",
+    "code": "G50SF",
+    "price": 14990000,
+    "salePrice": 11990000,
+    "description": "Tấm nền OLED độ phân giải QHD cho độ tương phản cao khi chơi game.",
+    "attributes": {
+      "screen_size": "27 inch",
+      "resolution": "QHD",
+      "panel_type": "OLED",
+      "refresh_rate": "180Hz"
+    },
+    "colors": [],
+    "images": [
+      "https://cdn2.cellphones.com.vn/x/media/catalog/product/s/s/ssss_2_14.png",
+      "https://cdn2.cellphones.com.vn/x/media/catalog/product/s/s/ssss_1__1_11.png",
+      "https://cdn2.cellphones.com.vn/x/media/catalog/product/s/s/ssss_2__1_9.png",
+      "https://cdn2.cellphones.com.vn/x/media/catalog/product/s/s/ssss_6__72.png",
+      "https://cdn2.cellphones.com.vn/x/media/catalog/product/s/s/ssss_7__62.png"
+    ]
+  },
+  {
+    "category": "catAudio",
+    "name": "Tai nghe Sony ULT WEAR WH-ULT900N",
+    "slug": "tai-nghe-sony-ult-wear-wh-ult900n",
+    "brand": "Sony",
+    "code": "ULT900",
+    "price": 4490000,
+    "salePrice": 3490000,
+    "description": "Nút ULT chuyển nhanh giữa các mức tăng âm trầm, hỗ trợ chống ồn chủ động.",
+    "attributes": {
+      "audio_type": "Tai nghe chụp tai",
+      "connection_type": "Bluetooth",
+      "battery_life": "30 giờ",
+      "anc": "Có"
+    },
+    "colors": [
+      "Đen",
+      "Trắng",
+      "Xám"
+    ],
+    "images": [
+      "https://cdn2.cellphones.com.vn/x/media/catalog/product/t/a/tai-nghe-chup-tai-sony-wh-ult900n_13__1.png",
+      "https://cdn2.cellphones.com.vn/x/media/catalog/product/t/a/tai-nghe-chup-tai-sony-wh-ult900n_22__1.png",
+      "https://cdn2.cellphones.com.vn/x/media/catalog/product/t/a/tai-nghe-chup-tai-sony-wh-ult900n_18__1.png",
+      "https://cdn2.cellphones.com.vn/x/media/catalog/product/t/a/tai-nghe-chup-tai-sony-wh-ult900n_3_.png",
+      "https://cdn2.cellphones.com.vn/x/media/catalog/product/t/a/tai-nghe-chup-tai-sony-wh-ult900n_2_.png"
+    ]
+  },
+  {
+    "category": "catAudio",
+    "name": "Tai nghe Samsung Galaxy Buds3 Pro",
+    "slug": "tai-nghe-samsung-galaxy-buds3-pro",
+    "brand": "Samsung",
+    "code": "BUDS3P",
+    "price": 5490000,
+    "salePrice": 3790000,
+    "description": "Tai nghe không dây có chống ồn thích ứng và điều khiển trên thân tai.",
+    "attributes": {
+      "audio_type": "Tai nghe nhét tai",
+      "connection_type": "Bluetooth",
+      "battery_life": "6 giờ",
+      "anc": "Có"
+    },
+    "colors": [
+      "Trắng",
+      "Xám"
+    ],
+    "images": [
+      "https://cdn2.cellphones.com.vn/x/media/catalog/product/t/a/tai-nghe-samsung-galaxy-buds-3-pro_20__1.png",
+      "https://cdn2.cellphones.com.vn/x/media/catalog/product/t/a/tai-nghe-samsung-galaxy-buds-3-pro_9__1.png",
+      "https://cdn2.cellphones.com.vn/x/media/catalog/product/t/a/tai-nghe-samsung-galaxy-buds-3-pro_12_.png",
+      "https://cdn2.cellphones.com.vn/x/media/catalog/product/t/a/tai-nghe-samsung-galaxy-buds-3-pro_13_.png",
+      "https://cdn2.cellphones.com.vn/x/media/catalog/product/t/a/tai-nghe-samsung-galaxy-buds-3-pro_14_.png"
+    ]
+  },
+  {
+    "category": "catAndroid",
+    "name": "Samsung Galaxy S24 FE 5G 128GB",
+    "slug": "samsung-galaxy-s24-fe-5g-128gb",
+    "brand": "Samsung",
+    "code": "S24FE",
+    "price": 16990000,
+    "salePrice": 11990000,
+    "description": "Camera tele hỗ trợ zoom quang 3x và màn hình Dynamic AMOLED 2X.",
+    "attributes": {
+      "screen_size": "6.7 inch",
+      "storage": "128GB",
+      "ram": "8GB",
+      "chipset": "Exynos 2400e",
+      "camera": "50MP"
+    },
+    "colors": [
+      "Đen",
+      "Xám",
+      "Xanh dương"
+    ],
+    "images": [
+      "https://cdn2.cellphones.com.vn/x/media/catalog/product/s/a/samsung-s24-fe-den.jpg",
+      "https://cdn2.cellphones.com.vn/x/media/catalog/product/s/a/samsung-s24-fe-xam.jpg",
+      "https://cdn2.cellphones.com.vn/x/media/catalog/product/s/a/samsung-s24-fe-xd.jpg",
+      "https://cdn2.cellphones.com.vn/x/media/catalog/product/2/_/2_1__1_2.png",
+      "https://cdn2.cellphones.com.vn/x/media/catalog/product/2/_/2_2__1_2.png"
+    ]
+  },
+  {
+    "category": "catAndroid",
+    "name": "Samsung Galaxy A36 5G 128GB",
+    "slug": "samsung-galaxy-a36-5g-128gb",
+    "brand": "Samsung",
+    "code": "A36",
+    "price": 8290000,
+    "salePrice": 6790000,
+    "description": "Màn hình Super AMOLED 120Hz và khả năng kháng nước, bụi IP67.",
+    "attributes": {
+      "screen_size": "6.7 inch",
+      "storage": "128GB",
+      "ram": "8GB",
+      "chipset": "Snapdragon 6 Gen 3",
+      "camera": "50MP"
+    },
+    "colors": [
+      "Đen",
+      "Tím",
+      "Xanh"
+    ],
+    "images": [
+      "https://cdn2.cellphones.com.vn/x/media/catalog/product/d/i/dien-thoai-samsung-galaxy-a36_2__1_3.png",
+      "https://cdn2.cellphones.com.vn/x/media/catalog/product/d/i/dien-thoai-samsung-galaxy-a36.2_1.png",
+      "https://cdn2.cellphones.com.vn/x/media/catalog/product/d/i/dien-thoai-samsung-galaxy-a36_1__1_2.png",
+      "https://cdn2.cellphones.com.vn/x/media/catalog/product/d/i/dien-thoai-samsung-galaxy-a36.2.png",
+      "https://cdn2.cellphones.com.vn/x/media/catalog/product/d/i/dien-thoai-samsung-galaxy-a36_12_.png"
+    ]
+  }
+]

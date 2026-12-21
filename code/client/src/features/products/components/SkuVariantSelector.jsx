@@ -1,71 +1,44 @@
-export const SkuVariantSelector = ({
-  options = [],
-  selectedOptions = {},
-  skus = [],
-  onSelectOption,
-}) => {
-  const colorDots = {
-    Bạc: 'bg-slate-300',
-    'Xanh đêm': 'bg-slate-800',
-    'Ánh sao': 'bg-amber-100 border border-amber-300',
-    'Xám Platinum': 'bg-slate-400',
-    'Trắng Eclipse': 'bg-white border border-slate-300',
-    'Tidal Teal': 'bg-teal-700',
-  };
+import { Check } from 'lucide-react';
+import { formatVND } from '../../../utils/formatters.js';
+import { variantForOption } from '../utils/variant.js';
 
+export default function SkuVariantSelector({ options, selectedOptions, skus, onSelectSku }) {
   return (
     <div className="space-y-4 my-4">
-      {options.map((opt) => (
-        <div key={opt.name} className="flex flex-col gap-2">
-          <span className="text-xs font-bold text-slate-800">
-            {opt.name}: <span className="text-blue-600 font-semibold">{selectedOptions[opt.name] || opt.values[0]}</span>
-          </span>
-          <div className="flex flex-wrap gap-2.5">
-            {opt.values.map((val) => {
-              const isSelected = (selectedOptions[opt.name] || opt.values[0]) === val;
-              const dotClass = colorDots[val];
-
-              // Kiểm tra xem giá trị này có tồn tại trong bất kỳ SKU khả thi nào với các tùy chọn đã chọn khác không
-              const isAvailableWithSelection = skus.length === 0 || skus.some((s) => {
-                if (!s.options) return false;
-                if (s.options[opt.name] !== val) return false;
-                return Object.entries(selectedOptions).every(([k, v]) => {
-                  if (k === opt.name) return true;
-                  return s.options[k] === v;
-                });
-              });
-
-              return (
-                <button
-                  key={val}
-                  type="button"
-                  onClick={() => onSelectOption(opt.name, val)}
-                  title={!isAvailableWithSelection ? 'Tổ hợp tùy chọn này hiện không có sẵn' : ''}
-                  className={`px-3.5 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer flex items-center gap-2 border ${
-                    isSelected
-                      ? isAvailableWithSelection
-                        ? 'border-blue-600 bg-blue-50/80 text-blue-700 shadow-xs'
-                        : 'border-amber-500 bg-amber-50 text-amber-700 shadow-xs ring-1 ring-amber-400'
-                      : !isAvailableWithSelection
-                      ? 'border-dashed border-slate-300 bg-slate-50 text-slate-400 opacity-60 hover:opacity-100 hover:border-slate-400'
-                      : 'border-slate-200 bg-white hover:bg-slate-50 text-slate-700'
-                  }`}
-                >
-                  {dotClass && (
-                    <span className={`w-3.5 h-3.5 rounded-full shrink-0 ${dotClass}`} />
-                  )}
-                  <span>{val}</span>
-                  {!isAvailableWithSelection && !isSelected && (
-                    <span className="text-[10px] text-slate-400 font-normal italic">(Không có)</span>
-                  )}
-                </button>
-              );
-            })}
-          </div>
-        </div>
-      ))}
+      {options.map(({ name, values, displayType }) => {
+        const color = displayType === 'color_picker' || /màu|color/i.test(name);
+        return (
+          <fieldset key={name}>
+            <legend className="mb-2 text-sm font-bold text-slate-800">{name}</legend>
+            <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+              {values.map((value) => {
+                const sku = variantForOption(skus, selectedOptions, name, value);
+                const selected = selectedOptions[name] === value;
+                return (
+                  <button
+                    key={value}
+                    type="button"
+                    disabled={!sku}
+                    aria-pressed={selected}
+                    onClick={() => onSelectSku(sku)}
+                    className={`relative flex items-center gap-2 rounded-xl border px-2 py-2 min-h-12 text-xs cursor-pointer transition-colors disabled:opacity-40 disabled:cursor-not-allowed focus-visible:outline-blue-600 ${color ? 'text-left' : 'justify-center'} ${selected ? 'border-blue-600 bg-blue-50/50 ring-1 ring-inset ring-blue-600' : 'border-slate-200 bg-white hover:border-blue-400'}`}
+                  >
+                    {color && sku?.images?.[0] && (
+                      <img src={sku.images[0]} alt="" className="size-9 shrink-0 object-contain rounded" />
+                    )}
+                    <span className="min-w-0">
+                      <span className="block font-semibold text-slate-900">{value}</span>
+                      {!sku && <span className="block text-[11px]">Không có bản này</span>}
+                      {color && sku && <span className="block text-[11px] text-slate-500">{formatVND(sku.salePrice || sku.price)}</span>}
+                    </span>
+                    {selected && <Check aria-hidden className="absolute top-0 right-0 size-4 p-0.5 rounded-tr-lg rounded-bl-lg bg-blue-600 text-white" />}
+                  </button>
+                );
+              })}
+            </div>
+          </fieldset>
+        );
+      })}
     </div>
   );
-};
-
-export default SkuVariantSelector;
+}

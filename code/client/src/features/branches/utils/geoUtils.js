@@ -64,36 +64,6 @@ export const calculateDistanceKm = (lat1, lon1, lat2, lon2) => {
 };
 
 /**
- * Format distance in human-friendly Vietnamese
- * @param {number|null} distanceKm
- * @returns {string}
- */
-export const formatDistance = (distanceKm) => {
-  if (distanceKm === null || distanceKm === undefined || isNaN(distanceKm)) {
-    return '';
-  }
-  if (distanceKm < 1) {
-    const meters = Math.round(distanceKm * 1000);
-    return `Cách bạn ~${meters}m`;
-  }
-  return `Cách bạn ~${distanceKm.toFixed(1)} km`;
-};
-
-/**
- * Estimate urban travel time by motorbike (average ~25 km/h in city)
- */
-export const estimateTravelTime = (distanceKm) => {
-  if (!distanceKm || isNaN(distanceKm)) return null;
-  const minutes = Math.max(3, Math.round((distanceKm / 25) * 60));
-  if (minutes < 60) {
-    return `~${minutes} phút đi xe`;
-  }
-  const hours = Math.floor(minutes / 60);
-  const remainingMins = minutes % 60;
-  return `~${hours}h ${remainingMins}p đi xe`;
-};
-
-/**
  * Build Google Maps Navigation URL for Turn-by-Turn directions
  */
 export const getGoogleMapsDirectionsUrl = ({ destLat, destLng, destAddress, userLat, userLng }) => {
