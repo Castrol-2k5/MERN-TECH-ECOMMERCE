@@ -35,7 +35,6 @@ import { resetAllPosOrders } from '../store/slices/posCartSlice.js';
 import {
   extractBranchCoordinates,
   calculateDistanceKm,
-  formatDistance,
   getGoogleMapsDirectionsUrl
 } from '../features/branches/utils/geoUtils.js';
 import categoryService from '../features/categories/services/categoryService.js';
@@ -550,12 +549,6 @@ export const StorefrontLayout = () => {
                           <div className="flex items-center justify-between gap-2">
                             <div className="flex items-center gap-2">
                               <span className="font-bold text-slate-900">{b.name}</span>
-                              {b.distanceKm !== null && (
-                                <span className="text-[10px] font-bold text-blue-700 bg-blue-100/70 px-2 py-0.5 rounded-md flex items-center gap-1">
-                                  <Navigation className="w-2.5 h-2.5 rotate-45" />
-                                  {formatDistance(b.distanceKm)}
-                                </span>
-                              )}
                             </div>
                             {isSelected && (
                               <span className="text-[10px] font-bold text-blue-600 bg-blue-100 px-2 py-0.5 rounded-full">

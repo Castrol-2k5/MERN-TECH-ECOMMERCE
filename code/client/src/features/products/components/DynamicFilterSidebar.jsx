@@ -1,4 +1,4 @@
-import { Filter, RotateCcw } from 'lucide-react';
+import { Filter } from 'lucide-react';
 
 const ATTRIBUTE_LABEL_MAP = {
   cpu: 'Vi xử lý (CPU)',
@@ -37,30 +37,6 @@ const PRICE_RANGE_OPTIONS = [
   'Trên 40 triệu',
 ];
 
-const FALLBACK_ATTR_GROUPS = [
-  {
-    key: 'cpu',
-    options: [
-      { value: 'Apple M4' },
-      { value: 'Intel Core Ultra' },
-      { value: 'AMD Ryzen 9' },
-      { value: 'Intel Core i7' },
-    ],
-  },
-  {
-    key: 'ram',
-    options: [{ value: '16GB' }, { value: '32GB' }],
-  },
-  {
-    key: 'storage',
-    options: [{ value: '256GB' }, { value: '512GB' }, { value: '1TB' }],
-  },
-  {
-    key: 'vga',
-    options: [{ value: 'RTX 5060' }, { value: 'RTX 4050' }, { value: 'GPU 10 lõi' }],
-  },
-];
-
 export const DynamicFilterSidebar = ({
   selectedFilters = {},
   onFilterChange,
@@ -68,11 +44,6 @@ export const DynamicFilterSidebar = ({
   availableBrands = [],
   availableAttributes = [],
 }) => {
-  const attributeGroups =
-    Array.isArray(availableAttributes) && availableAttributes.length > 0
-      ? availableAttributes
-      : FALLBACK_ATTR_GROUPS;
-
   const handleCheckboxToggle = (groupKey, value) => {
     const currentList = selectedFilters[groupKey] || [];
     const exists = currentList.includes(value);
@@ -92,9 +63,9 @@ export const DynamicFilterSidebar = ({
   );
 
   return (
-    <aside className="w-full lg:w-64 bg-white rounded-2xl border border-slate-200/80 p-5 shrink-0 h-fit sticky top-28 shadow-xs">
-      <div className="flex items-center justify-between pb-4 border-b border-slate-100 mb-4">
-        <div className="flex items-center gap-2">
+    <aside className="w-full lg:w-64 bg-white rounded-2xl border border-slate-200/80 px-4 py-5 shrink-0 h-fit lg:sticky lg:top-28 shadow-xs">
+      <div className="flex items-center justify-between whitespace-nowrap gap-2 pb-4 border-b border-slate-100 mb-4">
+        <div className="flex items-center gap-1.5">
           <Filter className="w-4 h-4 text-blue-600" />
           <h3 className="font-bold text-slate-900 text-sm">Bộ lọc thông số</h3>
           {totalActiveFilters > 0 && (
@@ -106,9 +77,8 @@ export const DynamicFilterSidebar = ({
         {totalActiveFilters > 0 && (
           <button
             onClick={onResetFilters}
-            className="text-xs text-blue-600 hover:text-blue-700 font-semibold flex items-center gap-1 cursor-pointer transition-colors"
+            className="text-xs text-blue-600 hover:text-blue-700 font-semibold hover:underline cursor-pointer transition-colors"
           >
-            <RotateCcw className="w-3 h-3" />
             <span>Xóa tất cả</span>
           </button>
         )}
@@ -120,7 +90,7 @@ export const DynamicFilterSidebar = ({
           <h4 className="font-bold text-xs text-slate-800 uppercase tracking-wider mb-2.5">
             Hãng sản xuất
           </h4>
-          <div className="space-y-1.5 max-h-48 overflow-y-auto scrollbar-thin">
+          <div className="-ml-1 pl-1 space-y-1.5 max-h-44 overflow-y-auto scrollbar-thin">
             {availableBrands.length === 0 ? (
               <p className="text-xs text-slate-400 py-1 italic">Không có thương hiệu phù hợp</p>
             ) : (
@@ -138,7 +108,7 @@ export const DynamicFilterSidebar = ({
                       type="checkbox"
                       checked={isChecked}
                       onChange={() => handleCheckboxToggle('brand', brandName)}
-                      className="w-4 h-4 rounded text-blue-600 border-slate-300 focus:ring-blue-500 cursor-pointer"
+                      className="w-4 h-4 shrink-0 rounded text-blue-600 border-slate-300 focus:ring-blue-500 cursor-pointer"
                     />
                     <span className={isChecked ? 'font-bold text-blue-600' : ''}>
                       {brandName} {count !== null ? `(${count})` : ''}
@@ -179,12 +149,12 @@ export const DynamicFilterSidebar = ({
         </div>
 
         {/* 3. Dynamic Technical Attributes extracted from Category / DB */}
-        {attributeGroups.map((group) => (
+        {availableAttributes.map((group) => (
           <div key={group.key} className="pt-4">
             <h4 className="font-bold text-xs text-slate-800 uppercase tracking-wider mb-2.5">
               {formatAttrLabel(group.key)}
             </h4>
-            <div className="space-y-1.5 max-h-48 overflow-y-auto scrollbar-thin">
+            <div className="-ml-1 pl-1 space-y-1.5 max-h-44 overflow-y-auto scrollbar-thin">
               {(group.options || []).map((optItem) => {
                 const optVal = typeof optItem === 'string' ? optItem : optItem.value;
                 const optCount =

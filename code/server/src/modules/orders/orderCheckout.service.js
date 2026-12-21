@@ -78,7 +78,11 @@ export class OrderCheckoutService {
 
         await order.save({ session });
         if (order.orderType === ORDER_TYPES.B2C_ONLINE && order.customerId) {
-          await Cart.deleteOne({ customerId: order.customerId }, { session });
+          await Cart.updateOne(
+            { customerId: order.customerId },
+            { $pull: { items: { productSkuId: { $in: order.items.map((item) => item.productSkuId) } } } },
+            { session }
+          );
         }
         if (quote.applied && order.orderType === ORDER_TYPES.POS_STORE) {
           await PromotionService.commit(order._id, session);

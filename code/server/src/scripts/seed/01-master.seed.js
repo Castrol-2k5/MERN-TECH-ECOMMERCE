@@ -4,6 +4,9 @@ import { User, USER_ROLES } from '../../modules/users/user.model.js';
 import { Category } from '../../modules/categories/category.model.js';
 import { Product } from '../../modules/products/product.model.js';
 import { Vendor } from '../../modules/procurement/vendor.model.js';
+import { buildExpandedProducts } from './catalog-expansion.data.js';
+import { additionalLaptopSkus } from './laptopVariants.js';
+import { buildStorefrontProducts } from './storefrontCatalog.js';
 import { Promotion } from '../../modules/promotions/promotion.model.js';
 import { LOYALTY_PROGRAM_ID, LoyaltyProgram, LoyaltyReward } from '../../modules/loyalty/loyalty.model.js';
 
@@ -538,7 +541,13 @@ export async function seedMasterData() {
       isSerialManaged: true,
       isActive: true,
       description: 'Đỉnh cao sức mạnh đồ họa chuyên nghiệp với chip Apple M3 Max, màn hình Liquid Retina XDR 120Hz.',
-      images: ['https://images.unsplash.com/photo-1517336714731-489689fd1ca8'],
+      images: [
+        'https://cdn2.cellphones.com.vn/x/media/catalog/product/m/a/macbook-pro-16-inch-m3-pro-2023-36gb-512gb_1__2.png',
+        'https://cdn2.cellphones.com.vn/x/media/catalog/product/m/a/macbook-pro-16-inch-m3-pro-2023-36gb-512gb_2__2.png',
+        'https://cdn2.cellphones.com.vn/x/media/catalog/product/m/a/macbook-pro-16-inch-m3-max-2023_1_.png',
+        'https://cdn2.cellphones.com.vn/x/media/catalog/product/m/a/macbook-pro-16-inch-m3-max-2023_4_.png',
+        'https://cdn2.cellphones.com.vn/x/media/catalog/product/m/a/macbook-pro-16-inch-m3-max-2023_5_.png'
+      ],
       attributes: [
         { key: 'cpu', value: 'Apple M3 Max 16-Core' },
         { key: 'ram', value: '36GB Unified' },
@@ -556,7 +565,7 @@ export async function seedMasterData() {
           sku: 'MBP16-M3MAX-36GB-SLV',
           price: 89990000,
           salePrice: 86990000,
-          images: ['https://images.unsplash.com/photo-1517336714731-489689fd1ca8'],
+          images: ['https://cdn2.cellphones.com.vn/x/media/catalog/product/m/a/macbook-pro-16-inch-m3-pro-2023-36gb-512gb_1__2.png'],
           optionValues: [
             { optionName: 'Dung lượng RAM', value: '36GB' },
             { optionName: 'Màu sắc', value: 'Silver' }
@@ -568,7 +577,7 @@ export async function seedMasterData() {
           sku: 'MBP16-M3MAX-48GB-BLK',
           price: 102990000,
           salePrice: 99990000,
-          images: ['https://images.unsplash.com/photo-1629654297299-c8506221ca97'],
+          images: ['https://cdn2.cellphones.com.vn/x/media/catalog/product/m/a/macbook-pro-16-inch-m3-pro-2023-36gb-512gb_2__2.png'],
           optionValues: [
             { optionName: 'Dung lượng RAM', value: '48GB' },
             { optionName: 'Màu sắc', value: 'Space Black' }
@@ -585,7 +594,13 @@ export async function seedMasterData() {
       isSerialManaged: true,
       isActive: true,
       description: 'Chiến binh gaming cấu hình đỉnh cao trang bị Intel Core i7-13650HX và card đồ họa RTX 4060 8GB.',
-      images: ['https://images.unsplash.com/photo-1593642632823-8f785ba67e45'],
+      images: [
+        'https://cdn2.cellphones.com.vn/x/media/catalog/product/t/e/text_ng_n_1__1_96_1_1.png',
+        'https://cdn2.cellphones.com.vn/x/media/catalog/product/t/e/text_ng_n_3__1_87_1_1.png',
+        'https://cdn2.cellphones.com.vn/x/media/catalog/product/t/e/text_ng_n_4__1_89_1_1.png',
+        'https://cdn2.cellphones.com.vn/x/media/catalog/product/t/e/text_ng_n_3_53_1_1.png',
+        'https://cdn2.cellphones.com.vn/x/media/catalog/product/t/e/text_ng_n_6__81_1_1.png'
+      ],
       attributes: [
         { key: 'cpu', value: 'Intel Core i7-13650HX' },
         { key: 'ram', value: '16GB DDR5' },
@@ -604,7 +619,7 @@ export async function seedMasterData() {
           sku: 'ROG-G16-16GB-GRY',
           price: 36990000,
           salePrice: 34990000,
-          images: ['https://images.unsplash.com/photo-1593642632823-8f785ba67e45'],
+          images: ['https://cdn2.cellphones.com.vn/x/media/catalog/product/t/e/text_ng_n_1__1_96_1_1.png'],
           optionValues: [
             { optionName: 'Dung lượng RAM', value: '16GB' },
             { optionName: 'Màu sắc', value: 'Eclipse Gray' }
@@ -616,7 +631,7 @@ export async function seedMasterData() {
           sku: 'ROG-G16-32GB-GRY',
           price: 41990000,
           salePrice: 39990000,
-          images: ['https://images.unsplash.com/photo-1593642632823-8f785ba67e45'],
+          images: ['https://cdn2.cellphones.com.vn/x/media/catalog/product/t/e/text_ng_n_3__1_87_1_1.png'],
           optionValues: [
             { optionName: 'Dung lượng RAM', value: '32GB' },
             { optionName: 'Màu sắc', value: 'Eclipse Gray' }
@@ -633,7 +648,13 @@ export async function seedMasterData() {
       isSerialManaged: true,
       isActive: true,
       description: 'Thiết kế nhôm nguyên khối tương lai siêu nhẹ 1.19kg, bàn phím vô cực và vi xử lý Intel Core Ultra AI.',
-      images: ['https://images.unsplash.com/photo-1588872657578-7efd1f1555ed'],
+      images: [
+        'https://product.hstatic.net/200000456405/product/48647_laptop_dell_xps_13_9340_71034922__2__6ab51dae91c04f3d8b248197c804438b.jpg',
+        'https://www.laptopvip.vn/images/detailed/38/notebook-xps-13-9340-t-oled-gy-gal-www.laptopvip.vn-1725936502.png',
+        'https://product.hstatic.net/200000456405/product/48647_laptop_dell_xps_13_9340_71034922__1__4b8c90933907438695379c3b520ede83.jpg',
+        'https://product.hstatic.net/200000456405/product/48647_laptop_dell_xps_13_9340_71034922__4__d336b24d5d804ee7be403a4442c4d4bb.jpg',
+        'https://product.hstatic.net/200000456405/product/48647_laptop_dell_xps_13_9340_71034922__3__8a4c8ce98fed421eb2d0fe524e930bec.jpg'
+      ],
       attributes: [
         { key: 'cpu', value: 'Intel Core Ultra 7 155H' },
         { key: 'ram', value: '16GB LPDDR5x' },
@@ -651,7 +672,7 @@ export async function seedMasterData() {
           sku: 'DELL-XPS13-16GB-PLT',
           price: 45990000,
           salePrice: 43990000,
-          images: ['https://images.unsplash.com/photo-1588872657578-7efd1f1555ed'],
+          images: ['https://product.hstatic.net/200000456405/product/48647_laptop_dell_xps_13_9340_71034922__2__6ab51dae91c04f3d8b248197c804438b.jpg'],
           optionValues: [
             { optionName: 'Dung lượng RAM', value: '16GB' },
             { optionName: 'Màu sắc', value: 'Platinum' }
@@ -663,7 +684,7 @@ export async function seedMasterData() {
           sku: 'DELL-XPS13-32GB-GRA',
           price: 52990000,
           salePrice: 49990000,
-          images: ['https://images.unsplash.com/photo-1588872657578-7efd1f1555ed'],
+          images: ['https://www.laptopvip.vn/images/detailed/38/notebook-xps-13-9340-t-oled-gy-gal-www.laptopvip.vn-1725936502.png'],
           optionValues: [
             { optionName: 'Dung lượng RAM', value: '32GB' },
             { optionName: 'Màu sắc', value: 'Graphite' }
@@ -680,7 +701,13 @@ export async function seedMasterData() {
       isSerialManaged: true,
       isActive: true,
       description: 'Chuẩn mực laptop doanh nhân toàn cầu với độ bền chuẩn quân sự MIL-STD 810H và bàn phím gõ êm ái.',
-      images: ['https://images.unsplash.com/photo-1541807084-5c52b6b3adef'],
+      images: [
+        'https://cdn2.cellphones.com.vn/x/media/catalog/product/t/e/text_ng_n_35__8_30.png',
+        'https://cdn2.cellphones.com.vn/x/media/catalog/product/l/a/laptop_lenovo_thinkpad_x1_carbon_gen_12_21kc008pvn_-_3.png',
+        'https://cdn2.cellphones.com.vn/x/media/catalog/product/l/a/laptop_lenovo_thinkpad_x1_carbon_gen_12_21kc008pvn_-_2.png',
+        'https://cdn2.cellphones.com.vn/x/media/catalog/product/t/e/text_ng_n_41__2_37.png',
+        'https://cdn2.cellphones.com.vn/x/media/catalog/product/t/e/text_ng_n_42__3_43.png'
+      ],
       attributes: [
         { key: 'cpu', value: 'Intel Core Ultra 7 155U' },
         { key: 'ram', value: '32GB LPDDR5x' },
@@ -698,7 +725,7 @@ export async function seedMasterData() {
           sku: 'THINKPAD-X1-32GB-BLK',
           price: 56990000,
           salePrice: 53990000,
-          images: ['https://images.unsplash.com/photo-1541807084-5c52b6b3adef'],
+          images: ['https://cdn2.cellphones.com.vn/x/media/catalog/product/t/e/text_ng_n_35__8_30.png'],
           optionValues: [
             { optionName: 'Cấu hình', value: '32GB/1TB' },
             { optionName: 'Màu sắc', value: 'Deep Black' }
@@ -715,7 +742,13 @@ export async function seedMasterData() {
       isSerialManaged: true,
       isActive: true,
       description: 'Quái thú tản nhiệt kim loại lỏng với card đồ họa RTX 4070/4080 sẵn sàng cân mọi tựa game AAA.',
-      images: ['https://images.unsplash.com/photo-1603302576837-37561b2e2302'],
+      images: [
+        'https://cdn2.cellphones.com.vn/x/media/catalog/product/p/r/product-04_1_17.png',
+        'https://cdn2.cellphones.com.vn/x/media/catalog/product/p/r/product-03_1_16.png',
+        'https://cdn2.cellphones.com.vn/x/media/catalog/product/p/r/product-01_1_15.png',
+        'https://cdn2.cellphones.com.vn/x/media/catalog/product/p/r/product-07_1_13.png',
+        'https://cdn2.cellphones.com.vn/x/media/catalog/product/p/r/product-09_39.png'
+      ],
       attributes: [
         { key: 'cpu', value: 'Intel Core i9-14900HX' },
         { key: 'ram', value: '16GB DDR5' },
@@ -733,7 +766,7 @@ export async function seedMasterData() {
           sku: 'PREDATOR-H16-4070-BLK',
           price: 49990000,
           salePrice: 46990000,
-          images: ['https://images.unsplash.com/photo-1603302576837-37561b2e2302'],
+          images: ['https://cdn2.cellphones.com.vn/x/media/catalog/product/p/r/product-04_1_17.png'],
           optionValues: [
             { optionName: 'Card đồ họa', value: 'RTX 4070' },
             { optionName: 'Màu sắc', value: 'Abyssal Black' }
@@ -745,7 +778,7 @@ export async function seedMasterData() {
           sku: 'PREDATOR-H16-4080-BLK',
           price: 59990000,
           salePrice: 56990000,
-          images: ['https://images.unsplash.com/photo-1603302576837-37561b2e2302'],
+          images: ['https://cdn2.cellphones.com.vn/x/media/catalog/product/p/r/product-03_1_16.png'],
           optionValues: [
             { optionName: 'Card đồ họa', value: 'RTX 4080' },
             { optionName: 'Màu sắc', value: 'Abyssal Black' }
@@ -764,7 +797,13 @@ export async function seedMasterData() {
       isSerialManaged: true,
       isActive: true,
       description: 'Siêu phẩm công nghệ đột phá với chip A18 Pro, nút điều khiển camera chuyên biệt và khung viền Titan Desert.',
-      images: ['https://images.unsplash.com/photo-1695048133142-1a20484d2569'],
+      images: [
+        'https://cdn2.cellphones.com.vn/x/media/catalog/product/i/p/iphone-16-pro-max-titan-sa-mac.png',
+        'https://cdn2.cellphones.com.vn/x/media/catalog/product/i/p/iphone-16-pro-max-titan-tu-nhien.png',
+        'https://cdn2.cellphones.com.vn/x/media/catalog/product/i/p/iphone-16-pro-max.png',
+        'https://cdn2.cellphones.com.vn/x/media/catalog/product/i/p/iphone-16-pro-max-2.png',
+        'https://cdn2.cellphones.com.vn/x/media/catalog/product/i/p/iphone-16-pro-max-3.png'
+      ],
       attributes: [
         { key: 'chipset', value: 'Apple A18 Pro 3nm' },
         { key: 'screen_size', value: '6.9 inch Super Retina XDR 120Hz' },
@@ -781,7 +820,7 @@ export async function seedMasterData() {
           sku: 'IP16PM-256GB-DESERT',
           price: 34990000,
           salePrice: 33490000,
-          images: ['https://images.unsplash.com/photo-1695048133142-1a20484d2569'],
+          images: ['https://cdn2.cellphones.com.vn/x/media/catalog/product/i/p/iphone-16-pro-max-titan-sa-mac.png'],
           optionValues: [
             { optionName: 'Màu sắc', value: 'Titan Sa Mạc' },
             { optionName: 'Bộ nhớ trong', value: '256GB' }
@@ -793,7 +832,7 @@ export async function seedMasterData() {
           sku: 'IP16PM-256GB-NAT',
           price: 34990000,
           salePrice: 33490000,
-          images: ['https://images.unsplash.com/photo-1695048133142-1a20484d2569'],
+          images: ['https://cdn2.cellphones.com.vn/x/media/catalog/product/i/p/iphone-16-pro-max-titan-tu-nhien.png'],
           optionValues: [
             { optionName: 'Màu sắc', value: 'Titan Tự Nhiên' },
             { optionName: 'Bộ nhớ trong', value: '256GB' }
@@ -810,7 +849,13 @@ export async function seedMasterData() {
       isSerialManaged: true,
       isActive: true,
       description: 'Dynamic Island thời thượng, camera chính 48MP và cổng kết nối USB-C tiện dụng.',
-      images: ['https://images.unsplash.com/photo-1592750475338-74b7b21085ab'],
+      images: [
+        'https://cdn2.cellphones.com.vn/x/media/catalog/product/i/p/iphone-15-128gb-xanh-duong.png',
+        'https://cdn2.cellphones.com.vn/x/media/catalog/product/i/p/iphone-15-hong.png',
+        'https://cdn2.cellphones.com.vn/x/media/catalog/product/i/p/iphone-15-plus_1__1.png',
+        'https://cdn2.cellphones.com.vn/x/media/catalog/product/v/n/vn_iphone_15_pink_pdp_image_position-2_design_2.jpg',
+        'https://cdn2.cellphones.com.vn/x/media/catalog/product/v/n/vn_iphone_15_pink_pdp_image_position-3_design_detail_2.jpg'
+      ],
       attributes: [
         { key: 'chipset', value: 'Apple A16 Bionic' },
         { key: 'screen_size', value: '6.1 inch Super Retina XDR' },
@@ -826,7 +871,7 @@ export async function seedMasterData() {
           sku: 'IP15-128GB-BLU',
           price: 19990000,
           salePrice: 18490000,
-          images: ['https://images.unsplash.com/photo-1592750475338-74b7b21085ab'],
+          images: ['https://cdn2.cellphones.com.vn/x/media/catalog/product/i/p/iphone-15-128gb-xanh-duong.png'],
           optionValues: [{ optionName: 'Màu sắc', value: 'Xanh Dương Pastel' }],
           isActive: true
         },
@@ -835,7 +880,7 @@ export async function seedMasterData() {
           sku: 'IP15-128GB-PNK',
           price: 19990000,
           salePrice: 18490000,
-          images: ['https://images.unsplash.com/photo-1592750475338-74b7b21085ab'],
+          images: ['https://cdn2.cellphones.com.vn/x/media/catalog/product/i/p/iphone-15-hong.png'],
           optionValues: [{ optionName: 'Màu sắc', value: 'Hồng Pastel' }],
           isActive: true
         }
@@ -849,7 +894,13 @@ export async function seedMasterData() {
       isSerialManaged: true,
       isActive: true,
       description: 'Quyền năng Galaxy AI đỉnh cao, bút S-Pen tích hợp và camera cảm biến 200MP siêu zoom.',
-      images: ['https://images.unsplash.com/photo-1610945265064-0e34e5519bbf'],
+      images: [
+        'https://cdn2.cellphones.com.vn/x/media/catalog/product/g/a/galaxy-s24-ultra-xam_1_3.png',
+        'https://cdn2.cellphones.com.vn/x/media/catalog/product/g/a/galaxy-s24-ultra-den-1_1_3.png',
+        'https://cdn2.cellphones.com.vn/x/media/catalog/product/s/a/samsung-galaxy-s24-ultra_12_.png',
+        'https://cdn2.cellphones.com.vn/x/media/catalog/product/s/a/samsung-galaxy-s24-ultra_13_.png',
+        'https://cdn2.cellphones.com.vn/x/media/catalog/product/s/a/samsung-galaxy-s24-ultra_11_.png'
+      ],
       attributes: [
         { key: 'chipset', value: 'Snapdragon 8 Gen 3 for Galaxy' },
         { key: 'screen_size', value: '6.8 inch Dynamic AMOLED 2X 120Hz' },
@@ -866,7 +917,7 @@ export async function seedMasterData() {
           sku: 'SS-S24U-256GB-GRY',
           price: 31990000,
           salePrice: 27990000,
-          images: ['https://images.unsplash.com/photo-1610945265064-0e34e5519bbf'],
+          images: ['https://cdn2.cellphones.com.vn/x/media/catalog/product/g/a/galaxy-s24-ultra-xam_1_3.png'],
           optionValues: [{ optionName: 'Màu sắc', value: 'Titan Gray' }],
           isActive: true
         },
@@ -875,7 +926,7 @@ export async function seedMasterData() {
           sku: 'SS-S24U-256GB-BLK',
           price: 31990000,
           salePrice: 27990000,
-          images: ['https://images.unsplash.com/photo-1610945265064-0e34e5519bbf'],
+          images: ['https://cdn2.cellphones.com.vn/x/media/catalog/product/g/a/galaxy-s24-ultra-den-1_1_3.png'],
           optionValues: [{ optionName: 'Màu sắc', value: 'Titan Black' }],
           isActive: true
         }
@@ -889,7 +940,13 @@ export async function seedMasterData() {
       isSerialManaged: true,
       isActive: true,
       description: 'Kiệt tác màn hình gập mỏng nhẹ nhất dòng Fold, tối ưu hóa đa nhiệm mạnh mẽ cùng Galaxy AI.',
-      images: ['https://images.unsplash.com/photo-1580910051074-3eb694886505'],
+      images: [
+        'https://cdn2.cellphones.com.vn/x/media/catalog/product/s/a/samsung-galaxy-z-fold-6-1.jpg',
+        'https://cdn2.cellphones.com.vn/x/media/catalog/product/s/a/samsung-galaxy-z-fold-6-trang.png',
+        'https://cdn2.cellphones.com.vn/x/media/catalog/product/s/a/samsung-galaxy-z-fold-6-trang_3_.png',
+        'https://cdn2.cellphones.com.vn/x/media/catalog/product/s/a/samsung-galaxy-z-fold-6-trang_1_.png',
+        'https://cdn2.cellphones.com.vn/x/media/catalog/product/s/a/samsung-galaxy-z-fold-6-den.png'
+      ],
       attributes: [
         { key: 'chipset', value: 'Snapdragon 8 Gen 3' },
         { key: 'screen_size', value: '7.6 inch Foldable Dynamic AMOLED 2X' },
@@ -905,7 +962,7 @@ export async function seedMasterData() {
           sku: 'SS-ZFOLD6-256GB-SLV',
           price: 43990000,
           salePrice: 40990000,
-          images: ['https://images.unsplash.com/photo-1580910051074-3eb694886505'],
+          images: ['https://cdn2.cellphones.com.vn/x/media/catalog/product/s/a/samsung-galaxy-z-fold-6-1.jpg'],
           optionValues: [{ optionName: 'Màu sắc', value: 'Silver Shadow' }],
           isActive: true
         }
@@ -919,7 +976,13 @@ export async function seedMasterData() {
       isSerialManaged: true,
       isActive: true,
       description: 'Chuyên gia nhiếp ảnh di động với cụm 4 camera Leica 50MP cảm biến 1-inch và sạc siêu nhanh 90W.',
-      images: ['https://images.unsplash.com/photo-1511707171634-5f897ff02aa9'],
+      images: [
+        'https://cdn2.cellphones.com.vn/x/media/catalog/product/x/i/xiaomi-14-ultra-1.jpg',
+        'https://cdn2.cellphones.com.vn/x/media/catalog/product/x/i/xiaomi-14-ultra_5.png',
+        'https://cdn2.cellphones.com.vn/x/media/catalog/product/x/i/xiaomi-14-ultra_4__1.png',
+        'https://cdn2.cellphones.com.vn/x/media/catalog/product/x/i/xiaomi-14-ultra_5__1.png',
+        'https://cdn2.cellphones.com.vn/x/media/catalog/product/x/i/xiaomi-14-ultra_2__2.png'
+      ],
       attributes: [
         { key: 'chipset', value: 'Snapdragon 8 Gen 3' },
         { key: 'screen_size', value: '6.73 inch LTPO AMOLED 120Hz' },
@@ -936,7 +999,7 @@ export async function seedMasterData() {
           sku: 'MI14U-512GB-BLK',
           price: 32990000,
           salePrice: 29990000,
-          images: ['https://images.unsplash.com/photo-1511707171634-5f897ff02aa9'],
+          images: ['https://cdn2.cellphones.com.vn/x/media/catalog/product/x/i/xiaomi-14-ultra-1.jpg'],
           optionValues: [{ optionName: 'Màu sắc', value: 'Black Vegan Leather' }],
           isActive: true
         }
@@ -950,7 +1013,13 @@ export async function seedMasterData() {
       isSerialManaged: true,
       isActive: true,
       description: 'Mỏng chỉ 5.3mm với màn hình Ultra Retina XDR Tandem OLED đột phá và sức mạnh vô song của chip M4.',
-      images: ['https://images.unsplash.com/photo-1544244015-0df4b3ffc6b0'],
+      images: [
+        'https://cdn2.cellphones.com.vn/x/media/catalog/product/f/r/frame_100_1_2__1.png',
+        'https://cdn2.cellphones.com.vn/x/media/catalog/product/f/r/frame_100_1_2__2_2.png',
+        'https://cdn2.cellphones.com.vn/x/media/catalog/product/i/p/ipad-pro-m4-11-inch_3_.png',
+        'https://cdn2.cellphones.com.vn/x/media/catalog/product/i/p/ipad-pro-m4-11-inch_5_.png',
+        'https://cdn2.cellphones.com.vn/x/media/catalog/product/i/p/ipad-pro-m4-11-inch_6_.png'
+      ],
       attributes: [
         { key: 'chipset', value: 'Apple M4 9-Core' },
         { key: 'screen_size', value: '11.0 inch Ultra Retina XDR OLED 120Hz' },
@@ -966,7 +1035,7 @@ export async function seedMasterData() {
           sku: 'IPAD-M4-11-256-BLK',
           price: 28990000,
           salePrice: 27490000,
-          images: ['https://images.unsplash.com/photo-1544244015-0df4b3ffc6b0'],
+          images: ['https://cdn2.cellphones.com.vn/x/media/catalog/product/f/r/frame_100_1_2__1.png'],
           optionValues: [{ optionName: 'Màu sắc', value: 'Space Black' }],
           isActive: true
         }
@@ -982,7 +1051,13 @@ export async function seedMasterData() {
       isSerialManaged: true,
       isActive: true,
       description: 'Màn hình OLED đầu tiên trên thế giới tần số quét 240Hz và tốc độ phản hồi siêu tốc 0.03ms GtG.',
-      images: ['https://images.unsplash.com/photo-1527443224154-c4a3942d3acf'],
+      images: [
+        'https://cdn2.cellphones.com.vn/x/media/catalog/product/m/a/man-hinh-lg-ultragear-oled-27gr95qe-b-27-inch-1.png',
+        'https://cdn2.cellphones.com.vn/x/media/catalog/product/m/a/man-hinh-lg-ultragear-oled-27gr95qe-b-27-inch-4.png',
+        'https://cdn2.cellphones.com.vn/x/media/catalog/product/m/a/man-hinh-lg-ultragear-oled-27gr95qe-b-27-inch-2.png',
+        'https://cdn2.cellphones.com.vn/x/media/catalog/product/m/a/man-hinh-lg-ultragear-oled-27gr95qe-b-27-inch-3.png',
+        'https://cdn2.cellphones.com.vn/x/media/catalog/product/m/a/man-hinh-lg-ultragear-oled-27gr95qe-b-27-inch-5.png'
+      ],
       attributes: [
         { key: 'screen_size', value: '27.0 inch' },
         { key: 'resolution', value: '2K QHD (2560 x 1440)' },
@@ -996,7 +1071,7 @@ export async function seedMasterData() {
           sku: 'LG-27GR95QE-OLED',
           price: 21900000,
           salePrice: 19990000,
-          images: ['https://images.unsplash.com/photo-1527443224154-c4a3942d3acf'],
+          images: ['https://cdn2.cellphones.com.vn/x/media/catalog/product/m/a/man-hinh-lg-ultragear-oled-27gr95qe-b-27-inch-1.png'],
           optionValues: [],
           isActive: true
         }
@@ -1010,7 +1085,13 @@ export async function seedMasterData() {
       isSerialManaged: true,
       isActive: true,
       description: 'Tấm nền IPS Black độ tương phản 2000:1, chuẩn màu 98% DCI-P3 chuyên dụng cho thiết kế đồ họa.',
-      images: ['https://images.unsplash.com/photo-1586210579191-33b45e38fa2c'],
+      images: [
+        'https://cdn2.cellphones.com.vn/x/media/catalog/product/m/a/man-hinh-dell-ultrasharp-u2724d-27-inch_6_.png',
+        'https://cdn2.cellphones.com.vn/x/media/catalog/product/m/a/man-hinh-dell-ultrasharp-u2724d-27-inch_5_.png',
+        'https://cdn2.cellphones.com.vn/x/media/catalog/product/m/a/man-hinh-dell-ultrasharp-u2724d-27-inch_4_.png',
+        'https://cdn2.cellphones.com.vn/x/media/catalog/product/m/a/man-hinh-dell-ultrasharp-u2724d-27-inch_3_.png',
+        'https://cdn2.cellphones.com.vn/x/media/catalog/product/m/a/man-hinh-dell-ultrasharp-u2724d-27-inch_2_.png'
+      ],
       attributes: [
         { key: 'screen_size', value: '27.0 inch' },
         { key: 'resolution', value: '2K QHD (2560 x 1440)' },
@@ -1024,7 +1105,7 @@ export async function seedMasterData() {
           sku: 'DELL-U2724D-IPS',
           price: 11500000,
           salePrice: 10490000,
-          images: ['https://images.unsplash.com/photo-1586210579191-33b45e38fa2c'],
+          images: ['https://cdn2.cellphones.com.vn/x/media/catalog/product/m/a/man-hinh-dell-ultrasharp-u2724d-27-inch_6_.png'],
           optionValues: [],
           isActive: true
         }
@@ -1038,7 +1119,13 @@ export async function seedMasterData() {
       isSerialManaged: true,
       isActive: true,
       description: 'Tỷ lệ 32:9 choáng ngợp tương đương hai màn hình 27 inch ghép lại, trang bị vi xử lý Neo Quantum Pro.',
-      images: ['https://images.unsplash.com/photo-1547082299-de196ea013d6'],
+      images: [
+        'https://cdn2.cellphones.com.vn/x/media/catalog/product/t/e/text_ng_n_6__4_116.png',
+        'https://cdn2.cellphones.com.vn/x/media/catalog/product/t/e/text_ng_n_8__6_104.png',
+        'https://cdn2.cellphones.com.vn/x/media/catalog/product/t/e/text_ng_n_10__5_123.png',
+        'https://cdn2.cellphones.com.vn/x/media/catalog/product/t/e/text_ng_n_16__6_191.png',
+        'https://cdn2.cellphones.com.vn/x/media/catalog/product/t/e/text_ng_n_18__7_40.png'
+      ],
       attributes: [
         { key: 'screen_size', value: '49.0 inch Cong 1800R' },
         { key: 'resolution', value: 'Dual QHD (5120 x 1440)' },
@@ -1052,7 +1139,7 @@ export async function seedMasterData() {
           sku: 'SS-ODYSSEY-G9-OLED',
           price: 39990000,
           salePrice: 35990000,
-          images: ['https://images.unsplash.com/photo-1547082299-de196ea013d6'],
+          images: ['https://cdn2.cellphones.com.vn/x/media/catalog/product/t/e/text_ng_n_6__4_116.png'],
           optionValues: [],
           isActive: true
         }
@@ -1066,7 +1153,12 @@ export async function seedMasterData() {
       isSerialManaged: true,
       isActive: true,
       description: 'Độ phân giải 4K sắc nét trên tấm nền QD-OLED thế hệ 3, tích hợp tản nhiệt buồng hơi graphene cao cấp.',
-      images: ['https://images.unsplash.com/photo-1550745165-9bc0b252726f'],
+      images: [
+        'https://cdn2.cellphones.com.vn/x/media/catalog/product/t/e/text_ng_n_2__9_237.png',
+        'https://cdn2.cellphones.com.vn/x/media/catalog/product/t/e/text_ng_n_4__7_284.png',
+        'https://cdn2.cellphones.com.vn/x/media/catalog/product/t/e/text_ng_n_3__7_231.png',
+        'https://cdn2.cellphones.com.vn/x/media/catalog/product/t/e/text_ng_n_5__9_277.png'
+      ],
       attributes: [
         { key: 'screen_size', value: '32.0 inch' },
         { key: 'resolution', value: '4K UHD (3840 x 2160)' },
@@ -1080,7 +1172,7 @@ export async function seedMasterData() {
           sku: 'ASUS-PG32UCDM-4K',
           price: 38900000,
           salePrice: 36900000,
-          images: ['https://images.unsplash.com/photo-1550745165-9bc0b252726f'],
+          images: ['https://cdn2.cellphones.com.vn/x/media/catalog/product/t/e/text_ng_n_2__9_237.png'],
           optionValues: [],
           isActive: true
         }
@@ -1096,7 +1188,13 @@ export async function seedMasterData() {
       isSerialManaged: true,
       isActive: true,
       description: 'Công nghệ chống ồn hàng đầu ngành âm thanh với 8 micro và 2 bộ xử lý âm thanh độc quyền V1 & QN1.',
-      images: ['https://images.unsplash.com/photo-1546435770-a3e426bf472b'],
+      images: [
+        'https://cdn2.cellphones.com.vn/x/media/catalog/product/t/a/tai-nghe-chup-tai-sony-wh-1000xm5-3_1.png',
+        'https://cdn2.cellphones.com.vn/x/media/catalog/product/t/a/tai-nghe-chup-tai-sony-wh-1000xm5-2-removebg-preview_1.png',
+        'https://cdn2.cellphones.com.vn/x/media/catalog/product/0/2/02_4_.png',
+        'https://cdn2.cellphones.com.vn/x/media/catalog/product/0/4/04_6_3.png',
+        'https://cdn2.cellphones.com.vn/x/media/catalog/product/0/3/03_1_.png'
+      ],
       attributes: [
         { key: 'audio_type', value: 'Over-ear Chống ồn' },
         { key: 'connection_type', value: 'Bluetooth 5.2 / Cắm dây 3.5mm' },
@@ -1112,7 +1210,7 @@ export async function seedMasterData() {
           sku: 'SONY-WH1000XM5-BLK',
           price: 8490000,
           salePrice: 6990000,
-          images: ['https://images.unsplash.com/photo-1546435770-a3e426bf472b'],
+          images: ['https://cdn2.cellphones.com.vn/x/media/catalog/product/t/a/tai-nghe-chup-tai-sony-wh-1000xm5-3_1.png'],
           optionValues: [{ optionName: 'Màu sắc', value: 'Đen Huyền Bí' }],
           isActive: true
         },
@@ -1121,7 +1219,7 @@ export async function seedMasterData() {
           sku: 'SONY-WH1000XM5-SLV',
           price: 8490000,
           salePrice: 6990000,
-          images: ['https://images.unsplash.com/photo-1505740420928-5e560c06d30e'],
+          images: ['https://cdn2.cellphones.com.vn/x/media/catalog/product/t/a/tai-nghe-chup-tai-sony-wh-1000xm5-2-removebg-preview_1.png'],
           optionValues: [{ optionName: 'Màu sắc', value: 'Bạc Bạch Kim' }],
           isActive: true
         }
@@ -1135,7 +1233,13 @@ export async function seedMasterData() {
       isSerialManaged: true,
       isActive: true,
       description: 'Âm thanh chất lượng cao trung thực, tính năng Âm thanh không gian cá nhân hóa và cổng sạc USB-C.',
-      images: ['https://images.unsplash.com/photo-1583394838336-acd977736f90'],
+      images: [
+        'https://cdn2.cellphones.com.vn/x/media/catalog/product/a/p/apple-airpods-max_2__1.png',
+        'https://cdn2.cellphones.com.vn/x/media/catalog/product/a/p/apple-airpods-max_5__1.png',
+        'https://cdn2.cellphones.com.vn/x/media/catalog/product/a/p/apple-airpods-max-2_1.png',
+        'https://cdn2.cellphones.com.vn/x/media/catalog/product/a/p/apple-airpods-max-3_1.png',
+        'https://cdn2.cellphones.com.vn/x/media/catalog/product/a/p/apple-airpods-max-1_1.png'
+      ],
       attributes: [
         { key: 'audio_type', value: 'Over-ear Cao cấp' },
         { key: 'connection_type', value: 'Bluetooth 5.3 / USB-C Lossless' },
@@ -1151,7 +1255,7 @@ export async function seedMasterData() {
           sku: 'AIRPODS-MAX-MIDNIGHT',
           price: 13990000,
           salePrice: 13190000,
-          images: ['https://images.unsplash.com/photo-1583394838336-acd977736f90'],
+          images: ['https://cdn2.cellphones.com.vn/x/media/catalog/product/a/p/apple-airpods-max_2__1.png'],
           optionValues: [{ optionName: 'Màu sắc', value: 'Midnight' }],
           isActive: true
         },
@@ -1160,7 +1264,7 @@ export async function seedMasterData() {
           sku: 'AIRPODS-MAX-STARLIGHT',
           price: 13990000,
           salePrice: 13190000,
-          images: ['https://images.unsplash.com/photo-1583394838336-acd977736f90'],
+          images: ['https://cdn2.cellphones.com.vn/x/media/catalog/product/a/p/apple-airpods-max_5__1.png'],
           optionValues: [{ optionName: 'Màu sắc', value: 'Starlight' }],
           isActive: true
         }
@@ -1174,7 +1278,12 @@ export async function seedMasterData() {
       isSerialManaged: true,
       isActive: true,
       description: 'Âm thanh stereo tràn ngập không gian với chất âm đặc trưng của huyền thoại nhạc rock Marshall.',
-      images: ['https://images.unsplash.com/photo-1545454675-3531b543be5d'],
+      images: [
+        'https://cdn2.cellphones.com.vn/x/media/catalog/product/m/a/marshall_stanmore_iii_5_1.png',
+        'https://cdn2.cellphones.com.vn/x/media/catalog/product/l/o/loa-bluetooth-marshall-stanmore-iii-ksp.png',
+        'https://cdn2.cellphones.com.vn/x/media/catalog/product/m/a/marshall_stanmore_iii_5.png',
+        'https://cdn2.cellphones.com.vn/x/media/catalog/product/l/o/loa-bluetooth-marshall-stanmore-iii-new_9_.png'
+      ],
       attributes: [
         { key: 'audio_type', value: 'Loa cắm điện để bàn' },
         { key: 'connection_type', value: 'Bluetooth 5.2 / AUX 3.5mm / RCA' },
@@ -1189,7 +1298,7 @@ export async function seedMasterData() {
           sku: 'MARSHALL-STAN3-BLK',
           price: 9990000,
           salePrice: 8990000,
-          images: ['https://images.unsplash.com/photo-1545454675-3531b543be5d'],
+          images: ['https://cdn2.cellphones.com.vn/x/media/catalog/product/m/a/marshall_stanmore_iii_5_1.png'],
           optionValues: [{ optionName: 'Màu sắc', value: 'Black & Brass' }],
           isActive: true
         }
@@ -1203,7 +1312,13 @@ export async function seedMasterData() {
       isSerialManaged: true,
       isActive: true,
       description: 'Chất âm Audiophile danh tiếng đến từ Đức kết hợp thời lượng pin kỷ lục lên tới 60 giờ liên tục.',
-      images: ['https://images.unsplash.com/photo-1484704849700-f032a568e944'],
+      images: [
+        'https://cdn2.cellphones.com.vn/x/media/catalog/product/t/a/tai-nghe-chup-tai-sennheiser-momentum-4_9__1.png',
+        'https://cdn2.cellphones.com.vn/x/media/catalog/product/t/a/tai-nghe-chup-tai-sennheiser-momentum-4_9_.png',
+        'https://cdn2.cellphones.com.vn/x/media/catalog/product/t/a/tai-nghe-chup-tai-sennheiser-momentum-4_8_.png',
+        'https://cdn2.cellphones.com.vn/x/media/catalog/product/t/a/tai-nghe-chup-tai-sennheiser-momentum-4_11_.png',
+        'https://cdn2.cellphones.com.vn/x/media/catalog/product/t/a/tai-nghe-chup-tai-sennheiser-momentum-4-ksp_1.png'
+      ],
       attributes: [
         { key: 'audio_type', value: 'Over-ear Chống ồn' },
         { key: 'connection_type', value: 'Bluetooth 5.2 aptX Adaptive' },
@@ -1217,7 +1332,7 @@ export async function seedMasterData() {
           sku: 'SENN-MOMENTUM4-BLK',
           price: 9490000,
           salePrice: 7990000,
-          images: ['https://images.unsplash.com/photo-1484704849700-f032a568e944'],
+          images: ['https://cdn2.cellphones.com.vn/x/media/catalog/product/t/a/tai-nghe-chup-tai-sennheiser-momentum-4_9__1.png'],
           optionValues: [],
           isActive: true
         }
@@ -1231,7 +1346,13 @@ export async function seedMasterData() {
       isSerialManaged: true,
       isActive: true,
       description: 'Thiết kế công thái học siêu nhỏ gọn, màng loa Dynamic Driver X tái tạo âm thanh chi tiết hoàn hảo.',
-      images: ['https://images.unsplash.com/photo-1590658268037-6bf12165a8df'],
+      images: [
+        'https://cdn2.cellphones.com.vn/x/media/catalog/product/t/a/tai-nghe-khong-day-sony-wf-1000xm5-den-1_1.png',
+        'https://cdn2.cellphones.com.vn/x/media/catalog/product/x/m/xm5-01.png',
+        'https://cdn2.cellphones.com.vn/x/media/catalog/product/x/m/xm5-02.png',
+        'https://cdn2.cellphones.com.vn/x/media/catalog/product/x/m/xm5-03.png',
+        'https://cdn2.cellphones.com.vn/x/media/catalog/product/x/m/xm5-04.png'
+      ],
       attributes: [
         { key: 'audio_type', value: 'In-ear True Wireless' },
         { key: 'connection_type', value: 'Bluetooth 5.3 LDAC' },
@@ -1245,7 +1366,7 @@ export async function seedMasterData() {
           sku: 'SONY-WF1000XM5-BLK',
           price: 6990000,
           salePrice: 5490000,
-          images: ['https://images.unsplash.com/photo-1590658268037-6bf12165a8df'],
+          images: ['https://cdn2.cellphones.com.vn/x/media/catalog/product/t/a/tai-nghe-khong-day-sony-wf-1000xm5-den-1_1.png'],
           optionValues: [],
           isActive: true
         }
@@ -1261,7 +1382,13 @@ export async function seedMasterData() {
       isSerialManaged: false,
       isActive: true,
       description: 'Chuột chơi game hiệu năng cao trang bị cảm biến HERO 25K và hệ thống tạ tùy biến trọng lượng.',
-      images: ['https://images.unsplash.com/photo-1615663245857-ac93bb7c39e7'],
+      images: [
+        'https://cdn2.cellphones.com.vn/x/media/catalog/product/b/a/ba03e617b265b70575b8cc0997635097.jpg',
+        'https://cdn2.cellphones.com.vn/x/media/catalog/product/c/h/chuot-choi-game-co-day-logitech-g502-hero-6.jpg',
+        'https://cdn2.cellphones.com.vn/x/media/catalog/product/d/d/dd9879f963254dd903ce0429bfd445fd.jpg',
+        'https://cdn2.cellphones.com.vn/x/media/catalog/product/c/h/chuot-choi-game-co-day-logitech-g502-hero-3.jpg',
+        'https://cdn2.cellphones.com.vn/x/media/catalog/product/c/h/chuot-choi-game-co-day-logitech-g502-hero-2.jpg'
+      ],
       attributes: [
         { key: 'dpi', value: '25600 DPI' },
         { key: 'connection_type', value: 'Có dây (USB)' },
@@ -1274,7 +1401,7 @@ export async function seedMasterData() {
           sku: 'LOGI-G502-HERO',
           price: 1290000,
           salePrice: 990000,
-          images: ['https://images.unsplash.com/photo-1615663245857-ac93bb7c39e7'],
+          images: ['https://cdn2.cellphones.com.vn/x/media/catalog/product/b/a/ba03e617b265b70575b8cc0997635097.jpg'],
           optionValues: [],
           isActive: true
         }
@@ -1288,7 +1415,13 @@ export async function seedMasterData() {
       isSerialManaged: false,
       isActive: true,
       description: 'Trọng lượng siêu nhẹ chỉ 63g, cảm biến quang học Focus Pro 30K và công nghệ không dây HyperSpeed.',
-      images: ['https://images.unsplash.com/photo-1626218174358-7769486c4b79'],
+      images: [
+        'https://vdstore.vn/storage/main/products/chuot/razer/deathadder-v3-pro/5f1f6fe1-2714-47fd-bd3e-53a5ef13ef3b.webp',
+        'https://vdstore.vn/storage/main/products/chuot/razer/deathadder-v3-pro/831bfd3c-7e05-472d-867f-19c7c5c097f2.webp',
+        'https://vdstore.vn/storage/main/products/chuot/razer/deathadder-v3-pro/3b934bd2-7380-4510-88a6-13068ec58a5e.webp',
+        'https://vdstore.vn/storage/main/products/chuot/razer/deathadder-v3-pro/3191c965-645c-4d9e-a838-b8cbcd8c7590.webp',
+        'https://vdstore.vn/storage/main/products/chuot/razer/deathadder-v3-pro/44e3539d-12ef-4ed7-b6f7-d2d51cae6abf.webp'
+      ],
       attributes: [
         { key: 'dpi', value: '30000 DPI Focus Pro' },
         { key: 'connection_type', value: 'Wireless HyperSpeed / Type-C' }
@@ -1302,7 +1435,7 @@ export async function seedMasterData() {
           sku: 'RAZER-DAV3-PRO-WHT',
           price: 3890000,
           salePrice: 3390000,
-          images: ['https://images.unsplash.com/photo-1626218174358-7769486c4b79'],
+          images: ['https://vdstore.vn/storage/main/products/chuot/razer/deathadder-v3-pro/5f1f6fe1-2714-47fd-bd3e-53a5ef13ef3b.webp'],
           optionValues: [{ optionName: 'Màu sắc', value: 'White Edition' }],
           isActive: true
         },
@@ -1311,7 +1444,7 @@ export async function seedMasterData() {
           sku: 'RAZER-DAV3-PRO-BLK',
           price: 3890000,
           salePrice: 3390000,
-          images: ['https://images.unsplash.com/photo-1626218174358-7769486c4b79'],
+          images: ['https://vdstore.vn/storage/main/products/chuot/razer/deathadder-v3-pro/831bfd3c-7e05-472d-867f-19c7c5c097f2.webp'],
           optionValues: [{ optionName: 'Màu sắc', value: 'Black Edition' }],
           isActive: true
         }
@@ -1325,7 +1458,13 @@ export async function seedMasterData() {
       isSerialManaged: false,
       isActive: true,
       description: 'Vỏ nhôm CNC 6063 cao cấp, kết nối Bluetooth 5.1 đa thiết bị, hotswap và hỗ trợ QMK/VIA tùy biến.',
-      images: ['https://images.unsplash.com/photo-1587829741301-dc798b83add3'],
+      images: [
+        'https://d28jzcg6y4v9j1.cloudfront.net/media/core/products/2023/4/11/Keychron-Q1-Pro-QMK-VIA_07.png',
+        'https://d28jzcg6y4v9j1.cloudfront.net/media/core/products/2023/4/11/Keychron-Q1-Pro-QMK-VIA_01.png',
+        'https://d28jzcg6y4v9j1.cloudfront.net/keychron_q1_pro_duoc_lam_tu_hop_kim_nhom_1723285521354.jpg',
+        'https://d28jzcg6y4v9j1.cloudfront.net/keychron_q1_pro_so_huu_thiet_ke_gasket_mount_1723285579208.jpg',
+        'https://d28jzcg6y4v9j1.cloudfront.net/keychron_q1_pro_co_switch_chat_luong_cho_trai_nghiem_go_muot_ma_1723285661768.jpg'
+      ],
       attributes: [
         { key: 'connection_type', value: 'Bluetooth 5.1 / Type-C' },
         { key: 'switch_type', value: 'Keychron K Pro Mechanical' },
@@ -1340,7 +1479,7 @@ export async function seedMasterData() {
           sku: 'KEYCHRON-Q1PRO-RED',
           price: 4890000,
           salePrice: 4490000,
-          images: ['https://images.unsplash.com/photo-1587829741301-dc798b83add3'],
+          images: ['https://d28jzcg6y4v9j1.cloudfront.net/media/core/products/2023/4/11/Keychron-Q1-Pro-QMK-VIA_07.png'],
           optionValues: [{ optionName: 'Loại Switch', value: 'Red Switch (Linear)' }],
           isActive: true
         },
@@ -1349,7 +1488,7 @@ export async function seedMasterData() {
           sku: 'KEYCHRON-Q1PRO-BRN',
           price: 4890000,
           salePrice: 4490000,
-          images: ['https://images.unsplash.com/photo-1587829741301-dc798b83add3'],
+          images: ['https://d28jzcg6y4v9j1.cloudfront.net/media/core/products/2023/4/11/Keychron-Q1-Pro-QMK-VIA_01.png'],
           optionValues: [{ optionName: 'Loại Switch', value: 'Brown Switch (Tactile)' }],
           isActive: true
         }
@@ -1363,7 +1502,13 @@ export async function seedMasterData() {
       isSerialManaged: false,
       isActive: true,
       description: 'Switch từ tính Corsair MGX có thể tùy chỉnh điểm nhận phím từ 0.4mm đến 3.6mm và tính năng Rapid Trigger.',
-      images: ['https://images.unsplash.com/photo-1595225476474-87563907a212'],
+      images: [
+        'https://laptopworld.vn/media/product/14893_46263_corsair_k70_max__1_.jpg',
+        'https://laptopworld.vn/media/product/14893_46263_corsair_k70_max__5_.jpg',
+        'https://laptopworld.vn/media/product/14893_46263_corsair_k70_max__4_.jpg',
+        'https://laptopworld.vn/media/product/14893_46263_corsair_k70_max__3_.jpg',
+        'https://laptopworld.vn/media/product/14893_46263_corsair_k70_max__2_.jpg'
+      ],
       attributes: [
         { key: 'connection_type', value: 'Dây bện USB Type-C tháo rời' },
         { key: 'switch_type', value: 'Corsair MGX Magnetic Switches' },
@@ -1376,7 +1521,7 @@ export async function seedMasterData() {
           sku: 'CORSAIR-K70-MAX',
           price: 5690000,
           salePrice: 4990000,
-          images: ['https://images.unsplash.com/photo-1595225476474-87563907a212'],
+          images: ['https://laptopworld.vn/media/product/14893_46263_corsair_k70_max__1_.jpg'],
           optionValues: [],
           isActive: true
         }
@@ -1390,7 +1535,13 @@ export async function seedMasterData() {
       isSerialManaged: false,
       isActive: true,
       description: 'Biểu tượng chuột văn phòng chuyên nghiệp: Click êm ái Quiet Clicks, con lăn điện từ MagSpeed 1000 dòng/giây.',
-      images: ['https://images.unsplash.com/photo-1605774337664-7a846e9cdf17'],
+      images: [
+        'https://cdn2.cellphones.com.vn/x/media/catalog/product/c/h/chuot-khong-day-bluetooth-logitech-mx-master-3s.png',
+        'https://service.pcconnection.com/images/inhouse/9B37F09F-8797-487D-AC6A-22DE83E9F43D.jpg',
+        'https://cdn2.cellphones.com.vn/x/media/catalog/product/c/h/chuot-khong-day-bluetooth-logitech-mx-master-3s_5_.png',
+        'https://cdn2.cellphones.com.vn/x/media/catalog/product/c/h/chuot-khong-day-bluetooth-logitech-mx-master-3s-2.jpg',
+        'https://cdn2.cellphones.com.vn/x/media/catalog/product/c/h/chuot-khong-day-bluetooth-logitech-mx-master-3s-3.jpg'
+      ],
       attributes: [
         { key: 'dpi', value: '8000 DPI Darkfield' },
         { key: 'connection_type', value: 'Bluetooth / Logi Bolt USB' }
@@ -1404,7 +1555,7 @@ export async function seedMasterData() {
           sku: 'LOGI-MX3S-GRAPHITE',
           price: 2490000,
           salePrice: 2190000,
-          images: ['https://images.unsplash.com/photo-1605774337664-7a846e9cdf17'],
+          images: ['https://cdn2.cellphones.com.vn/x/media/catalog/product/c/h/chuot-khong-day-bluetooth-logitech-mx-master-3s.png'],
           optionValues: [{ optionName: 'Màu sắc', value: 'Graphite' }],
           isActive: true
         },
@@ -1413,7 +1564,7 @@ export async function seedMasterData() {
           sku: 'LOGI-MX3S-PALEGRAY',
           price: 2490000,
           salePrice: 2190000,
-          images: ['https://images.unsplash.com/photo-1605774337664-7a846e9cdf17'],
+          images: ['https://service.pcconnection.com/images/inhouse/9B37F09F-8797-487D-AC6A-22DE83E9F43D.jpg'],
           optionValues: [{ optionName: 'Màu sắc', value: 'Pale Gray' }],
           isActive: true
         }
@@ -1429,7 +1580,13 @@ export async function seedMasterData() {
       isSerialManaged: true,
       isActive: false,
       description: 'Phiên bản tiền nhiệm đã ngừng kinh doanh mới, lưu trữ phục vụ tra cứu bảo hành và quản trị danh mục ẩn.',
-      images: ['https://images.unsplash.com/photo-1517336714731-489689fd1ca8'],
+      images: [
+        'https://cdn2.cellphones.com.vn/x/media/catalog/product/g/o/gold_1_5.png',
+        'https://cdn2.cellphones.com.vn/x/media/catalog/product/m/a/mac_air_ksp.png',
+        'https://cdn2.cellphones.com.vn/x/media/catalog/product/m/a/macbook-air-2020-m1_1_.png',
+        'https://cdn2.cellphones.com.vn/x/media/catalog/product/m/a/macbook-air-2020-m1_2_.png',
+        'https://cdn2.cellphones.com.vn/x/media/catalog/product/m/a/macbook-air-2020-m1_3_.png'
+      ],
       attributes: [
         { key: 'cpu', value: 'Apple M1 8-Core' },
         { key: 'ram', value: '8GB Unified' },
@@ -1447,15 +1604,18 @@ export async function seedMasterData() {
           price: 18490000,
           salePrice: 18490000,
           costPrice: 14800000,
-          images: ['https://images.unsplash.com/photo-1517336714731-489689fd1ca8'],
+          images: ['https://cdn2.cellphones.com.vn/x/media/catalog/product/g/o/gold_1_5.png'],
           optionValues: [{ optionName: 'Màu sắc', value: 'Gold' }],
           isActive: false
         }
       ]
-    }
+    },
+    ...buildExpandedProducts(categories, oid),
+    ...buildStorefrontProducts(categories, oid)
   ];
 
   for (const prod of productsData) {
+    prod.skus.push(...additionalLaptopSkus(prod, oid));
     for (const sku of prod.skus || []) {
       if (sku.costPrice === undefined) {
         const sell = Number(sku.salePrice || sku.price || 0);

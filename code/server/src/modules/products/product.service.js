@@ -10,6 +10,34 @@ import { AUDIT_ACTIONS } from '../audit/auditLog.model.js';
 import { AppError } from '../../utils/appError.js';
 import { slugify } from '../../utils/slugify.js';
 
+const inchSuffix = /\s*(?:in(?:ch(?:es)?)?\b|["″”]|$)/;
+const screenDimension = new RegExp(/^(\d+(?:[.,]\d+)?)/.source + inchSuffix.source, 'i');
+
+function screenSize(value) {
+  const match = String(value).trim().match(screenDimension);
+  return match ? Number(match[1].replace(',', '.')) : null;
+}
+
+function attributePattern(key, value) {
+  const size = key === 'screen_size' ? screenSize(value) : null;
+  if (size !== null) {
+    const [whole, fraction] = String(size).split('.');
+    const decimal = fraction ? '[.,]' + fraction + '0*' : '(?:[.,]0+)?';
+    return new RegExp('^\\s*0*' + whole + decimal + inchSuffix.source, 'i');
+  }
+  return new RegExp(value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i');
+}
+
+function screenOptions(options) {
+  const counts = new Map();
+  for (const { value, count } of options) {
+    const size = screenSize(value);
+    if (size !== null) counts.set(size, (counts.get(size) || 0) + count);
+  }
+  return [...counts].sort(([a], [b]) => a - b)
+    .map(([size, count]) => ({ value: size + ' inch', count }));
+}
+
 export class ProductService {
   static canViewCostPrice(currentUser = null) {
     return Boolean(
@@ -284,10 +312,8 @@ export class ProductService {
             .split(',')
             .map((v) => v.trim())
             .filter(Boolean);
-          const valueMatcher =
-            vals.length > 1
-              ? { $in: vals.map((v) => new RegExp(v.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i')) }
-              : new RegExp(vals[0].replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i');
+          const patterns = vals.map((v) => attributePattern(key, v));
+          const valueMatcher = patterns.length > 1 ? { $in: patterns } : patterns[0];
 
           return {
             $elemMatch: { key, value: valueMatcher }
@@ -348,7 +374,7 @@ export class ProductService {
             count: 1
           }
         },
-        { $sort: { count: -1 } }
+        { $sort: { count: -1, brand: 1 } }
       ]),
       Product.aggregate([
         { $match: brandMatch },
@@ -390,16 +416,18 @@ export class ProductService {
 
     let availableAttributes = (attributeFacetsRaw || []).map((grp) => ({
       key: grp.key,
-      options: (grp.options || [])
+      options: grp.key === 'screen_size' ? screenOptions(grp.options) : (grp.options || [])
         .filter((o) => o && o.value)
         .sort((a, b) => String(a.value).localeCompare(String(b.value), 'vi'))
-    }));
+    })).filter((group) => group.options.length > 0);
 
     if (allowedAttrKeys && allowedAttrKeys.length > 0) {
       const orderMap = new Map(allowedAttrKeys.map((k, idx) => [k, idx]));
       availableAttributes = availableAttributes
         .filter((g) => orderMap.has(g.key))
         .sort((a, b) => (orderMap.get(a.key) ?? 99) - (orderMap.get(b.key) ?? 99));
+    } else {
+      availableAttributes.sort((a, b) => a.key.localeCompare(b.key, 'vi'));
     }
 
     const totalPages = Math.ceil(total / limitNum) || (total === 0 ? 0 : 1);
