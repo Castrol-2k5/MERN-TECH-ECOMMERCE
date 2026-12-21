@@ -95,27 +95,7 @@ export const createTransferSchema = z
           serialNumbers: z.array(z.string().trim().toUpperCase()).optional().default([])
         })
       )
-      .optional()
-      .default([]),
-    productId: z
-      .string()
-      .trim()
-      .regex(/^[0-9a-fA-F]{24}$/, 'Mã sản phẩm không hợp lệ')
-      .optional(),
-    productSkuId: z
-      .string()
-      .trim()
-      .regex(/^[0-9a-fA-F]{24}$/, 'Mã biến thể SKU không hợp lệ')
-      .optional(),
-    quantity: z.coerce
-      .number()
-      .int()
-      .min(1, 'Số lượng tối thiểu là 1')
-      .optional(),
-    serialNumbers: z
-      .array(z.string().trim().toUpperCase())
-      .optional()
-      .default([]),
+      .min(1, 'Vui lòng chọn ít nhất một sản phẩm để điều chuyển kho'),
     carrierInfo: z
       .object({
         carrierName: z.string().trim().max(120).optional().default('Vận chuyển nội bộ TechOne'),
@@ -131,16 +111,7 @@ export const createTransferSchema = z
   .refine((data) => data.sourceBranchId !== data.destinationBranchId, {
     message: 'Chi nhánh nhận phải khác chi nhánh xuất chuyển',
     path: ['destinationBranchId']
-  })
-  .refine(
-    (data) =>
-      (Array.isArray(data.items) && data.items.length > 0) ||
-      (data.productId && data.productSkuId && data.quantity),
-    {
-      message: 'Vui lòng chọn ít nhất một sản phẩm để điều chuyển kho',
-      path: ['items']
-    }
-  );
+  });
 
 export const dispatchTransferSchema = z
   .object({

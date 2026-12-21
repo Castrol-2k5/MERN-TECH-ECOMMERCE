@@ -1,3 +1,4 @@
+import { galleryImages } from '../../features/products/utils/variant.js';
 import { formatVND as formatPrice } from '../../utils/formatters.js';
 import { defaultSku as chooseSku } from '../../features/products/utils/defaultSku.js';
 import { useState, useEffect, useMemo } from 'react';
@@ -39,7 +40,8 @@ const ProductContent = ({ slug }) => {
   const dispatch = useDispatch();
   const { product, isLoading } = useProductDetail(slug);
 
-  const [userSelectedOptions, setUserSelectedOptions] = useState({});
+  const [selectedSkuId, setSelectedSkuId] = useState(null);
+  const [previewImage, setPreviewImage] = useState(null);
   const [activeTab, setActiveTab] = useState('specs');
   const [branchChoice, setSelectedBranch] = useState(null);
   const [toastInfo, setToastInfo] = useState(null);
@@ -48,40 +50,11 @@ const ProductContent = ({ slug }) => {
   const [productReviews, setProductReviews] = useState([]);
   const [reviewSummary, setReviewSummary] = useState({ totalReviews: 0, avgRating: 0 });
 
-  const defaultOptions = useMemo(() => {
-    const defaultSku = chooseSku(product?.skus);
-    if (defaultSku?.options && Object.keys(defaultSku.options).length > 0) {
-      return defaultSku.options;
-    }
-    if (product?.options?.length > 0) {
-      const init = {};
-      product.options.forEach((opt) => {
-        if (opt.name && opt.values?.[0]) init[opt.name] = opt.values[0];
-      });
-      return init;
-    }
-    return {};
-  }, [product]);
-
-  const selectedOptions = useMemo(() => {
-    return { ...defaultOptions, ...userSelectedOptions };
-  }, [defaultOptions, userSelectedOptions]);
-
-  const matchedSku = useMemo(() => {
-    if (!product?.skus || product.skus.length === 0) return null;
-    const defaultSku = chooseSku(product.skus);
-    if (!product?.options || product.options.length === 0) return defaultSku;
-    return (
-      product.skus.find((s) => {
-      if (s.isActive === false || !s.options || Object.keys(s.options).length === 0) return false;
-        return Object.entries(selectedOptions).every(([k, v]) => s.options[k] === v);
-      }) || null
-    );
-  }, [product, selectedOptions]);
-
-  const isVariantAvailable = Boolean(matchedSku);
-  const activeSku = matchedSku || chooseSku(product?.skus);
-  const stockSummary = stock?.skuId && stock.skuId === matchedSku?._id
+  const activeSku = product?.skus?.find((sku) => sku._id === selectedSkuId && sku.isActive !== false)
+    ?? chooseSku(product?.skus);
+  const selectedOptions = activeSku?.options ?? {};
+  const isVariantAvailable = Boolean(activeSku);
+  const stockSummary = stock?.skuId && stock.skuId === activeSku?._id
     ? stock : { totalStock: null, branches: [] };
   const selectedBranch = stockSummary.branches.find((b) => b.branchId === branchChoice?.branchId);
   const canReserve = Boolean(selectedBranch?.quantity > 0 && isVariantAvailable);
@@ -96,25 +69,13 @@ const ProductContent = ({ slug }) => {
   );
 
   const currentSkuCode = activeSku?.sku || activeSku?.code || product?.skuCode || 'MBA-M4-16-256';
-  const currentImages = useMemo(() => {
-    const skuImgs = Array.isArray(activeSku?.images) ? activeSku.images.filter(Boolean) : [];
-    const prodImgs = Array.isArray(product?.images) ? product.images.filter(Boolean) : [];
-    return Array.from(new Set([...skuImgs, ...prodImgs]));
-  }, [activeSku, product]);
+  const currentImages = useMemo(() => galleryImages(product), [product]);
 
   const isOutOfStockAllBranches =
     product?.stockStatus === 'OUT_OF_STOCK_ONLINE' ||
     (stockSummary.totalStock !== null &&
       stockSummary.branches.length > 0 &&
       stockSummary.totalStock <= 0);
-
-  const handleSelectOption = (optionName, value) => {
-    setUserSelectedOptions((prev) => ({
-      ...prev,
-      [optionName]: value,
-    }));
-  };
-
 
   const showToast = (title, subtitle) => {
     setToastInfo({ title, subtitle });
@@ -146,7 +107,7 @@ const ProductContent = ({ slug }) => {
       fulfillmentType: 'DELIVERY',
     });
     dispatch(addToCart(item));
-    navigate('/checkout?mode=DELIVERY');
+    navigate('/checkout?mode=DELIVERY', { state: { selectedSkuIds: [item.productSkuId] } });
   };
 
   const handleReserveClickCollect = () => {
@@ -182,7 +143,9 @@ const ProductContent = ({ slug }) => {
         // ignore
       }
     }
-    navigate(`/checkout?mode=CLICK_COLLECT${branchId ? `&branchId=${branchId}` : ''}`);
+    navigate(`/checkout?mode=CLICK_COLLECT${branchId ? `&branchId=${branchId}` : ''}`, {
+      state: { selectedSkuIds: [item.productSkuId] },
+    });
   };
 
   const handleCompare = () => {
@@ -280,6 +243,8 @@ const ProductContent = ({ slug }) => {
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 items-start mb-12">
         <div className="lg:col-span-6">
           <ProductImageGallery
+            activeImage={previewImage ?? activeSku?.images?.[0]}
+            onImageChange={setPreviewImage}
             images={currentImages}
             productName={product.name}
             discountPercentage={
@@ -332,7 +297,10 @@ const ProductContent = ({ slug }) => {
             options={product.options || []}
             selectedOptions={selectedOptions}
             skus={product.skus || []}
-            onSelectOption={handleSelectOption}
+            onSelectSku={(sku) => {
+              setSelectedSkuId(sku._id);
+              setPreviewImage(null);
+            }}
           />
 
           {!isVariantAvailable && (
@@ -447,10 +415,10 @@ const ProductContent = ({ slug }) => {
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start mb-12">
         <div className="lg:col-span-7">
-          {matchedSku?._id && (
+          {activeSku?._id && (
             <MultiBranchStockBox
-              key={matchedSku._id}
-              skuId={matchedSku._id}
+              key={activeSku._id}
+              skuId={activeSku._id}
               selectedBranchId={branchChoice?.branchId}
               onSelectBranch={setSelectedBranch}
               onStockSummaryChange={setStockSummary}
@@ -530,7 +498,12 @@ const ProductContent = ({ slug }) => {
         </div>
 
         {activeTab === 'specs' ? (
-          <SpecsTable attributes={product.attributes} />
+          <SpecsTable attributes={{
+            ...product.attributes,
+            ...(selectedOptions['Dung lượng RAM'] && {
+              ram: (product.attributes?.ram || '').replace(/^\d+\s*GB/i, selectedOptions['Dung lượng RAM']) || selectedOptions['Dung lượng RAM'],
+            }),
+          }} />
         ) : activeTab === 'desc' ? (
           <div className="prose prose-sm max-w-none text-slate-600 leading-relaxed">
             <p className="text-base font-semibold text-slate-900 mb-3">

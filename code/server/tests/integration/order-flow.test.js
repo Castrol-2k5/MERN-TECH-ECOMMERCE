@@ -5,6 +5,7 @@ import app from '../../src/app.js';
 import { setupTestDB } from '../setup.js';
 import { User, USER_ROLES } from '../../src/modules/users/user.model.js';
 import { Branch } from '../../src/modules/branches/branch.model.js';
+import { Cart } from '../../src/modules/cart/cart.model.js';
 import { Category } from '../../src/modules/categories/category.model.js';
 import { Product } from '../../src/modules/products/product.model.js';
 import { BranchInventory } from '../../src/modules/inventory/inventory.model.js';
@@ -425,12 +426,19 @@ describe('Order & POS Checkout Module Integration Tests', () => {
         paymentMethod: PAYMENT_METHODS.VNPAY
       };
 
+      const savedSku = new mongoose.Types.ObjectId();
+      await Cart.create({
+        customerId: customerUser._id,
+        items: [...payload.items, { productId: productIpad._id, productSkuId: savedSku, quantity: 3 }]
+      });
       const res = await request(app)
         .post('/api/v1/orders/b2c/checkout')
         .set('Authorization', `Bearer ${customerToken}`)
         .send(payload);
 
       expect(res.status).toBe(201);
+      const cart = await Cart.findOne({ customerId: customerUser._id }).lean();
+      expect(cart.items).toEqual([expect.objectContaining({ productSkuId: savedSku, quantity: 3 })]);
       expect(res.body.success).toBe(true);
       expect(res.body.data.order.orderType).toBe(ORDER_TYPES.B2C_ONLINE);
       expect(res.body.data.order.orderStatus).toBe(ORDER_STATUS.PENDING);

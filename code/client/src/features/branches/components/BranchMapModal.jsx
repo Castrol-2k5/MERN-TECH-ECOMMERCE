@@ -15,9 +15,6 @@ import {
 } from 'lucide-react';
 import {
   extractBranchCoordinates,
-  calculateDistanceKm,
-  formatDistance,
-  estimateTravelTime,
   getGoogleMapsDirectionsUrl,
 } from '../utils/geoUtils.js';
 
@@ -35,11 +32,6 @@ export const BranchMapModal = ({ isOpen, onClose, branch, userCoords, onSelectBr
   const branchAddress = branch?.address || '';
   const userLat = userCoords?.lat;
   const userLng = userCoords?.lng;
-
-  const distanceKm =
-    branchCoords && userLat && userLng
-      ? calculateDistanceKm(userLat, userLng, branchCoords.lat, branchCoords.lng)
-      : null;
 
   const handleCopyAddress = () => {
     if (branch?.address) {
@@ -370,15 +362,6 @@ export const BranchMapModal = ({ isOpen, onClose, branch, userCoords, onSelectBr
             </>
           )}
 
-          {/* Floating Distance Badge on Map */}
-          {distanceKm !== null && (
-            <div className="absolute top-3 left-3 z-20 bg-white/95 backdrop-blur-md px-3.5 py-2 rounded-2xl shadow-lg border border-slate-200/80 flex items-center gap-2 text-xs font-semibold text-slate-800">
-              <div className="w-2.5 h-2.5 rounded-full bg-blue-600 animate-pulse" />
-              <span>{formatDistance(distanceKm)}</span>
-              <span className="text-slate-300">•</span>
-              <span className="text-blue-600 font-bold">{estimateTravelTime(distanceKm)}</span>
-            </div>
-          )}
         </div>
 
         {/* Footer Details & Action Buttons */}

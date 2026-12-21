@@ -1,0 +1,224 @@
+========================================================================
+SƠ ĐỒ 1: ĐẶT HÀNG B2C, TRỪ KHO NGUYÊN TỬ & THANH TOÁN VNPAY SANDBOX
+========================================================================
+
+sequenceDiagram
+    autonumber
+    actor C as Khách hàng (CheckoutPage)
+    participant OC as OrderController
+    participant OS as OrderService
+    participant DB as MongoDB (Inventory/Order)
+    participant VS as VnpayService
+    participant VP as VNPay Sandbox
+    participant ML as Mailer (SMTP)
+
+    C->>OC: POST /api/v1/orders/b2c/checkout
+    OC->>OS: createB2cOrder(payload, currentUser)
+    OS->>DB: Kiểm tra Promotion/Coupon & tính tổng tiền
+    OS->>DB: findOneAndUpdate({branchId, productSkuId, quantity: {$gte: qty}}, {$inc: {quantity: -qty}})
+    alt Hết tồn kho tại chi nhánh
+        DB-->>OS: null (Không đủ hàng)
+        OS-->>OC: AppError (400/409 Hết tồn kho)
+        OC-->>C: Thông báo hết hàng (0% Overselling)
+    else Đủ tồn kho
+        DB-->>OS: Cập nhật trừ kho thành công
+        OS->>DB: Order.create(status: PENDING) & ghi AuditLog
+        OS-->>ML: Gửi email xác nhận đơn hàng (non-blocking)
+        OS-->>OC: Trả về đối tượng Order
+        OC-->>C: HTTP 201 (orderId, orderCode)
+        opt Chọn thanh toán VNPay
+            C->>OC: POST /api/v1/orders/:id/vnpay-url
+            OC->>VS: createPaymentUrl(order, ipAddr)
+            VS-->>C: URL kèm chữ ký HMAC-SHA512
+            C->>VP: Chuyển hướng thanh toán trên cổng VNPay
+            VP-->>C: Redirect về /checkout/success?vnp_SecureHash=...
+            C->>OC: GET /api/v1/orders/vnpay-return
+            OC->>VS: verifyReturnUrl(query)
+            alt Chữ ký hợp lệ & vnp_ResponseCode == "00"
+                OC->>DB: Cập nhật paymentStatus = PAID
+                OC-->>C: Hiển thị biên nhận thanh toán thành công
+            else Sai chữ ký hoặc giao dịch thất bại
+                OC-->>C: Báo lỗi thanh toán (Worker hủy đơn quá hạn & hoàn kho)
+            end
+        end
+    end
+
+
+========================================================================
+SƠ ĐỒ 2: TRẢ HÀNG TẠI QUẦY POS, HOÀN TIỀN KÉT CA & THU HỒI LOYALTY 2A+2C
+========================================================================
+
+sequenceDiagram
+    autonumber
+    actor S as Thu ngân (PosReturnOrdersModal)
+    participant OC as OrderController
+    participant ORS as OrderReturnService
+    participant DB as MongoDB (Order/Inventory/Serial)
+    participant SH as PosShift (Két ca)
+    participant LY as LoyaltyService
+    participant ST as Settlement & AuditLog
+
+    S->>OC: POST /api/v1/orders/:id/return
+    OC->>ORS: processReturn(orderId, payload, currentUser)
+    ORS->>DB: Kiểm tra Order hợp lệ & Serial chưa trả trùng
+    alt Sản phẩm đã trả trước đó hoặc không hợp lệ
+        ORS-->>OC: AppError (400 Trả hàng không hợp lệ)
+        OC-->>S: Hiển thị thông báo lỗi
+    else Hợp lệ
+        ORS->>DB: Atomic $inc tăng BranchInventory (+qty) tại chi nhánh nhận
+        ORS->>DB: Cập nhật Serial.status = IN_STOCK (hoặc DEFECTIVE)
+        ORS->>SH: Atomic $inc tăng cashRefunds trên PosShift đang OPEN
+        ORS->>LY: Thực thi thu hồi/điều chỉnh điểm Loyalty (2A+2C)
+        ORS->>ST: cancelOrAdjustOnReturn() (nếu trả chéo chi nhánh) & ghi AuditLog
+        ORS-->>OC: Trả về Order đã cập nhật (RETURNED / PARTIALLY_RETURNED)
+        OC-->>S: HTTP 200 (Hoàn tất hoàn tiền & cập nhật số dư két ca)
+    end
+
+
+========================================================================
+SƠ ĐỒ 3: GIAO HÀNG SHIPPER & ĐỐI SOÁT NỘP TIỀN COD
+========================================================================
+
+sequenceDiagram
+    autonumber
+    actor ST as Thu ngân / Quản lý
+    actor SH as Shipper (DeliveryPage)
+    participant DR as delivery.routes (RBAC)
+    participant DS as DeliveryService
+    participant DB as MongoDB (Delivery/Order/Cashflow)
+    actor BM as Quản lý chi nhánh / HQ
+
+    ST->>DR: POST /api/v1/deliveries/assign (orderId, shipperId)
+    DR->>DS: assign({orderId, shipperId, reason}, actor)
+    DS->>DB: Tạo Delivery (status: ASSIGNED, codExpected)
+    DS-->>ST: HTTP 201 (Đã phân công Shipper)
+
+    SH->>DR: PATCH /api/v1/deliveries/:id/start
+    DR->>DS: start(id, shipperActor)
+    DS->>DB: Cập nhật Delivery = IN_TRANSIT, Order = SHIPPING
+    DS-->>SH: Xác nhận bắt đầu đi giao
+
+    alt Giao hàng thành công
+        SH->>DR: PATCH /api/v1/deliveries/:id/confirm (codCollected)
+        DR->>DS: confirm(id, {codCollected, note}, shipperActor)
+        DS->>DB: Delivery = DELIVERED, codStatus = COLLECTED, Order = COMPLETED
+        DS-->>SH: Hoàn tất giao hàng (Chờ nộp COD)
+
+        BM->>DR: PATCH /api/v1/deliveries/:id/remit (amount, reference)
+        DR->>DS: remit(id, {amount, reference, note}, managerActor)
+        DS->>DB: codStatus = REMITTED, tăng dòng tiền chi nhánh & ghi AuditLog
+        DS-->>BM: Xác nhận đã thu đủ tiền COD về quỹ chi nhánh
+    else Giao hàng thất bại
+        SH->>DR: PATCH /api/v1/deliveries/:id/fail (reason)
+        DR->>DS: fail(id, {reason}, shipperActor)
+        DS->>DB: Delivery = FAILED (Chờ hoàn về chi nhánh)
+        ST->>DR: PATCH /api/v1/deliveries/:id/return (condition: INTACT/DAMAGED)
+        DR->>DS: receiveReturn(id, payload, staffActor)
+        DS->>DB: Delivery = RETURNED, phục hồi kho/Serial & ghi AuditLog
+    end
+
+
+========================================================================
+SƠ ĐỒ 4 (ĐẠI DIỆN QUY TRÌNH 3): PHÊ DUYỆT HAI CẤP (DUAL-CONTROL) & NỘP TIỀN SAFE->BANK
+========================================================================
+
+sequenceDiagram
+    autonumber
+    actor NV as Nhân viên / Quản lý đề xuất
+    participant AC as ApprovalController
+    participant AS as ApprovalService
+    participant CF as CashflowService
+    participant DB as MongoDB (Approval/Deposit/AuditLog)
+    actor HQ as Quản lý duyệt / HQ
+
+    NV->>AC: POST /api/v1/approvals (type, targetId, reason)
+    AC->>AS: createRequest(dto, currentUser)
+    AS->>DB: Lưu ApprovalRequest (status: PENDING) & ghi AuditLog
+    AS-->>NV: HTTP 201 (Đề xuất chờ duyệt)
+
+    HQ->>AC: PATCH /api/v1/approvals/:id/approve (reviewNote)
+    AC->>AS: approveRequest(id, {reviewNote}, reviewer)
+    AS->>DB: Kiểm tra Dual-Control (requestedBy != reviewer._id)
+    alt Tự duyệt đề xuất của chính mình
+        AS-->>AC: AppError (403 Vi phạm Dual-Control)
+        AC-->>HQ: Từ chối phê duyệt
+    else Hợp lệ
+        AS->>DB: Cập nhật ApprovalRequest = APPROVED & áp dụng thay đổi
+        AS->>DB: Ghi AuditLog bất biến (before/after snapshot)
+        AS-->>HQ: HTTP 200 (Phê duyệt thành công)
+    end
+
+    opt Nộp tiền từ két an toàn ra ngân hàng (SAFE -> BANK)
+        HQ->>CF: POST /api/v1/cashflow/deposits (amount, bankReference)
+        CF->>DB: Kiểm tra số dư SAFE >= amount & tạo BranchCashDeposit
+        CF->>DB: Ghi nhận giảm SAFE / tăng BANK & AuditLog
+        CF-->>HQ: HTTP 201 (Đã lưu phiếu nộp tiền ngân hàng)
+    end
+
+
+========================================================================
+SƠ ĐỒ 5 (ĐẠI DIỆN QUY TRÌNH 4): ĐỀ XUẤT CẤP HÀNG & ĐIỀU CHUYỂN KHO SERIAL
+========================================================================
+
+sequenceDiagram
+    autonumber
+    actor BM1 as Quản lý chi nhánh nhận
+    participant IC as InventoryControlController
+    participant ICS as InventoryControlService
+    participant IS as InventoryService
+    participant DB as MongoDB (TransferRequest/StockTransfer/Serial)
+    actor BM2 as Quản lý chi nhánh xuất / HQ
+
+    BM1->>IC: POST /api/v1/inventory/transfer-requests
+    IC->>ICS: createTransferRequest(payload, currentUser)
+    ICS->>DB: Lưu TransferRequest (status: PENDING)
+    ICS-->>BM1: HTTP 201 (Đã gửi đề xuất cấp hàng)
+
+    BM2->>IC: PATCH /api/v1/inventory/transfer-requests/:id/approve
+    IC->>ICS: approveTransferRequest(requestId, payload, actor)
+    ICS->>IS: Tạo StockTransfer & trừ tồn kho chi nhánh xuất
+    ICS->>DB: Chuyển Serial.status = TRANSIT & cập nhật TransferRequest
+    ICS-->>BM2: HTTP 200 (Hàng đang luân chuyển TRANSIT)
+
+    BM1->>IS: Xác nhận nhận đủ hàng & Serial tại chi nhánh đích
+    IS->>DB: Cộng BranchInventory chi nhánh nhận (+qty)
+    IS->>DB: Cập nhật Serial (branchId = đích, status = IN_STOCK) & AuditLog
+    IS-->>BM1: Hoàn tất điều chuyển kho (COMPLETED)
+
+
+========================================================================
+SƠ ĐỒ 6 (ĐẠI DIỆN QUY TRÌNH 5): TIẾP NHẬN & DUYỆT BÁO GIÁ BẢO HÀNH ĐIỆN TỬ (RMA)
+========================================================================
+
+sequenceDiagram
+    autonumber
+    actor S as Thu ngân POS
+    participant WC as WarrantyController
+    participant WS as WarrantyService
+    participant DB as MongoDB (WarrantyTicket/Serial/PosShift)
+    actor C as Khách hàng (Public Track)
+
+    S->>WC: POST /api/v1/warranty (serialNumber, issueDescription)
+    WC->>WS: createTicket(payload, currentUser)
+    WS->>DB: Kiểm tra không trùng phiếu RMA đang mở
+    WS->>DB: Tạo WarrantyTicket & cập nhật Serial.status = WARRANTY
+    WS-->>S: HTTP 201 (Mã phiếu ticketCode)
+
+    S->>WC: PATCH /api/v1/warranty/:id/start-diagnosis & /diagnose
+    WC->>WS: startDiagnosis() -> diagnoseTicket(isUnderWarranty, costs)
+    WS->>DB: Lưu kết luận chẩn đoán & báo giá chi phí
+    WS-->>S: Cập nhật trạng thái chờ khách duyệt
+
+    C->>WC: GET /api/v1/warranty/track?ticketCode=...&phone=...
+    WC-->>C: Hiển thị tiến trình & báo giá sửa chữa
+    C->>WC: PATCH /api/v1/warranty/track/:ticketCode/approve (approved: true/false)
+    WC->>WS: approveQuotation(ticketCode, {approved, approvedVia: "ONLINE"})
+    WS->>DB: Cập nhật quyết định Chấp nhận/Từ chối của khách
+    WS-->>C: Xác nhận đã ghi nhận phản hồi
+
+    opt Khách chấp nhận & hoàn tất sửa chữa
+        S->>WC: PATCH /api/v1/warranty/:id/complete & /handover
+        WC->>WS: completeRepair() -> handoverTicket(paymentMethod, amountPaid)
+        WS->>DB: Cập nhật Serial.status = SOLD, cộng phí vào PosShift (nếu có) & đóng phiếu
+        WS-->>S: Hoàn tất bàn giao máy
+    end
