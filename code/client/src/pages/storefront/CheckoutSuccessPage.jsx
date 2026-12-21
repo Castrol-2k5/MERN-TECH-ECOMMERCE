@@ -24,6 +24,8 @@ export const CheckoutSuccessPage = () => {
   const [copied, setCopied] = useState(false);
   const [hasSavedCode, setHasSavedCode] = useState(false);
   const [pendingNavPath, setPendingNavPath] = useState(null);
+  const [retryingVnpay, setRetryingVnpay] = useState(false);
+  const [retryError, setRetryError] = useState('');
 
   const isAuthenticated = useSelector((state) => state.auth?.isAuthenticated);
 
@@ -68,6 +70,58 @@ export const CheckoutSuccessPage = () => {
   const vnpBankCode = searchParams.get('vnp_BankCode');
   const isVnpaySuccess = vnpResponseCode === '00';
   const isVnpayFailed = Boolean(searchParams.get('error')) || (vnpResponseCode !== null && vnpResponseCode !== '00');
+
+  const retryStorage = (() => {
+    if (!orderCode) return null;
+    try {
+      const raw = sessionStorage.getItem(`techone_vnpay_retry:${orderCode}`);
+      return raw ? JSON.parse(raw) : null;
+    } catch {
+      return null;
+    }
+  })();
+
+  const retryOrderId = orderState?._id || orderState?.id || retryStorage?.orderId || null;
+  const retryPaymentToken = orderState?.paymentToken || retryStorage?.paymentToken || undefined;
+  const retryHoldExpiresAt = orderState?.holdExpiresAt || retryStorage?.holdExpiresAt || null;
+  const canRetryVnpay =
+    isVnpayFailed &&
+    Boolean(retryOrderId) &&
+    orderState?.orderStatus !== 'CANCELLED' &&
+    orderState?.paymentStatus !== 'PAID' &&
+    (!retryHoldExpiresAt || new Date(retryHoldExpiresAt) > new Date()) &&
+    (isAuthenticated || Boolean(retryPaymentToken));
+
+  useEffect(() => {
+    if (!isVnpaySuccess || !orderCode) return;
+    try {
+      sessionStorage.removeItem(`techone_vnpay_retry:${orderCode}`);
+    } catch {
+      // ignore
+    }
+  }, [isVnpaySuccess, orderCode]);
+
+  const handleRetryVnpay = async () => {
+    if (!retryOrderId || retryingVnpay) return;
+    setRetryingVnpay(true);
+    setRetryError('');
+    try {
+      const res = await orderService.createVnpayUrl(retryOrderId, retryPaymentToken);
+      if (res?.paymentUrl) {
+        window.location.href = res.paymentUrl;
+        return;
+      }
+      setRetryError('Không thể tạo liên kết thanh toán VNPay lúc này.');
+    } catch (err) {
+      setRetryError(
+        err?.response?.data?.error?.message ||
+          err?.response?.data?.message ||
+          'Đơn hàng đã hết hạn thanh toán hoặc không thể tạo lại liên kết VNPay.'
+      );
+    } finally {
+      setRetryingVnpay(false);
+    }
+  };
 
   // Dọn key cũ nếu có (không lưu thông tin đơn hàng cá nhân xuống localStorage)
   useEffect(() => {
@@ -283,7 +337,23 @@ export const CheckoutSuccessPage = () => {
         )}
 
         {/* Next Action CTAs */}
-        <div className="flex flex-col sm:flex-row items-center justify-center gap-3 pt-4">
+        {retryError && (
+          <div className="max-w-lg mx-auto rounded-2xl border border-rose-200 bg-rose-50 px-4 py-2.5 text-xs font-medium text-rose-700">
+            {retryError}
+          </div>
+        )}
+        <div className="flex flex-col sm:flex-row flex-wrap items-center justify-center gap-3 pt-4">
+          {canRetryVnpay && (
+            <button
+              type="button"
+              disabled={retryingVnpay}
+              onClick={handleRetryVnpay}
+              className="w-full sm:w-auto px-6 py-3.5 rounded-2xl bg-amber-500 hover:bg-amber-600 disabled:opacity-60 text-white font-black text-xs uppercase tracking-wider flex items-center justify-center gap-2 shadow-lg shadow-amber-500/25 transition-all cursor-pointer"
+            >
+              <CreditCard className="w-4 h-4" />
+              <span>{retryingVnpay ? 'ĐANG TẠO LINK VNPAY...' : 'THANH TOÁN LẠI QUA VNPAY'}</span>
+            </button>
+          )}
           {isAuthenticated ? (
             <Link
               to="/account/orders"

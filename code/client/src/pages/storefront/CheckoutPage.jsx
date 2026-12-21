@@ -414,6 +414,18 @@ export const CheckoutPage = () => {
       // Nếu chọn thanh toán VNPAY
       if (paymentMethod === 'VNPAY' && Number(createdOrder.totalAmount) > 0) {
         try {
+          sessionStorage.setItem(
+            `techone_vnpay_retry:${createdOrder.orderCode}`,
+            JSON.stringify({
+              orderId: createdOrder._id || createdOrder.id,
+              paymentToken: createdOrder.paymentToken || null,
+              holdExpiresAt: createdOrder.holdExpiresAt || null
+            })
+          );
+        } catch {
+          // ignore storage errors
+        }
+        try {
           const vnpayRes = await orderService.createVnpayUrl(createdOrder._id || createdOrder.id, createdOrder.paymentToken);
           if (vnpayRes?.paymentUrl) {
             dispatch(clearCart());

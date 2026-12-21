@@ -398,19 +398,11 @@ export async function seedSupplyChain({ branches, users, skuIndex, vendors }) {
       });
     }
 
-    const first = items[0];
     return StockTransfer.create({
       transferCode,
       sourceBranchId: hqId,
       destinationBranchId: destBranch._id,
       items,
-      productId: first.productId,
-      productSkuId: first.productSkuId,
-      sku: first.sku,
-      productName: first.productName,
-      isSerialManaged: first.isSerialManaged,
-      quantity: items.reduce((s, it) => s + it.quantity, 0),
-      serialNumbers: items.flatMap((it) => it.serialNumbers),
       carrierInfo: {
         carrierName: destBranch.branchCode === 'BR-HN' ? 'Viettel Post Air' : 'Đội xe nội bộ TechOne',
         trackingNumber: `VTP-${transferCode}`,
