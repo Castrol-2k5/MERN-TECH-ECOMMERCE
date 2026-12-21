@@ -377,6 +377,21 @@ describe('Product Module Integration Tests', () => {
       expect(resDesc.body.data.products[0].slug).toBe('laptop-msi-raider-ge78');
     });
 
+    test('groups screen sizes across categories and matches only selected dimensions', async () => {
+      for (const [brand, value] of [['Asus', '16.0 inch OLED 120Hz'], ['MSI', '16 inch IPS'], ['Apple', '6.7 inch OLED']]) {
+        await Product.updateOne({ brand }, { $set: { attributes: [{ key: 'screen_size', value }] } });
+      }
+      const list = (screen_size) => request(app).get('/api/v1/products').query({ screen_size }).expect(200);
+      const res = await list('16 inch');
+      expect(res.body.meta.availableAttributes).toEqual([{
+        key: 'screen_size',
+        options: [{ value: '6.7 inch', count: 1 }, { value: '16 inch', count: 2 }]
+      }]);
+      expect(res.body.data.products).toHaveLength(2);
+      expect((await list('6 inch')).body.data.products).toHaveLength(0);
+      expect((await list('6.7 inch,16 inch')).body.data.products).toHaveLength(3);
+    });
+
     test('Happy Path - Sorting & Facets: should accept sortBy=popular and return availableBrands facets', async () => {
       const resPopular = await request(app).get('/api/v1/products?category=laptop-may-tinh&sortBy=popular');
       expect(resPopular.status).toBe(200);
@@ -386,6 +401,7 @@ describe('Product Module Integration Tests', () => {
       expect(resPopular.body.meta.availableBrands).toBeDefined();
       expect(Array.isArray(resPopular.body.meta.availableBrands)).toBe(true);
       const brands = resPopular.body.meta.availableBrands;
+      expect(brands.map(({ brand }) => brand)).toEqual(['Asus', 'MSI']);
       expect(brands).toEqual(
         expect.arrayContaining([
           { brand: 'Asus', count: 1 },

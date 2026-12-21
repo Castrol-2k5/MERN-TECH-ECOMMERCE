@@ -603,6 +603,68 @@ export async function seedSupplyChain({ branches, users, skuIndex, vendors }) {
     lines: [{ sku: 'MARSHALL-STAN3-BLK', qty: 2 }]
   });
 
+  // 2.5. Tự động nhập kho HQ & phân bổ tồn cho các SKU mở rộng chưa có trong PO gốc
+  const unstockedActiveSkus = [];
+  for (const skuInfo of skuIndex.values()) {
+    if (!skuInfo.product.isActive) continue;
+    const hqRec = invMap.get(`${hqId}:${skuInfo.productSkuId}`);
+    if (!hqRec || hqRec.quantity === 0) {
+      unstockedActiveSkus.push(skuInfo);
+    }
+  }
+
+  const expansionTransfers = [];
+  if (unstockedActiveSkus.length > 0) {
+    const poExpansion = await createAndReceivePo({
+      poCode: 'PO-2026-007',
+      vendor: vendors.dgw,
+      status: PO_STATUS.RECEIVED,
+      paymentStatus: PO_PAYMENT_STATUS.PAID,
+      paidRatio: 1,
+      createdDaysAgo: 12,
+      receivedDaysAgo: 10,
+      notes: 'Nhập lô mở rộng danh mục đa phân khúc giá (<2tr đến >40tr)',
+      lines: unstockedActiveSkus.map((s) => {
+        const q = s.isSerialManaged ? 14 : 40;
+        return { sku: s.skuCode, orderedQty: q, receivedQty: q };
+      })
+    });
+    allPos.push(poExpansion);
+
+    await Vendor.updateOne(
+      { _id: vendors.dgw._id },
+      {
+        $inc: {
+          totalPurchased: poExpansion.receivedTotalAmount || 0,
+          totalPaid: poExpansion.paidAmount || 0
+        }
+      }
+    );
+
+    const branchAllocations = [
+      { branch: branches.q1, receiver: users.managerQ1, code: 'TRF-EXP-Q1-01', serialQty: 4, nonSerialQty: 12 },
+      { branch: branches.tduc, receiver: users.managerTDuc, code: 'TRF-EXP-TDUC-01', serialQty: 3, nonSerialQty: 8 },
+      { branch: branches.tbinh, receiver: users.managerTBinh, code: 'TRF-EXP-TBINH-01', serialQty: 3, nonSerialQty: 8 },
+      { branch: branches.hn, receiver: users.managerHN, code: 'TRF-EXP-HN-01', serialQty: 2, nonSerialQty: 6 }
+    ];
+
+    for (const alloc of branchAllocations) {
+      const trf = await executeTransferFromHq({
+        transferCode: alloc.code,
+        destBranch: alloc.branch,
+        receiverUser: alloc.receiver,
+        status: TRANSFER_STATUS.COMPLETED,
+        daysOld: 8,
+        notes: `Phân bổ lô sản phẩm mở rộng đa phân khúc về ${alloc.branch.name}`,
+        lines: unstockedActiveSkus.map((s) => ({
+          sku: s.skuCode,
+          qty: s.isSerialManaged ? alloc.serialQty : alloc.nonSerialQty
+        }))
+      });
+      expansionTransfers.push(trf);
+    }
+  }
+
   // 3. Ensure complete BranchInventory + Min/Max Thresholds & Shelf Locations for all (Showroom, Active SKU)
   const shelfCodes = ['Kệ A1', 'Kệ A2', 'Kệ B1', 'Kệ B2', 'Kệ C1', 'Kệ C2'];
   let idx = 0;
@@ -629,7 +691,7 @@ export async function seedSupplyChain({ branches, users, skuIndex, vendors }) {
     }
   }
 
-  const transfers = [trfQ1, trfTDuc, trfTBinh, trfHN, trfTransit, trfPending, trfDisc];
+  const transfers = [trfQ1, trfTDuc, trfTBinh, trfHN, trfTransit, trfPending, trfDisc, ...expansionTransfers];
   console.log(`✓ [Tầng 2] ${allPos.length} phiếu PO, ${transfers.length} phiếu điều chuyển, đồng bộ Min/Max toàn chuỗi.`);
 
   return { purchaseOrders: allPos, transfers };

@@ -16,7 +16,6 @@ import BranchMapModal from '../../branches/components/LazyBranchMapModal.jsx';
 import {
   extractBranchCoordinates,
   calculateDistanceKm,
-  formatDistance,
   getGoogleMapsDirectionsUrl
 } from '../../branches/utils/geoUtils.js';
 
@@ -220,12 +219,6 @@ export const MultiBranchStockBox = ({
                       </span>
 
                       {/* Nearest Badge */}
-                      {branch.distanceKm !== null && (
-                        <span className="inline-flex items-center gap-1 text-[10px] font-bold text-blue-700 bg-blue-100/70 px-2 py-0.5 rounded-md">
-                          <Navigation className="w-2.5 h-2.5 rotate-45" />
-                          {formatDistance(branch.distanceKm)}
-                        </span>
-                      )}
 
                       {isSelected && (
                         <span className="inline-flex items-center gap-1 text-[10px] font-bold text-white bg-blue-600 px-2 py-0.5 rounded-md shadow-xs">

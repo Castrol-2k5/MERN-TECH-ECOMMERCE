@@ -5,11 +5,10 @@ import BranchMapModal from '../../features/branches/components/LazyBranchMapModa
 import {
   extractBranchCoordinates,
   calculateDistanceKm,
-  formatDistance,
   getGoogleMapsDirectionsUrl
 } from '../../features/branches/utils/geoUtils.js';
 import { useSelector, useDispatch } from 'react-redux';
-import { useNavigate, useSearchParams, Link } from 'react-router-dom';
+import { useLocation, useNavigate, useSearchParams, Link } from 'react-router-dom';
 import {
   Truck,
   Store,
@@ -27,9 +26,8 @@ import {
   User,
   FileText,
   Compass,
-  Navigation
 } from 'lucide-react';
-import { clearCart } from '../../store/slices/cartSlice.js';
+import { setCartItems } from '../../store/slices/cartSlice.js';
 import { branchService } from '../../features/branches/services/branchService.js';
 import { cartService } from '../../features/cart/services/cartService.js';
 import { orderService } from '../../features/orders/services/orderService.js';
@@ -49,7 +47,13 @@ export const CheckoutPage = () => {
   const urlMode = searchParams.get('mode');
   const urlBranchId = searchParams.get('branchId') || getSelectedBranchId();
 
-  const { items, totalAmount, totalQuantity } = useSelector((state) => state.cart);
+  const cartItems = useSelector((state) => state.cart.items);
+  const selectedSkuIds = useLocation().state?.selectedSkuIds;
+  const items = useMemo(() => selectedSkuIds
+    ? cartItems.filter((item) => selectedSkuIds.includes(item.productSkuId))
+    : cartItems, [cartItems, selectedSkuIds]);
+  const totalQuantity = items.reduce((sum, item) => sum + item.quantity, 0);
+  const totalAmount = items.reduce((sum, item) => sum + (item.price ?? item.unitPrice) * item.quantity, 0);
   const authUser = useSelector((state) => state.auth?.user);
 
   // Delivery options: 'DELIVERY' (Giao tận nơi) hoặc 'CLICK_COLLECT' (Nhận tại cửa hàng)
@@ -410,27 +414,28 @@ export const CheckoutPage = () => {
       payload.expectedTotal = checkoutTotal;
 
       const createdOrder = await orderService.createB2cOrder(payload);
+      const remainingItems = cartItems.filter((item) => !items.includes(item));
 
       // Nếu chọn thanh toán VNPAY
       if (paymentMethod === 'VNPAY' && Number(createdOrder.totalAmount) > 0) {
         try {
           const vnpayRes = await orderService.createVnpayUrl(createdOrder._id || createdOrder.id, createdOrder.paymentToken);
           if (vnpayRes?.paymentUrl) {
-            dispatch(clearCart());
-            if (authUser?.role === 'CUSTOMER') await cartService.syncCart([]).catch(() => {});
+            dispatch(setCartItems(remainingItems));
+            if (authUser?.role === 'CUSTOMER') await cartService.syncCart(remainingItems).catch(() => {});
             window.location.href = vnpayRes.paymentUrl;
             return;
           }
         } catch (vnpayErr) {
           console.warn('Lỗi tạo URL thanh toán VNPay:', vnpayErr);
         }
-        dispatch(clearCart());
+        dispatch(setCartItems(remainingItems));
         navigate('/checkout/success?error=payment_link_unavailable', { state: { order: createdOrder } });
         return;
       }
 
       // Thanh toán tiền mặt (CASH) hoặc fallback
-      dispatch(clearCart());
+      dispatch(setCartItems(remainingItems));
       navigate('/checkout/success', {
         state: { order: createdOrder }
       });
@@ -593,7 +598,6 @@ export const CheckoutPage = () => {
                     {sortedBranches.map((b) => (
                       <option key={b._id} value={b._id}>
                         {b.name || b.branchName} — {b.address}
-                        {b.distanceKm !== null ? ` (${formatDistance(b.distanceKm)})` : ''}
                       </option>
                     ))}
                   </select>
@@ -690,12 +694,6 @@ export const CheckoutPage = () => {
                           <div className="flex-1 text-xs space-y-1">
                             <div className="font-bold flex flex-wrap items-center gap-2">
                               <span>{b.name || b.branchName}</span>
-                              {b.distanceKm !== null && (
-                                <span className="text-[10px] font-bold px-2 py-0.5 rounded-md bg-blue-100 text-blue-700 flex items-center gap-1">
-                                  <Navigation className="w-2.5 h-2.5 rotate-45" />
-                                  {formatDistance(b.distanceKm)}
-                                </span>
-                              )}
                               {isAvailable ? (
                                 <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-600 border border-emerald-200">
                                   Có sẵn hàng

@@ -25,7 +25,8 @@ import AccessoryRecommendations from '../../features/products/components/Accesso
 export const CartPage = () => {
   const dispatch = useDispatch();
   const navigate = useNavigate();
-  const { items, totalAmount, totalQuantity } = useSelector((state) => state.cart);
+  const { items, totalQuantity } = useSelector((state) => state.cart);
+  const [excluded, setExcluded] = useState([]);
   const authUser = useSelector((state) => state.auth?.user);
   const isAuthenticated = useSelector((state) => state.auth?.isAuthenticated);
 
@@ -85,13 +86,18 @@ export const CartPage = () => {
     return map;
   }, [liveCart]);
 
-  const effectiveTotalAmount = items.length > 0 && liveCart ? liveCart.totalAmount : totalAmount;
-  const hasStockIssue = items.length > 0 && Boolean(liveCart?.hasStockIssue);
-
+  const selected = items.filter((item) => !excluded.includes(item.productSkuId));
+  const selectedQuantity = selected.reduce((sum, item) => sum + item.quantity, 0);
+  const effectiveTotalAmount = selected.reduce((sum, item) => {
+    const price = liveItemMap.get(String(item.productSkuId))?.unitPrice ?? item.price;
+    return sum + price * item.quantity;
+  }, 0);
+  const hasStockIssue = selected.some((item) => liveItemMap.get(String(item.productSkuId))?.isExceedingStock);
+  const checkoutDisabled = !selected.length || hasStockIssue || checkingStock;
 
   const handleProceedToCheckout = () => {
-    if (hasStockIssue) return;
-    navigate('/checkout');
+    if (checkoutDisabled) return;
+    navigate('/checkout', { state: { selectedSkuIds: selected.map((item) => item.productSkuId) } });
   };
 
   const renderStockBadge = (liveInfo) => {
@@ -191,7 +197,7 @@ export const CartPage = () => {
           <div>
             <p className="font-bold">Một số sản phẩm không đủ tồn kho khả dụng</p>
             <p className="text-red-700 mt-0.5">
-              Vui lòng điều chỉnh số lượng hoặc xóa sản phẩm tạm hết hàng để tiếp tục thanh toán.
+              Vui lòng điều chỉnh số lượng hoặc bỏ chọn sản phẩm không đủ hàng để tiếp tục thanh toán.
             </p>
           </div>
         </div>
@@ -221,6 +227,16 @@ export const CartPage = () => {
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
           {/* Cart Items List */}
           <div className="lg:col-span-8 space-y-4">
+            <label className="flex items-center gap-3 px-4 sm:px-5 text-sm font-semibold text-slate-800 cursor-pointer">
+              <input
+                type="checkbox"
+                className="size-4 accent-blue-600 cursor-pointer"
+                checked={selected.length === items.length}
+                ref={(node) => { if (node) node.indeterminate = selected.length > 0 && selected.length < items.length; }}
+                onChange={(event) => setExcluded(event.target.checked ? [] : items.map((item) => item.productSkuId))}
+              />
+              Chọn tất cả ({selected.length}/{items.length})
+            </label>
             {items.map((item) => {
               const liveInfo = liveItemMap.get(String(item.productSkuId));
               const displayPrice = liveInfo?.unitPrice ?? item.price;
@@ -232,7 +248,16 @@ export const CartPage = () => {
                     liveInfo?.isExceedingStock ? 'border-red-300 bg-red-50/20' : 'border-slate-200/80'
                   }`}
                 >
-                  <div className="flex items-center gap-4">
+                  <div className="flex items-center gap-3 min-w-0">
+                    <input
+                      type="checkbox"
+                      className="size-4 shrink-0 accent-blue-600 cursor-pointer"
+                      aria-label={`Chọn ${item.productName} (${item.sku})`}
+                      checked={!excluded.includes(item.productSkuId)}
+                      onChange={() => setExcluded((prev) => prev.includes(item.productSkuId)
+                        ? prev.filter((id) => id !== item.productSkuId)
+                        : [...prev, item.productSkuId])}
+                    />
                     <div className="w-20 h-20 rounded-2xl bg-slate-50 border border-slate-100 p-2 shrink-0 flex items-center justify-center">
                       {item.image ? (
                         <img
@@ -316,7 +341,7 @@ export const CartPage = () => {
 
             <div className="space-y-3 text-xs">
               <div className="flex justify-between text-slate-500">
-                <span>Tạm tính ({totalQuantity} món):</span>
+                <span>Tạm tính ({selectedQuantity} món):</span>
                 <span className="font-bold text-slate-900">{formatPrice(effectiveTotalAmount)}</span>
               </div>
               <div className="flex justify-between text-slate-500">
@@ -336,15 +361,15 @@ export const CartPage = () => {
 
             <button
               onClick={handleProceedToCheckout}
-              disabled={hasStockIssue || checkingStock}
+              disabled={checkoutDisabled}
               className={`w-full py-3.5 rounded-2xl font-black text-sm transition-colors flex items-center justify-center gap-2 ${
-                hasStockIssue || checkingStock
+                checkoutDisabled
                   ? 'bg-slate-200 text-slate-400 cursor-not-allowed'
                   : 'bg-blue-600 hover:bg-blue-700 text-white cursor-pointer shadow-lg shadow-blue-600/25'
               }`}
             >
               <CreditCard className="w-4 h-4" />
-              <span>{hasStockIssue ? 'KHÔNG ĐỦ TỒN KHO' : 'TIẾN HÀNH THANH TOÁN'}</span>
+              <span>{!selected.length ? 'CHỌN SẢN PHẨM ĐỂ THANH TOÁN' : hasStockIssue ? 'KHÔNG ĐỦ TỒN KHO' : 'TIẾN HÀNH THANH TOÁN'}</span>
             </button>
 
             <div className="flex items-center justify-center gap-1.5 text-xs text-slate-400">

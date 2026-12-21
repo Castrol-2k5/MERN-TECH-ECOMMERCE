@@ -1,20 +1,12 @@
-import { useState } from 'react';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 
 export const ProductImageGallery = ({
   images = [],
+  activeImage,
+  onImageChange,
   productName = '',
   discountPercentage = 0,
 }) => {
-  const [activeImageIndex, setActiveImageIndex] = useState(0);
-  const firstImg = images?.[0] || '';
-  const [prevFirstImg, setPrevFirstImg] = useState(firstImg);
-
-  if (firstImg !== prevFirstImg) {
-    setPrevFirstImg(firstImg);
-    setActiveImageIndex(0);
-  }
-
   const displayImages =
     images.length > 0
       ? images
@@ -22,14 +14,14 @@ export const ProductImageGallery = ({
           'https://images.unsplash.com/photo-1517336714731-489689fd1ca8?auto=format&fit=crop&w=800&q=80',
         ];
 
-  const safeIndex = activeImageIndex < displayImages.length ? activeImageIndex : 0;
+  const safeIndex = Math.max(0, displayImages.indexOf(activeImage));
 
   const handlePrev = () => {
-    setActiveImageIndex((prev) => (prev - 1 + displayImages.length) % displayImages.length);
+    onImageChange(displayImages[(safeIndex - 1 + displayImages.length) % displayImages.length]);
   };
 
   const handleNext = () => {
-    setActiveImageIndex((prev) => (prev + 1) % displayImages.length);
+    onImageChange(displayImages[(safeIndex + 1) % displayImages.length]);
   };
 
   return (
@@ -78,7 +70,8 @@ export const ProductImageGallery = ({
             <button
               key={`${img}-${idx}`}
               type="button"
-              onClick={() => setActiveImageIndex(idx)}
+              onClick={() => onImageChange(img)}
+              aria-pressed={safeIndex === idx}
               className={`w-16 h-16 sm:w-20 sm:h-20 shrink-0 rounded-xl border-2 p-1 bg-white overflow-hidden transition-all cursor-pointer ${
                 safeIndex === idx
                   ? 'border-blue-600 shadow-sm ring-2 ring-blue-500/20'
