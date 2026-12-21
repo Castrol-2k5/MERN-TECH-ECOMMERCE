@@ -1,35 +1,35 @@
 # MỤC 4: NHẬT KÝ QUẢN LÝ LỖI (DEFECT LOG) & REGRESSION TEST
-> **Phục vụ tiêu chí Rubric:** TC2.5 (Mức 5 – 0 defect mức Critical/Blocker còn tồn tại vào thời điểm bảo vệ; có bug tracker với vòng đời lỗi và regression test)
+> **Phục vụ tiêu chí Rubric:** TC2.5 (Mức 5 – 0 defect mức Critical/Blocker còn tồn tại vào thời điểm bảo vệ; có theo dõi lỗi kèm vòng đời và regression test)
 
 ---
 
-## 1. Quy trình vòng đời lỗi (Defect Lifecycle)
-Hệ thống áp dụng quy trình khép kín 5 trạng thái trên GitHub Issues / Nhật ký QA:
-`New (Phát hiện)` → `Triaged (Phân loại mức độ)` → `In Progress (Sửa lỗi)` → `Verified (Viết Regression Test & Chạy lại)` → `Closed (Đóng lỗi)`.
+## 1. Quy trình xử lý lỗi thực tế của nhóm (Git-Integrated Defect Tracking)
+Do quy mô nhóm gồm 2 thành viên phát triển nhanh theo chu kỳ Sprint 1 tuần, nhóm không dùng GitHub Issues rời mà theo dõi và xử lý lỗi trực tiếp theo quy trình khép kín gắn liền với **lịch sử Git (`fix/*` branch, Conventional Commit `fix(...)`, Pull Request)** và **Nhật ký QA (`04_NHAT_KY_DEFECT_VA_REGRESSION.md`)**:
+`Phát hiện (Test/Review) → Phân loại mức độ → Mở nhánh/Commit fix(...) → Viết & chạy Regression Test (Jest/Playwright/CI) → Merge PR & Đóng lỗi (Closed)`.
 
 * **Phân loại mức độ:**
-  * `Critical / Blocker`: Làm sập hệ thống, sai lệch tồn kho/tiền tệ, lọt phân quyền RBAC hoặc chặn luồng nghiệp vụ chính.
-  * `Major`: Lỗi chức năng phụ, sai thông báo hoặc test tự động bị fail do cấu hình/môi trường.
-  * `Minor`: Cảnh báo linter, tối ưu hiệu năng nhỏ hoặc UI phụ.
+  * `Critical / Blocker`: Làm sập hệ thống, sai lệch tồn kho/dòng tiền, lọt phân quyền/xác thực hoặc lộ dữ liệu nhạy cảm.
+  * `Major`: Lỗi runtime giao diện, sai định dạng hiển thị, lỗi luồng nghiệp vụ hoặc lỗi cấu hình pipeline CI/CD.
+  * `Minor`: Cảnh báo linter ở các trang cũ hoặc nợ kỹ thuật không ảnh hưởng vận hành/build.
 
 ---
 
-## 2. Bảng theo dõi Defect & Regression Test (Tổng hợp đến 18/12/2026)
+## 2. Bảng theo dõi Defect & Regression Test (Truy vết trực tiếp theo Commit Git đến 20/12/2026)
 
-| Mã Defect | Mô tả lỗi phát hiện | Mức độ | Nguyên nhân gốc rễ | Giải pháp khắc phục | Regression Test đối chiếu | Trạng thái |
+| Mã Defect | Mô tả lỗi phát hiện | Mức độ | Nguyên nhân gốc rễ | Giải pháp khắc phục & Commit Git đối chiếu | Regression Test kiểm chứng | Trạng thái |
 | :--- | :--- | :---: | :--- | :--- | :--- | :---: |
-| **DEF-01** | Hai đơn hàng POS & B2C mua cùng lúc sản phẩm chỉ còn 1 máy có thể gây tồn kho âm | Critical | Thao tác đọc tồn kho rồi trừ tách rời không nguyên tử | Dùng MongoDB Atomic `$inc` với điều kiện `quantity >= qty` | `code/server/tests/integration/order-flow.test.js` (Race Condition) | ✅ Closed |
-| **DEF-02** | Nhân viên chi nhánh B có thể truy vấn/bàn giao đơn hàng thuộc chi nhánh A nếu truyền `branchId` | Critical | Thiếu lớp kiểm tra `scopeBranch` ở một số endpoint | Chuẩn hóa middleware `protect -> authorize -> scopeBranch` | `code/server/tests/unit/rbac-middleware.test.js`, `order-flow.test.js` | ✅ Closed |
-| **DEF-03** | Trả hàng một phần hoặc hủy đơn giữ máy chưa hoàn trả đúng trạng thái Serial `RESERVED`/`SOLD` | Major | Chưa đồng bộ chuyển trạng thái Serial về `IN_STOCK` | Bổ sung transaction cập nhật Serial + tồn kho khi hủy/hoàn | `code/server/tests/integration/order-return.test.js`, `inventory.test.js` | ✅ Closed |
-| **DEF-04** | Unit test `vnpay.test.js` fail khi `.env` cục bộ cấu hình `VNPAY_URL` khác chuỗi hardcode trong test | Major | Test hardcode URL sandbox thay vì đối chiếu `env.VNPAY_URL` | Cập nhật `vnpay.test.js` kiểm tra theo `env.VNPAY_URL` và path `paymentv2/vpcpay.html` | `code/server/tests/unit/vnpay.test.js` (3/3 pass) | ✅ Closed |
-| **DEF-05** | E2E `warranty-lookup.spec.js` dùng mã serial mẫu cứng không có trong dữ liệu seed `startDemo.js` | Major | Dữ liệu `seed.js` sinh serial động theo định dạng `SN-<prefix>-0001` | Truy vấn API `/api/v1/serials?status=SOLD&limit=1` lấy serial thật trước khi test UI | `code/client/e2e/warranty-lookup.spec.js` (2/2 pass) | ✅ Closed |
-| **DEF-06** | `storefront-checkout.spec.js` chuyển trang `/cart` trước khi `addToCart` kịp ghi `localStorage` | Major | Thiếu điều kiện chờ `toBeEnabled()` và polling `techone_cart` | Bổ sung `await expect(addToCartBtn).toBeEnabled()` và `expect.poll` kiểm tra `localStorage` | `code/client/e2e/storefront-checkout.spec.js` (1/1 pass) | ✅ Closed |
-| **DEF-07** | Jest process không tự thoát sau khi hoàn tất 46 suites trên Windows | Minor | Open handle từ kết nối/timer nền sau test | Bổ sung `--forceExit` trong `code/server/package.json` và kịch bản CI/coverage | Chạy `npm run test:coverage` pass 46/46 suites (328/328 tests) | ✅ Closed |
-| **DEF-08** | `code/client` ESLint báo 27 lỗi `react-hooks/set-state-in-effect` và `no-unused-vars` ở các page cũ | Minor | Quy tắc mới của `eslint-plugin-react-hooks` v7 trên React 19 | Ghi nhận vào danh mục Nợ kỹ thuật (Technical Debt), chạy CI lint ở chế độ report (`continue-on-error: true`), đảm bảo `vite build` & Vitest 0 lỗi | `npm run build` & `npm run test:coverage` tại `code/client` | 🟡 Tracked (Minor) |
+| **DEF-01** | Lỗ hổng xác thực trên luồng duyệt bảo hành công khai & lộ `devicePassword` khi tra cứu public | Critical | Thiếu kiểm tra SĐT xác thực chủ sở hữu và chưa loại bỏ trường `devicePassword` ở response public | Bắt buộc xác thực SĐT khi duyệt bảo hành công khai và ẩn `devicePassword` (`commit 90433a9`, 15/12/2026) | `code/server/tests/integration/warranty.test.js` & `warranty-lookup.spec.js` | ✅ Closed |
+| **DEF-02** | Cập nhật số dư ca két `PosShift` và tính P&L/hoa hồng có nguy cơ lệch số khi thao tác đồng thời | Critical | Cập nhật `PosShift` chưa hoàn toàn nguyên tử và công thức P&L/commission cần chuẩn hóa | Chuẩn hóa cập nhật nguyên tử (atomic) trên `PosShift` và tinh chỉnh logic P&L (`commit b61fd5d`, 16/12/2026 – `PR #15`) | `code/server/tests/integration/cashflow*.test.js` & `shift*.test.js` | ✅ Closed |
+| **DEF-03** | Màn hình Web POS bị crash runtime `TDZ ReferenceError` khi khởi tạo | Major | Khai báo biến `activeBranchId` nằm sau hook `useEffect` tham chiếu tới nó | Đưa khai báo `activeBranchId` lên trước `useEffect` (`commit 24c80bd`, 09/11/2026) | `code/client/e2e/pos-flow.spec.js` & kiểm thử thủ công POS | ✅ Closed |
+| **DEF-04** | Giao diện tra cứu bảo hành hiển thị `Invalid Date` | Major | Gọi hàm định dạng ngày hai lần liên tiếp (double date formatting) | Loại bỏ bước format trùng lặp trên UI bảo hành (`commit 6c45234`, 15/12/2026) | `code/client/e2e/warranty-lookup.spec.js` (2/2 pass) | ✅ Closed |
+| **DEF-05** | Một số ca biên trong luồng bán hàng, tồn kho, storefront và POS cần gia cố toàn vẹn dữ liệu | Major | Thiếu kiểm tra biên và xử lý đồng bộ ở một số luồng commerce BE/FE | Hardening luồng commerce backend và ổn định storefront/portal/POS (`commits 3b08c2e`, `2bdf0cc`, 20/12/2026 – `PR #19, #20`) | Full suite Jest (46/46 suites) + Playwright E2E (12/12) | ✅ Closed |
+| **DEF-06** | ESLint báo lỗi `no-useless-assignment` và test dispatch/HQ checkout bị lệch trên CI | Major | Biến gán thừa và assertion test chưa đồng bộ logic điều phối mới | Dọn ESLint và cập nhật test dispatch/HQ checkout (`commit 8b2c7f7`, 04/12/2026) | `npm run lint` (server) & `npm run test:coverage` trên CI | ✅ Closed |
+| **DEF-07** | Pipeline CI lỗi cú pháp allowlist Gitleaks v8 và bước quét Trivy thiếu thông tin xác thực GHCR | Major | `.gitleaks.toml` thiếu bảng `[allowlist]` chuẩn v8 và job Trivy chưa truyền GHCR credentials | Chuẩn hóa `[allowlist]` Gitleaks và bổ sung GHCR credentials + tag `trivy-action@v0.36.0` (`commits 5fff36b`, `cacaecf`, `db543a3`, 17–20/12/2026 – `PR #22, #24`) | GitHub Actions `secret-scan` & `docker-package` xanh | ✅ Closed |
+| **DEF-08** | Một số trang cũ trên `code/client` còn cảnh báo quy tắc mới `react-hooks/set-state-in-effect` (ESLint React 19) | Minor | Quy tắc chặt của `eslint-plugin-react-hooks` v7; đã xử lý phần trang đơn hàng (`commit 270253e`, 16/12/2026) | Ghi nhận nợ kỹ thuật Minor cho các trang cũ còn lại, chạy CI lint ở chế độ report (`continue-on-error: true`), bảo đảm `vite build` & Vitest 0 lỗi | `npm run build` & `npm run test:coverage` tại `code/client` | 🟡 Tracked (Minor) |
 
 ---
 
 ## 3. Tổng kết chất lượng tại thời điểm nghiệm thu
 * **Số Defect mức Critical / Blocker còn tồn:** **0** *(Đạt điều kiện Mức 5 – TC2.5)*.
 * **Số Defect mức Major còn tồn:** **0**.
-* **Nợ kỹ thuật Minor:** 1 mục (`DEF-08` — refactor `useEffect` lint rule ở các trang cũ React 19, không ảnh hưởng chức năng và production build).
+* **Nợ kỹ thuật Minor:** 1 mục (`DEF-08` — refactor quy tắc `set-state-in-effect` ở các trang cũ React 19, không ảnh hưởng chức năng và production build).
