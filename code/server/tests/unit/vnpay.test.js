@@ -1,6 +1,7 @@
 import { describe, it, expect } from '@jest/globals';
 import crypto from 'crypto';
 import { VnpayService } from '../../src/modules/orders/vnpay.service.js';
+import { env } from '../../src/config/environment.js';
 
 describe('Unit Test: VnpayService (HMAC-SHA512 checksum & URL builder)', () => {
   const mockOrder = {
@@ -12,7 +13,8 @@ describe('Unit Test: VnpayService (HMAC-SHA512 checksum & URL builder)', () => {
     const paymentUrl = VnpayService.createPaymentUrl(mockOrder, '127.0.0.1');
 
     expect(paymentUrl).toBeDefined();
-    expect(paymentUrl).toContain('https://sandbox.vnpayment.vn/paymentv2/vpcpay.html');
+    expect(paymentUrl).toContain(env.VNPAY_URL);
+    expect(paymentUrl).toContain('paymentv2/vpcpay.html');
     expect(paymentUrl).toContain('vnp_Amount=3499000000'); // nhân 100
     expect(paymentUrl).toContain('vnp_Command=pay');
     expect(paymentUrl).toContain('vnp_CurrCode=VND');

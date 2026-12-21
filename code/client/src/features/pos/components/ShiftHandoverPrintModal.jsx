@@ -1,3 +1,4 @@
+import { createPortal } from 'react-dom';
 import { formatVND } from '../../../utils/formatters.js';
 import { X, Printer, CheckCircle2, AlertTriangle } from 'lucide-react';
 
@@ -16,27 +17,60 @@ export const ShiftHandoverPrintModal = ({ isOpen, onClose, shift, branchName = '
     window.print();
   };
 
-  return (
+  const modalContent = (
     <div
+      id="shift-handover-print-portal"
       onMouseDown={(e) => {
         if (e.target === e.currentTarget) onClose?.();
       }}
-      className="fixed inset-0 z-[60] flex items-center justify-center p-4 bg-slate-950/85 backdrop-blur-sm print:bg-white print:p-0 print:static"
+      className="fixed inset-0 z-[70] flex items-center justify-center p-4 bg-slate-950/85 backdrop-blur-sm print:bg-white print:p-0 print:static print:block print:backdrop-blur-none"
     >
       <style>{`
         @media print {
-          body * { visibility: hidden !important; }
-          #shift-handover-print-sheet, #shift-handover-print-sheet * { visibility: visible !important; }
+          @page {
+            size: A4 portrait;
+            margin: 12mm;
+          }
+          body {
+            background: #ffffff !important;
+            margin: 0 !important;
+            padding: 0 !important;
+          }
+          body > *:not(#shift-handover-print-portal) {
+            display: none !important;
+          }
+          #shift-handover-print-portal {
+            position: static !important;
+            display: block !important;
+            width: 100% !important;
+            height: auto !important;
+            padding: 0 !important;
+            margin: 0 !important;
+            background: #ffffff !important;
+            backdrop-filter: none !important;
+          }
+          #shift-handover-print-portal .shift-print-dialog {
+            position: static !important;
+            max-width: 100% !important;
+            width: 100% !important;
+            max-height: none !important;
+            overflow: visible !important;
+            border: none !important;
+            border-radius: 0 !important;
+            box-shadow: none !important;
+            background: #ffffff !important;
+            padding: 0 !important;
+            margin: 0 !important;
+          }
           #shift-handover-print-sheet {
-            position: fixed !important;
-            left: 0 !important;
-            top: 0 !important;
+            position: static !important;
             width: 100% !important;
             max-width: 100% !important;
             margin: 0 !important;
-            padding: 16px !important;
+            padding: 8px !important;
             box-shadow: none !important;
             border: none !important;
+            border-radius: 0 !important;
             background: #ffffff !important;
             color: #000000 !important;
           }
@@ -44,7 +78,7 @@ export const ShiftHandoverPrintModal = ({ isOpen, onClose, shift, branchName = '
         }
       `}</style>
 
-      <div className="bg-slate-900 border border-slate-800 rounded-3xl max-w-2xl w-full p-5 shadow-2xl space-y-4 max-h-[92vh] overflow-y-auto print:overflow-visible print:max-h-none">
+      <div className="shift-print-dialog bg-slate-900 border border-slate-800 rounded-3xl max-w-2xl w-full p-5 shadow-2xl space-y-4 max-h-[92vh] overflow-y-auto print:overflow-visible print:max-h-none">
         {/* Top Modal Controls */}
         <div className="flex items-center justify-between pb-3 border-b border-slate-800 no-print">
           <div>
@@ -265,6 +299,8 @@ export const ShiftHandoverPrintModal = ({ isOpen, onClose, shift, branchName = '
       </div>
     </div>
   );
+
+  return typeof document !== 'undefined' ? createPortal(modalContent, document.body) : modalContent;
 };
 
 export default ShiftHandoverPrintModal;

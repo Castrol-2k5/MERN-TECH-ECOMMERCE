@@ -129,10 +129,20 @@ export async function seedDatabase({ connect = true, disconnect = true } = {}) {
   // Pipeline 7 tầng dữ liệu chuẩn hóa (Master -> Supply Chain -> Sales & Cash -> Ops/Finance/HR -> Aftersales/Audit -> Growth/Delivery -> Verify)
   const { branches, users, categories, products, skuIndex, vendors } = await seedMasterData();
   const { purchaseOrders, transfers } = await seedSupplyChain({ branches, users, skuIndex, vendors });
-  const { shifts, orders, settlements, openShiftQ1 } = await seedSalesAndCash({
+  const {
+    shifts,
+    orders,
+    settlements,
+    deliveries,
+    cashDeposits,
+    loyaltyAccounts,
+    openShiftQ1
+  } = await seedSalesAndCash({
     branches,
     users,
-    skuIndex
+    skuIndex,
+    promotions,
+    loyaltyRewards
   });
   const { expenses, approvals, transferRequests, rmaOutbound, stocktake, schedules } =
     await seedOpsFinanceHr({ branches, users, skuIndex, openShiftQ1, orders });
@@ -154,10 +164,11 @@ export async function seedDatabase({ connect = true, disconnect = true } = {}) {
   console.log('\n======================================================');
   console.log('🎉 SEEDING 7 TẦNG HOÀN TẤT & ĐẠT CHUẨN 12/12 BẤT BIẾN!');
   console.log(`- Chi nhánh: ${branches.all.length} (BR-HQ + 4 Showroom: Q1, Thủ Đức, Tân Bình, Hà Nội)`);
-  console.log(`- Tài khoản: ${users.all.length} (mật khẩu chung: 123456)`);
+  console.log(`- Tài khoản: ${users.all.length} (gồm Admin, Manager, Staff, Shipper, Customer | pass: 123456)`);
   console.log(`- Sản phẩm: ${products.length} (${skuIndex.size} SKU) | NCC: ${vendors.all.length}`);
+  console.log(`- Khuyến mãi & Loyalty: ${promotions.all.length} Promotion, ${loyaltyRewards.length} Reward, ${loyaltyAccounts.length} Ví điểm`);
   console.log(`- Chuỗi cung ứng: ${purchaseOrders.length} PO, ${transfers.length} StockTransfer`);
-  console.log(`- Bán hàng & Quỹ: ${shifts.length} PosShift, ${orders.length} Order (30 ngày), ${settlements.length} Settlement`);
+  console.log(`- Bán hàng, Giao vận & Quỹ: ${shifts.length} PosShift, ${orders.length} Order, ${deliveries.length} Delivery, ${cashDeposits.length} SafeDeposit, ${settlements.length} Settlement`);
   console.log(
     `- Vận hành/HR/Hậu mãi: ${expenses.length} OPEX, ${approvals.length} Approval, ${transferRequests.length} TransferReq, 1 RMA (${rmaOutbound.rmaCode}), 1 Stocktake (${stocktake.stocktakeCode}), ${schedules.length} WorkSchedule`
   );

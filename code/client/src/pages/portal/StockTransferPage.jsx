@@ -535,10 +535,7 @@ export const StockTransferPage = ({ embedded = false, externalBranchId = null })
         return false;
       }
       if (!q) return true;
-      const itemsList =
-        Array.isArray(t.items) && t.items.length > 0
-          ? t.items
-          : [{ productName: t.productName, sku: t.sku }];
+      const itemsList = Array.isArray(t.items) ? t.items : [];
       const matchItem = itemsList.some(
         (it) =>
           String(it.productName || '').toLowerCase().includes(q) ||
@@ -555,26 +552,7 @@ export const StockTransferPage = ({ embedded = false, externalBranchId = null })
 
   const paginatedTransfers = filteredTransfers.slice((currentPage - 1) * pageSize, currentPage * pageSize);
 
-  const getTransferItems = (transfer) => {
-    if (Array.isArray(transfer?.items) && transfer.items.length > 0) {
-      return transfer.items;
-    }
-    if (!transfer) return [];
-    return [
-      {
-        productId: transfer.productId,
-        productSkuId: transfer.productSkuId,
-        sku: transfer.sku,
-        productName: transfer.productName,
-        quantity: transfer.quantity,
-        serialNumbers: transfer.serialNumbers || [],
-        receivedQuantity: transfer.status === 'COMPLETED' ? transfer.quantity : 0,
-        receivedSerials: transfer.status === 'COMPLETED' ? transfer.serialNumbers || [] : [],
-        discrepancyCount: 0,
-        discrepancyReason: ''
-      }
-    ];
-  };
+  const getTransferItems = (transfer) => (Array.isArray(transfer?.items) ? transfer.items : []);
 
   const handleOpenReceiveModal = (transfer) => {
     const itemsList = getTransferItems(transfer);

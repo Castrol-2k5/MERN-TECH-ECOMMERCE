@@ -19,6 +19,7 @@ export const PosBarcodeBar = ({
     if (!query) return;
     onScan(query);
     setInputValue('');
+    onSearch('');
   };
 
   const handleClear = () => {
