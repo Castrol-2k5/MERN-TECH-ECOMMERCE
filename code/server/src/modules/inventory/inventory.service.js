@@ -437,10 +437,6 @@ export class InventoryService {
       const {
         sourceBranchId,
         destinationBranchId,
-        productId,
-        productSkuId,
-        quantity,
-        serialNumbers = [],
         items = [],
         carrierInfo = {},
         notes = ''
@@ -475,19 +471,10 @@ export class InventoryService {
       }
 
       // Chuẩn hóa danh sách mặt hàng (Multi-SKU items)
-      let rawItems;
-      if (Array.isArray(items) && items.length > 0) {
-        rawItems = items;
-      } else if (productId && productSkuId) {
-        rawItems = [{
-          productId,
-          productSkuId,
-          quantity: Number(quantity) || 1,
-          serialNumbers: Array.isArray(serialNumbers) ? serialNumbers : []
-        }];
-      } else {
+      if (!Array.isArray(items) || items.length === 0) {
         throw new AppError('Vui lòng chọn ít nhất một mặt hàng để điều chuyển kho.', 400, 'NO_ITEMS_TO_TRANSFER');
       }
+      const rawItems = items;
 
       const enrichedItems = [];
       const allSerialsToTransit = [];
@@ -598,7 +585,6 @@ export class InventoryService {
       const transferCode = docCode('TRF');
 
       const totalQty = enrichedItems.reduce((s, it) => s + it.quantity, 0);
-      const firstItem = enrichedItems[0];
 
       const transfer = await StockTransfer.create({
         transferCode,
@@ -611,13 +597,6 @@ export class InventoryService {
           driverPhone: carrierInfo.driverPhone || '',
           trackingNumber: carrierInfo.trackingNumber || ''
         },
-        // Trường tương thích ngược
-        productId: firstItem.productId,
-        productSkuId: firstItem.productSkuId,
-        sku: firstItem.sku,
-        productName: firstItem.productName,
-        quantity: totalQty,
-        serialNumbers: allSerialsToTransit,
         status: TRANSFER_STATUS.IN_TRANSIT,
         createdById: currentUser.id,
         notes
@@ -709,7 +688,6 @@ export class InventoryService {
 
     const transferCode = docCode('TRF');
     const totalQty = enrichedItems.reduce((s, it) => s + it.quantity, 0);
-    const firstItem = enrichedItems[0];
 
     const transfer = await StockTransfer.create({
       transferCode,
@@ -722,12 +700,6 @@ export class InventoryService {
         driverPhone: carrierInfo.driverPhone || '',
         trackingNumber: carrierInfo.trackingNumber || ''
       },
-      productId: firstItem.productId,
-      productSkuId: firstItem.productSkuId,
-      sku: firstItem.sku,
-      productName: firstItem.productName,
-      quantity: totalQty,
-      serialNumbers: [],
       status: TRANSFER_STATUS.PENDING_PICK,
       createdById: currentUser.id,
       notes
@@ -887,7 +859,6 @@ export class InventoryService {
         throw err;
       }
 
-      transfer.serialNumbers = allSerialsToTransit;
       transfer.status = TRANSFER_STATUS.IN_TRANSIT;
       if (carrierInfo) {
         transfer.carrierInfo = {
@@ -1013,16 +984,7 @@ export class InventoryService {
       const discrepancyReport = payload.discrepancyReport || '';
 
       // Xử lý các items trong phiếu
-      const itemsList = Array.isArray(transfer.items) && transfer.items.length > 0
-        ? transfer.items
-        : [{
-            productId: transfer.productId,
-            productSkuId: transfer.productSkuId,
-            sku: transfer.sku,
-            productName: transfer.productName,
-            quantity: transfer.quantity,
-            serialNumbers: transfer.serialNumbers || []
-          }];
+      const itemsList = transfer.items || [];
 
       let hasAnyDiscrepancy = Boolean(discrepancyReport);
       const validSerialsToImport = [];
@@ -1197,17 +1159,7 @@ export class InventoryService {
       let restoredItemsCount = 0;
       let restoredSerialsCount = 0;
       if (previousStatus === TRANSFER_STATUS.IN_TRANSIT) {
-        const itemsList =
-          Array.isArray(transfer.items) && transfer.items.length > 0
-            ? transfer.items
-            : [
-                {
-                  productId: transfer.productId,
-                  productSkuId: transfer.productSkuId,
-                  quantity: transfer.quantity,
-                  serialNumbers: transfer.serialNumbers || []
-                }
-              ];
+        const itemsList = transfer.items || [];
 
         const serialsToRestore = [];
         for (const item of itemsList) {

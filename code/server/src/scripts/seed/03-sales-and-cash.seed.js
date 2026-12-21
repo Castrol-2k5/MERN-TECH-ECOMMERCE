@@ -19,6 +19,10 @@ import {
 } from '../../modules/accounting/interBranchSettlement.model.js';
 import { BranchInventory } from '../../modules/inventory/inventory.model.js';
 import { Serial, SERIAL_STATUS } from '../../modules/serials/serial.model.js';
+import { Delivery, DELIVERY_STATUS, COD_STATUS } from '../../modules/delivery/delivery.model.js';
+import { Promotion, PromotionRedemption } from '../../modules/promotions/promotion.model.js';
+import { LoyaltyAccount } from '../../modules/loyalty/loyalty.model.js';
+import { BranchCashDeposit } from '../../modules/accounting/branchCashDeposit.model.js';
 
 const atOffset = (daysAgo, hour = 10, minute = 0) => {
   const d = new Date();
@@ -29,7 +33,7 @@ const atOffset = (daysAgo, hour = 10, minute = 0) => {
 
 const hoursAgo = (hours) => new Date(Date.now() - hours * 60 * 60 * 1000);
 
-export async function seedSalesAndCash({ branches, users, skuIndex }) {
+export async function seedSalesAndCash({ branches, users, skuIndex, promotions, loyaltyRewards }) {
   console.log('💳 [Tầng 3] Seeding POS Shifts, 30-day Orders & Inter-Branch Settlements...');
 
   const orders = [];
@@ -514,6 +518,66 @@ export async function seedSalesAndCash({ branches, users, skuIndex }) {
     items: [{ sku: 'DELL-U2724D-IPS', qty: 1 }]
   });
 
+  // Helper: đưa Serial của đơn đang vận chuyển/chờ giao về RESERVED (chờ Shipper giao)
+  const reserveOrderSerials = async (orderDoc) => {
+    const allSn = (orderDoc.items || []).flatMap((it) => it.serialsAssigned || []);
+    if (allSn.length > 0) {
+      await Serial.updateMany(
+        { orderId: orderDoc._id, serialNumber: { $in: allSn } },
+        { $set: { status: SERIAL_STATUS.RESERVED, soldAt: null, warrantyEndDate: null } }
+      );
+    }
+  };
+
+  // Đồng bộ Serial RESERVED cho ORD-B2C-SHIP-01
+  const ship01Order = orders.find((o) => o.doc.orderCode === 'ORD-B2C-SHIP-01')?.doc;
+  if (ship01Order) await reserveOrderSerials(ship01Order);
+
+  // Đơn B2C sẵn sàng gán Shipper (READY_FOR_SHIPPING) tại Q1
+  const delivReadyOrder = await createOrder({
+    orderCode: 'ORD-B2C-DELIV-READY-Q1',
+    orderType: ORDER_TYPES.B2C_ONLINE,
+    fulfillmentMethod: FULFILLMENT_METHODS.DELIVERY,
+    branch: branches.q1,
+    customer: users.cusQ1,
+    paymentMethod: PAYMENT_METHODS.CASH,
+    paymentStatus: PAYMENT_STATUS.PENDING,
+    orderStatus: ORDER_STATUS.READY_FOR_SHIPPING,
+    createdAt: hoursAgo(4),
+    items: [{ sku: 'SONY-WH1000XM5-SLV', qty: 1 }]
+  });
+  await reserveOrderSerials(delivReadyOrder.doc);
+
+  // Đơn B2C đã gán Shipper (Delivery ASSIGNED) tại Q1
+  const delivAssignedOrder = await createOrder({
+    orderCode: 'ORD-B2C-DELIV-ASSIGNED-Q1',
+    orderType: ORDER_TYPES.B2C_ONLINE,
+    fulfillmentMethod: FULFILLMENT_METHODS.DELIVERY,
+    branch: branches.q1,
+    customer: users.customer,
+    paymentMethod: PAYMENT_METHODS.CASH,
+    paymentStatus: PAYMENT_STATUS.PENDING,
+    orderStatus: ORDER_STATUS.READY_FOR_SHIPPING,
+    createdAt: hoursAgo(3.5),
+    items: [{ sku: 'IPAD-M4-11-256-BLK', qty: 1 }]
+  });
+  await reserveOrderSerials(delivAssignedOrder.doc);
+
+  // Đơn B2C giao thất bại (Delivery FAILED) tại Q1 chờ nhận hoàn hoặc điều phối lại
+  const delivFailedOrder = await createOrder({
+    orderCode: 'ORD-B2C-DELIV-FAILED-Q1',
+    orderType: ORDER_TYPES.B2C_ONLINE,
+    fulfillmentMethod: FULFILLMENT_METHODS.DELIVERY,
+    branch: branches.q1,
+    customer: users.cusQ1,
+    paymentMethod: PAYMENT_METHODS.CASH,
+    paymentStatus: PAYMENT_STATUS.PENDING,
+    orderStatus: ORDER_STATUS.SHIPPING,
+    createdAt: hoursAgo(9),
+    items: [{ sku: 'KEYCHRON-Q1PRO-RED', qty: 1 }]
+  });
+  await reserveOrderSerials(delivFailedOrder.doc);
+
   await createOrder({
     orderCode: 'ORD-B2C-PROC-01',
     orderType: ORDER_TYPES.B2C_ONLINE,
@@ -659,9 +723,376 @@ export async function seedSalesAndCash({ branches, users, skuIndex }) {
     })
   ]);
 
+  // 4. Seed Deliveries covering all lifecycle states & COD statuses
+  const orderByCode = Object.fromEntries(orders.map((o) => [o.doc.orderCode, o.doc]));
+  const ordHn004 = orderByCode['ORD-B2C-004'];
+  const ordTduc010 = orderByCode['ORD-B2C-010'];
+  const ordQ1001 = orderByCode['ORD-B2C-001'];
+  const ordQ1Ret = orderByCode['ORD-B2C-RET-01'];
+
+  const deliveries = await Delivery.create([
+    {
+      orderId: delivAssignedOrder.doc._id,
+      orderCode: delivAssignedOrder.doc.orderCode,
+      trackingCode: 'DEL-Q1-001',
+      branchId: branches.q1._id,
+      shipperId: users.shipperQ1._id,
+      status: DELIVERY_STATUS.ASSIGNED,
+      codExpected: delivAssignedOrder.doc.totalAmount,
+      codCollected: 0,
+      codStatus: COD_STATUS.PENDING,
+      history: [
+        {
+          status: DELIVERY_STATUS.ASSIGNED,
+          at: hoursAgo(3),
+          actorId: users.staffQ1._id,
+          shipperId: users.shipperQ1._id,
+          reason: 'Phân công Shipper Q1 đi giao trong ngày'
+        }
+      ]
+    },
+    {
+      orderId: ship01Order._id,
+      orderCode: ship01Order.orderCode,
+      trackingCode: 'DEL-TDUC-001',
+      branchId: branches.tduc._id,
+      shipperId: users.shipperTDuc._id,
+      status: DELIVERY_STATUS.IN_TRANSIT,
+      codExpected: ship01Order.totalAmount,
+      codCollected: 0,
+      codStatus: COD_STATUS.PENDING,
+      history: [
+        {
+          status: DELIVERY_STATUS.ASSIGNED,
+          at: hoursAgo(5.5),
+          actorId: users.staffTDuc._id,
+          shipperId: users.shipperTDuc._id,
+          reason: 'Điều phối đơn giao tận nơi Thủ Đức'
+        },
+        {
+          status: DELIVERY_STATUS.IN_TRANSIT,
+          at: hoursAgo(4.5),
+          actorId: users.shipperTDuc._id,
+          shipperId: users.shipperTDuc._id,
+          reason: ''
+        }
+      ]
+    },
+    {
+      orderId: delivFailedOrder.doc._id,
+      orderCode: delivFailedOrder.doc.orderCode,
+      trackingCode: 'DEL-Q1-003',
+      branchId: branches.q1._id,
+      shipperId: users.shipperQ1._id,
+      status: DELIVERY_STATUS.FAILED,
+      attemptCount: 1,
+      codExpected: delivFailedOrder.doc.totalAmount,
+      codCollected: 0,
+      codStatus: COD_STATUS.PENDING,
+      history: [
+        {
+          status: DELIVERY_STATUS.ASSIGNED,
+          at: hoursAgo(8),
+          actorId: users.staffQ1._id,
+          shipperId: users.shipperQ1._id,
+          reason: 'Phân công giao hàng'
+        },
+        {
+          status: DELIVERY_STATUS.IN_TRANSIT,
+          at: hoursAgo(7),
+          actorId: users.shipperQ1._id,
+          shipperId: users.shipperQ1._id,
+          reason: ''
+        },
+        {
+          status: DELIVERY_STATUS.FAILED,
+          at: hoursAgo(5),
+          actorId: users.shipperQ1._id,
+          shipperId: users.shipperQ1._id,
+          reason: 'Khách đi công tác đột xuất, hẹn hoàn về chi nhánh hoặc giao lại'
+        }
+      ]
+    },
+    {
+      orderId: ordHn004._id,
+      orderCode: ordHn004.orderCode,
+      trackingCode: 'DEL-HN-001',
+      branchId: branches.hn._id,
+      shipperId: users.shipperHN._id,
+      status: DELIVERY_STATUS.DELIVERED,
+      codExpected: ordHn004.totalAmount,
+      codCollected: ordHn004.totalAmount,
+      codStatus: COD_STATUS.REMITTED,
+      deliveredAt: atOffset(20, 18, 0),
+      codRemitted: ordHn004.totalAmount,
+      codRemittedAt: atOffset(20, 20, 0),
+      codRemittedBy: users.managerHN._id,
+      codReference: 'COD-HN-2026-001',
+      history: [
+        {
+          status: DELIVERY_STATUS.ASSIGNED,
+          at: atOffset(20, 15, 0),
+          actorId: users.staffHN._id,
+          shipperId: users.shipperHN._id,
+          reason: 'Phân công giao COD Hà Nội'
+        },
+        {
+          status: DELIVERY_STATUS.IN_TRANSIT,
+          at: atOffset(20, 16, 0),
+          actorId: users.shipperHN._id,
+          shipperId: users.shipperHN._id,
+          reason: ''
+        },
+        {
+          status: DELIVERY_STATUS.DELIVERED,
+          at: atOffset(20, 18, 0),
+          actorId: users.shipperHN._id,
+          shipperId: users.shipperHN._id,
+          reason: 'Đã giao và thu đủ COD'
+        }
+      ]
+    },
+    {
+      orderId: ordTduc010._id,
+      orderCode: ordTduc010.orderCode,
+      trackingCode: 'DEL-TDUC-002',
+      branchId: branches.tduc._id,
+      shipperId: users.shipperTDuc._id,
+      status: DELIVERY_STATUS.DELIVERED,
+      codExpected: ordTduc010.totalAmount,
+      codCollected: ordTduc010.totalAmount,
+      codStatus: COD_STATUS.COLLECTED,
+      deliveredAt: atOffset(5, 18, 30),
+      history: [
+        {
+          status: DELIVERY_STATUS.ASSIGNED,
+          at: atOffset(5, 15, 0),
+          actorId: users.staffTDuc._id,
+          shipperId: users.shipperTDuc._id,
+          reason: 'Phân công giao COD Thủ Đức'
+        },
+        {
+          status: DELIVERY_STATUS.IN_TRANSIT,
+          at: atOffset(5, 16, 30),
+          actorId: users.shipperTDuc._id,
+          shipperId: users.shipperTDuc._id,
+          reason: ''
+        },
+        {
+          status: DELIVERY_STATUS.DELIVERED,
+          at: atOffset(5, 18, 30),
+          actorId: users.shipperTDuc._id,
+          shipperId: users.shipperTDuc._id,
+          reason: 'Đã thu COD chờ nộp quản lý Thủ Đức'
+        }
+      ]
+    },
+    {
+      orderId: ordQ1001._id,
+      orderCode: ordQ1001.orderCode,
+      trackingCode: 'DEL-Q1-002',
+      branchId: branches.q1._id,
+      shipperId: users.shipperQ1._id,
+      status: DELIVERY_STATUS.DELIVERED,
+      codExpected: 0,
+      codCollected: 0,
+      codStatus: COD_STATUS.NOT_REQUIRED,
+      deliveredAt: atOffset(28, 18, 0),
+      history: [
+        {
+          status: DELIVERY_STATUS.ASSIGNED,
+          at: atOffset(28, 15, 0),
+          actorId: users.staffQ1._id,
+          shipperId: users.shipperQ1._id,
+          reason: 'Giao đơn đã thanh toán VNPay'
+        },
+        {
+          status: DELIVERY_STATUS.DELIVERED,
+          at: atOffset(28, 18, 0),
+          actorId: users.shipperQ1._id,
+          shipperId: users.shipperQ1._id,
+          reason: 'Giao thành công (không thu COD)'
+        }
+      ]
+    },
+    {
+      orderId: ordQ1Ret._id,
+      orderCode: ordQ1Ret.orderCode,
+      trackingCode: 'DEL-Q1-004',
+      branchId: branches.q1._id,
+      shipperId: users.shipperQ1._id,
+      status: DELIVERY_STATUS.RETURNED,
+      attemptCount: 1,
+      codExpected: 0,
+      codCollected: 0,
+      codStatus: COD_STATUS.NOT_REQUIRED,
+      returnedAt: atOffset(11, 17, 0),
+      history: [
+        {
+          status: DELIVERY_STATUS.FAILED,
+          at: atOffset(11, 15, 30),
+          actorId: users.shipperQ1._id,
+          shipperId: users.shipperQ1._id,
+          reason: 'Khách đổi ý trước khi nhận hàng'
+        },
+        {
+          status: DELIVERY_STATUS.RETURNED,
+          at: atOffset(11, 17, 0),
+          actorId: users.staffQ1._id,
+          shipperId: users.shipperQ1._id,
+          reason: 'Đã kiểm tra nguyên vẹn và hoàn nhập kho Q1'
+        }
+      ]
+    }
+  ]);
+
+  // 5. Seed BranchCashDeposits (SAFE -> BANK) matching real SAFE balances
+  const cashDeposits = await BranchCashDeposit.create([
+    {
+      depositCode: 'DEP-TDUC-001',
+      branchId: branches.tduc._id,
+      amount: 10000000,
+      bankReference: 'VCB-SAFE-TDUC-001',
+      note: 'Nộp bớt tiền két an toàn Thủ Đức về tài khoản ngân hàng công ty',
+      depositedAt: atOffset(3, 16, 0),
+      performedById: users.managerTDuc._id
+    },
+    {
+      depositCode: 'DEP-HN-001',
+      branchId: branches.hn._id,
+      amount: 15000000,
+      bankReference: 'BIDV-SAFE-HN-001',
+      note: 'Nộp tiền thu hộ COD đã đối soát chi nhánh Hà Nội về ngân hàng',
+      depositedAt: atOffset(19, 10, 30),
+      performedById: users.managerHN._id
+    }
+  ]);
+
+  // 6. Seed PromotionRedemptions & LoyaltyAccounts (EARN + REDEEM member voucher)
+  const promotionRedemptions = [];
+  if (promotions?.code200k && orderByCode['ORD-B2C-009']) {
+    promotionRedemptions.push(
+      await PromotionRedemption.create({
+        promotionId: promotions.code200k._id,
+        orderId: orderByCode['ORD-B2C-009']._id,
+        branchId: orderByCode['ORD-B2C-009'].branchId,
+        customerKey: `uid:${users.customer._id}`,
+        status: 'COMMITTED',
+        amount: 200000
+      })
+    );
+  }
+  if (promotions?.codeVip5 && orderByCode['ORD-B2C-011']) {
+    promotionRedemptions.push(
+      await PromotionRedemption.create({
+        promotionId: promotions.codeVip5._id,
+        orderId: orderByCode['ORD-B2C-011']._id,
+        branchId: orderByCode['ORD-B2C-011'].branchId,
+        customerKey: `uid:${users.cusQ1._id}`,
+        status: 'COMMITTED',
+        amount: 300000
+      })
+    );
+  }
+
+  // Tạo 1 voucher đổi điểm thành viên sẵn sàng sử dụng cho customer@gmail.com
+  const reward200k = loyaltyRewards?.[0];
+  let memberVoucherPromo = null;
+  if (reward200k) {
+    memberVoucherPromo = await Promotion.create({
+      name: reward200k.name,
+      trigger: 'CODE',
+      code: 'LTY-SEED-200K',
+      status: 'ACTIVE',
+      discountType: 'FIXED',
+      discountValue: reward200k.discountAmount,
+      minOrderAmount: reward200k.minOrderAmount,
+      maxUses: 1,
+      maxUsesPerCustomer: 1,
+      startsAt: atOffset(2, 9, 0),
+      endsAt: new Date(Date.now() + 28 * 86400000),
+      channels: ['ONLINE', 'POS'],
+      ownerCustomerId: users.customer._id
+    });
+  }
+
+  const loyaltyAccounts = [];
+  const seedLoyaltyForUser = async (userDoc, { includeRedeem = false } = {}) => {
+    const completedOrders = orders
+      .map((o) => o.doc)
+      .filter((o) => String(o.customerId) === String(userDoc._id) && o.orderStatus === ORDER_STATUS.COMPLETED)
+      .sort((a, b) => new Date(a.createdAt) - new Date(b.createdAt));
+
+    let runningBalance = 0;
+    const accruals = {};
+    const entries = [];
+    for (const ord of completedOrders) {
+      const pts = Math.floor(Number(ord.totalAmount || 0) / 10000);
+      if (pts <= 0) continue;
+      runningBalance += pts;
+      accruals[String(ord._id)] = { points: pts, amount: ord.totalAmount };
+      entries.push({
+        type: 'EARN',
+        points: pts,
+        balanceAfter: runningBalance,
+        createdAt: ord.completedAt || ord.createdAt,
+        orderId: ord._id,
+        orderCode: ord.orderCode,
+        branchId: ord.branchId,
+        reason: `Tích điểm từ đơn hàng ${ord.orderCode}`
+      });
+    }
+
+    if (includeRedeem && reward200k && memberVoucherPromo && runningBalance >= reward200k.pointsCost) {
+      runningBalance -= reward200k.pointsCost;
+      entries.push({
+        type: 'REDEEM',
+        points: -reward200k.pointsCost,
+        balanceAfter: runningBalance,
+        createdAt: atOffset(2, 9, 0),
+        reason: `Đổi phần thưởng: ${reward200k.name}`,
+        requestId: 'SEED-REDEEM-001',
+        rewardId: reward200k._id,
+        rewardName: reward200k.name,
+        voucherCode: memberVoucherPromo.code,
+        minOrderAmount: reward200k.minOrderAmount,
+        discountAmount: reward200k.discountAmount,
+        voucherExpiresAt: memberVoucherPromo.endsAt,
+        voucherPublishedAt: atOffset(2, 9, 0)
+      });
+    }
+
+    if (entries.length > 0) {
+      loyaltyAccounts.push(
+        await LoyaltyAccount.create({
+          _id: userDoc._id,
+          balance: runningBalance,
+          version: entries.length,
+          accruals,
+          entries,
+          reconciledAt: new Date()
+        })
+      );
+    }
+  };
+
+  await seedLoyaltyForUser(users.customer, { includeRedeem: true });
+  await seedLoyaltyForUser(users.cusQ1);
+  await seedLoyaltyForUser(users.cusTBinh);
+  await seedLoyaltyForUser(users.cusHN);
+
   console.log(
-    `✓ [Tầng 3] ${shifts.length} ca POS, ${orders.length} đơn hàng 30 ngày, ${settlements.length} phiếu đối soát.`
+    `✓ [Tầng 3] ${shifts.length} ca POS, ${orders.length} đơn hàng, ${settlements.length} đối soát, ${deliveries.length} vận đơn, ${cashDeposits.length} phiếu nộp két SAFE->BANK, ${loyaltyAccounts.length} ví Loyalty.`
   );
 
-  return { shifts, orders: orders.map((o) => o.doc), settlements, openShiftQ1 };
+  return {
+    shifts,
+    orders: orders.map((o) => o.doc),
+    settlements,
+    deliveries,
+    cashDeposits,
+    promotionRedemptions,
+    loyaltyAccounts,
+    openShiftQ1
+  };
 }

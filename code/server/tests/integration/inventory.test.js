@@ -545,10 +545,14 @@ describe('Inventory Module Integration Tests', () => {
         .send({
           sourceBranchId: branchA._id.toString(),
           destinationBranchId: branchB._id.toString(),
-          productId: productIphone._id.toString(),
-          productSkuId: sku1._id.toString(),
-          quantity: 1,
-          serialNumbers: ['SN-TRF-A-001'],
+          items: [
+            {
+              productId: productIphone._id.toString(),
+              productSkuId: sku1._id.toString(),
+              quantity: 1,
+              serialNumbers: ['SN-TRF-A-001']
+            }
+          ],
           notes: 'Điều chuyển hỗ trợ CN Quận 7'
         });
 
@@ -637,7 +641,7 @@ describe('Inventory Module Integration Tests', () => {
       expect(createRes.status).toBe(201);
       const trf = createRes.body.data.transfer;
       expect(trf.items.length).toBe(2);
-      expect(trf.quantity).toBe(3);
+      expect(trf.items.reduce((s, it) => s + it.quantity, 0)).toBe(3);
       expect(trf.carrierInfo.driverName).toBe('Anh Tư');
 
       // Manager B (chi nhánh nhận) không được hủy phiếu xuất của Manager A -> 403

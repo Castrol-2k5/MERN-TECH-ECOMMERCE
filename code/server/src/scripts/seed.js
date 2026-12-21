@@ -26,7 +26,14 @@ import {
   OrderReview,
   PosShift,
   InterBranchSettlement,
-  AuditLog
+  AuditLog,
+  Delivery,
+  Promotion,
+  PromotionRedemption,
+  LoyaltyProgram,
+  LoyaltyReward,
+  LoyaltyAccount,
+  BranchCashDeposit
 } from '../models/index.js';
 import { seedMasterData } from './seed/01-master.seed.js';
 import { seedSupplyChain } from './seed/02-supply-chain.seed.js';
@@ -48,7 +55,7 @@ export async function seedDatabase({ connect = true, disconnect = true } = {}) {
     console.log(`✓ Connected to ${mongoose.connection.name}`);
   }
 
-  console.log('🧹 Cleaning up existing data in all 24 collections...');
+  console.log('🧹 Cleaning up existing data in all 31 collections...');
   await Promise.all([
     User.deleteMany({}),
     Branch.deleteMany({}),
@@ -73,6 +80,13 @@ export async function seedDatabase({ connect = true, disconnect = true } = {}) {
     BranchExpense.deleteMany({}),
     Cart.deleteMany({}),
     OrderReview.deleteMany({}),
+    Delivery.deleteMany({}),
+    Promotion.deleteMany({}),
+    PromotionRedemption.deleteMany({}),
+    LoyaltyProgram.deleteMany({}),
+    LoyaltyReward.deleteMany({}),
+    LoyaltyAccount.deleteMany({}),
+    BranchCashDeposit.deleteMany({}),
     AuditLog.collection.drop().catch(() => {})
   ]);
 
@@ -101,16 +115,33 @@ export async function seedDatabase({ connect = true, disconnect = true } = {}) {
     BranchExpense.syncIndexes(),
     Cart.syncIndexes(),
     OrderReview.syncIndexes(),
+    Delivery.syncIndexes(),
+    Promotion.syncIndexes(),
+    PromotionRedemption.syncIndexes(),
+    LoyaltyProgram.syncIndexes(),
+    LoyaltyReward.syncIndexes(),
+    LoyaltyAccount.syncIndexes(),
+    BranchCashDeposit.syncIndexes(),
     AuditLog.syncIndexes()
   ]);
 
   // Pipeline 6 tầng dữ liệu chuẩn hóa (Master -> Supply Chain -> Sales & Cash -> Ops/Finance/HR -> Aftersales/Audit -> Verify)
-  const { branches, users, products, skuIndex, vendors } = await seedMasterData();
+  const { branches, users, products, skuIndex, vendors, promotions, loyaltyRewards } = await seedMasterData();
   const { purchaseOrders, transfers } = await seedSupplyChain({ branches, users, skuIndex, vendors });
-  const { shifts, orders, settlements, openShiftQ1 } = await seedSalesAndCash({
+  const {
+    shifts,
+    orders,
+    settlements,
+    deliveries,
+    cashDeposits,
+    loyaltyAccounts,
+    openShiftQ1
+  } = await seedSalesAndCash({
     branches,
     users,
-    skuIndex
+    skuIndex,
+    promotions,
+    loyaltyRewards
   });
   const { expenses, approvals, transferRequests, rmaOutbound, stocktake, schedules } =
     await seedOpsFinanceHr({ branches, users, skuIndex, openShiftQ1, orders });
@@ -124,12 +155,13 @@ export async function seedDatabase({ connect = true, disconnect = true } = {}) {
   await verifySeedIntegrity();
 
   console.log('\n======================================================');
-  console.log('🎉 SEEDING 6 TẦNG HOÀN TẤT & ĐẠT CHUẨN 12/12 BẤT BIẾN!');
+  console.log('🎉 SEEDING 6 TẦNG HOÀN TẤT & ĐẠT CHUẨN 16/16 BẤT BIẾN!');
   console.log(`- Chi nhánh: ${branches.all.length} (BR-HQ + 4 Showroom: Q1, Thủ Đức, Tân Bình, Hà Nội)`);
-  console.log(`- Tài khoản: ${users.all.length} (mật khẩu chung: 123456)`);
+  console.log(`- Tài khoản: ${users.all.length} (gồm Admin, Manager, Staff, Shipper, Customer | pass: 123456)`);
   console.log(`- Sản phẩm: ${products.length} (${skuIndex.size} SKU) | NCC: ${vendors.all.length}`);
+  console.log(`- Khuyến mãi & Loyalty: ${promotions.all.length} Promotion, ${loyaltyRewards.length} Reward, ${loyaltyAccounts.length} Ví điểm`);
   console.log(`- Chuỗi cung ứng: ${purchaseOrders.length} PO, ${transfers.length} StockTransfer`);
-  console.log(`- Bán hàng & Quỹ: ${shifts.length} PosShift, ${orders.length} Order (30 ngày), ${settlements.length} Settlement`);
+  console.log(`- Bán hàng, Giao vận & Quỹ: ${shifts.length} PosShift, ${orders.length} Order, ${deliveries.length} Delivery, ${cashDeposits.length} SafeDeposit, ${settlements.length} Settlement`);
   console.log(
     `- Vận hành/HR/Hậu mãi: ${expenses.length} OPEX, ${approvals.length} Approval, ${transferRequests.length} TransferReq, 1 RMA (${rmaOutbound.rmaCode}), 1 Stocktake (${stocktake.stocktakeCode}), ${schedules.length} WorkSchedule`
   );

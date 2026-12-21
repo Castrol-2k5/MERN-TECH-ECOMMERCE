@@ -91,42 +91,16 @@ const stockTransferSchema = new Schema(
     // Hỗ trợ chuyển nhiều mặt hàng trên 1 phiếu (Multi-SKU Manifest)
     items: {
       type: [transferItemSchema],
-      default: []
+      required: [true, 'Danh sách sản phẩm điều chuyển là bắt buộc'],
+      validate: {
+        validator: (v) => Array.isArray(v) && v.length > 0,
+        message: 'Phiếu điều chuyển phải có ít nhất 1 mặt hàng'
+      }
     },
     // Thông tin vận chuyển logistics
     carrierInfo: {
       type: carrierInfoSchema,
       default: () => ({})
-    },
-    // Trường tương thích ngược đơn sản phẩm (Single SKU)
-    productId: {
-      type: Schema.Types.ObjectId,
-      ref: 'Product',
-      default: null
-    },
-    productSkuId: {
-      type: Schema.Types.ObjectId,
-      default: null
-    },
-    sku: {
-      type: String,
-      uppercase: true,
-      trim: true,
-      default: ''
-    },
-    productName: {
-      type: String,
-      trim: true,
-      default: ''
-    },
-    quantity: {
-      type: Number,
-      required: [true, 'Số lượng điều chuyển là bắt buộc'],
-      min: [1, 'Số lượng điều chuyển tối thiểu là 1']
-    },
-    serialNumbers: {
-      type: [String],
-      default: []
     },
     hasDiscrepancy: {
       type: Boolean,

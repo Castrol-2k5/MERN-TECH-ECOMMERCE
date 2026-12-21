@@ -67,6 +67,7 @@ export const OrderDetailPage = () => {
   const [addrForm, setAddrForm] = useState({ fullName: '', phone: '', address: '' });
   const [updatingAddr, setUpdatingAddr] = useState(false);
   const [addrError, setAddrError] = useState('');
+  const [retryingVnpay, setRetryingVnpay] = useState(false);
 
   useEffect(() => {
     let ignore = false;
@@ -231,6 +232,42 @@ export const OrderDetailPage = () => {
         </div>
 
         <div className="flex flex-wrap items-center gap-2.5">
+          {order.paymentMethod === 'VNPAY' &&
+            ['PENDING', 'FAILED'].includes(order.paymentStatus) &&
+            order.orderStatus !== 'CANCELLED' &&
+            Number(order.totalAmount) > 0 &&
+            (!order.holdExpiresAt || new Date(order.holdExpiresAt) > new Date()) && (
+              <button
+                type="button"
+                disabled={retryingVnpay}
+                onClick={async () => {
+                  if (retryingVnpay) return;
+                  setRetryingVnpay(true);
+                  try {
+                    const res = await orderService.createVnpayUrl(order._id || order.id);
+                    if (res?.paymentUrl) {
+                      window.location.href = res.paymentUrl;
+                      return;
+                    }
+                    setToast({ type: 'error', message: 'Không thể tạo liên kết thanh toán VNPay.' });
+                  } catch (err) {
+                    setToast({
+                      type: 'error',
+                      message:
+                        err?.response?.data?.error?.message ||
+                        err?.response?.data?.message ||
+                        'Không thể tạo lại liên kết thanh toán VNPay.'
+                    });
+                  } finally {
+                    setRetryingVnpay(false);
+                  }
+                }}
+                className="px-3 py-1.5 rounded-xl bg-blue-600 hover:bg-blue-700 disabled:opacity-60 text-white text-xs font-bold inline-flex items-center gap-1.5 transition-colors cursor-pointer shadow-xs"
+              >
+                <CreditCard className="w-3.5 h-3.5" />
+                <span>{retryingVnpay ? 'Đang chuyển VNPay...' : 'Thanh toán lại VNPay'}</span>
+              </button>
+            )}
           {order.orderStatus === 'PENDING' && (
             <button
               type="button"
@@ -524,10 +561,18 @@ export const OrderDetailPage = () => {
               <span>Trạng thái thanh toán:</span>
               <span
                 className={`font-bold ${
-                  order.paymentStatus === 'PAID' ? 'text-emerald-600' : 'text-amber-600'
+                  order.paymentStatus === 'PAID'
+                    ? 'text-emerald-600'
+                    : order.paymentStatus === 'FAILED'
+                      ? 'text-rose-600'
+                      : 'text-amber-600'
                 }`}
               >
-                {order.paymentStatus === 'PAID' ? 'Đã thanh toán' : 'Chưa thanh toán'}
+                {order.paymentStatus === 'PAID'
+                  ? 'Đã thanh toán'
+                  : order.paymentStatus === 'FAILED'
+                    ? 'Thanh toán thất bại'
+                    : 'Chưa thanh toán'}
               </span>
             </div>
             <div className="flex justify-between text-slate-600">
