@@ -12,9 +12,9 @@
     "lint": "eslint .",
     "db:indexes": "node src/scripts/createIndexes.js",
     "seed": "node src/scripts/seed.js",
-    "seed:operations": "node src/scripts/seedOperations.js",
     "test": "cross-env NODE_OPTIONS=--experimental-vm-modules jest --runInBand --detectOpenHandles",
-    "test:coverage": "cross-env NODE_OPTIONS=--experimental-vm-modules jest --coverage --runInBand --detectOpenHandles"
+    "test:coverage": "cross-env NODE_OPTIONS=--experimental-vm-modules jest --coverage --runInBand --detectOpenHandles",
+    "test:perf": "node tests/performance/load-benchmark.js"
   },
   "keywords": [
     "mern",
@@ -43,6 +43,7 @@
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
+    "autocannon": "^9.0.0",
     "cross-env": "^10.1.0",
     "eslint": "^10.11.0",
     "globals": "^17.12.0",

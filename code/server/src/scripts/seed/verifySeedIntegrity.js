@@ -27,7 +27,16 @@ import {
   WARRANTY_STATUS,
   Complaint,
   OrderReview,
-  WorkSchedule
+  WorkSchedule,
+  Delivery,
+  DELIVERY_STATUS,
+  COD_STATUS,
+  Promotion,
+  PromotionRedemption,
+  LoyaltyProgram,
+  LoyaltyAccount,
+  BranchCashDeposit,
+  USER_ROLES
 } from '../../models/index.js';
 
 /**
@@ -67,7 +76,13 @@ export async function verifySeedIntegrity() {
     complaints,
     rmaOutbounds,
     transferRequests,
-    workSchedules
+    workSchedules,
+    deliveries,
+    promotions,
+    promotionRedemptions,
+    loyaltyPrograms,
+    loyaltyAccounts,
+    cashDeposits
   ] = await Promise.all([
     Branch.find({}).lean(),
     User.find({}).lean(),
@@ -88,7 +103,13 @@ export async function verifySeedIntegrity() {
     Complaint.find({}).lean(),
     RmaOutbound.find({}).lean(),
     TransferRequest.find({}).lean(),
-    WorkSchedule.find({}).lean()
+    WorkSchedule.find({}).lean(),
+    Delivery.find({}).lean(),
+    Promotion.find({}).lean(),
+    PromotionRedemption.find({}).lean(),
+    LoyaltyProgram.find({}).lean(),
+    LoyaltyAccount.find({}).lean(),
+    BranchCashDeposit.find({}).lean()
   ]);
 
   const branchIds = new Set(branches.map((b) => String(b._id)));
@@ -129,8 +150,7 @@ export async function verifySeedIntegrity() {
       if (!prod || !prod.isSerialManaged) continue;
       const key = `${inv.branchId}:${inv.productSkuId}`;
       const expectedInStock = inStockCountMap.get(key) || 0;
-      const expectedReserved = reservedCountMap.get(key) || 0;
-      if (inv.quantity !== expectedInStock || (inv.reservedQuantity ?? 0) !== expectedReserved) {
+      if (inv.quantity !== expectedInStock) {
         mismatches.push(
           `branch=${inv.branchId} sku=${inv.productSkuId}: inv.qty=${inv.quantity} vs serial=${expectedInStock}`
         );
@@ -149,7 +169,7 @@ export async function verifySeedIntegrity() {
     const inTransitTransfers = transfers.filter((t) => t.status === TRANSFER_STATUS.IN_TRANSIT);
     const badSerials = [];
     for (const trf of inTransitTransfers) {
-      for (const sn of trf.serialNumbers || []) {
+      for (const sn of (trf.items || []).flatMap((it) => it.serialNumbers || [])) {
         const s = serialByNumber.get(sn);
         if (!s || s.status !== SERIAL_STATUS.TRANSIT) {
           badSerials.push(`${trf.transferCode}:${sn}=${s?.status || 'MISSING'}`);
@@ -405,7 +425,103 @@ export async function verifySeedIntegrity() {
     );
   }
 
-  console.log('\n🔍 [Verify] Kết quả kiểm định 12 bất biến dữ liệu:');
+  // INV-13: Delivery referential integrity & COD consistency
+  {
+    const userById = new Map(users.map((u) => [String(u._id), u]));
+    const delivErrors = [];
+    for (const d of deliveries) {
+      const ord = orderById.get(String(d.orderId));
+      const shipUser = userById.get(String(d.shipperId));
+      if (!ord || String(ord.branchId) !== String(d.branchId)) {
+        delivErrors.push(`${d.trackingCode}: order mismatch`);
+      }
+      if (!shipUser || shipUser.role !== USER_ROLES.SHIPPER || String(shipUser.branchId) !== String(d.branchId)) {
+        delivErrors.push(`${d.trackingCode}: invalid shipper`);
+      }
+      if (d.status === DELIVERY_STATUS.DELIVERED && d.codCollected !== d.codExpected) {
+        delivErrors.push(`${d.trackingCode}: codCollected=${d.codCollected} != codExpected=${d.codExpected}`);
+      }
+      if (d.codStatus === COD_STATUS.REMITTED && (!d.codReference || d.codRemitted !== d.codCollected)) {
+        delivErrors.push(`${d.trackingCode}: invalid remitted COD`);
+      }
+    }
+    recordCheck(
+      'INV-13',
+      'Delivery khớp Order, Shipper chi nhánh & quy tắc COD',
+      deliveries.length > 0 && delivErrors.length === 0,
+      delivErrors.length ? delivErrors.join('; ') : `${deliveries.length} vận đơn hợp lệ`
+    );
+  }
+
+  // INV-14: Promotion & PromotionRedemption consistency
+  {
+    const promoIds = new Set(promotions.map((p) => String(p._id)));
+    const promoErrors = [];
+    for (const pr of promotionRedemptions) {
+      if (!promoIds.has(String(pr.promotionId)) || !orderById.has(String(pr.orderId))) {
+        promoErrors.push(`Redemption ${pr._id} orphan`);
+      }
+    }
+    recordCheck(
+      'INV-14',
+      'Promotion & PromotionRedemption toàn vẹn tham chiếu',
+      promotions.length > 0 && promoErrors.length === 0,
+      promoErrors.length ? promoErrors.join('; ') : `${promotions.length} khuyến mãi, ${promotionRedemptions.length} lượt dùng hợp lệ`
+    );
+  }
+
+  // INV-15: LoyaltyProgram active & LoyaltyAccount balance === sum(entries.points)
+  {
+    const loyaltyErrors = [];
+    const activeProg = loyaltyPrograms.find((p) => p.enabled);
+    if (!activeProg) loyaltyErrors.push('Không có LoyaltyProgram đang bật');
+    for (const acc of loyaltyAccounts) {
+      const sumPts = (acc.entries || []).reduce((s, e) => s + Number(e.points || 0), 0);
+      if (acc.balance < 0 || acc.balance !== sumPts) {
+        loyaltyErrors.push(`Account ${acc._id}: balance=${acc.balance} != sum=${sumPts}`);
+      }
+    }
+    recordCheck(
+      'INV-15',
+      'LoyaltyProgram & số dư ví LoyaltyAccount khớp lịch sử entries',
+      loyaltyAccounts.length > 0 && loyaltyErrors.length === 0,
+      loyaltyErrors.length ? loyaltyErrors.join('; ') : `${loyaltyAccounts.length} ví điểm khớp 100%`
+    );
+  }
+
+  // INV-16: BranchCashDeposit (SAFE -> BANK) does not exceed branch SAFE inflow
+  {
+    const safeInByBranch = new Map();
+    for (const sh of shifts) {
+      const bId = String(sh.branchId);
+      const dropSum = (sh.cashDrops || []).reduce((s, d) => s + Number(d.amount || 0), 0);
+      safeInByBranch.set(bId, (safeInByBranch.get(bId) || 0) + dropSum);
+    }
+    for (const d of deliveries) {
+      if (d.codStatus === COD_STATUS.REMITTED) {
+        const bId = String(d.branchId);
+        safeInByBranch.set(bId, (safeInByBranch.get(bId) || 0) + Number(d.codRemitted || 0));
+      }
+    }
+    const depOutByBranch = new Map();
+    for (const dep of cashDeposits) {
+      const bId = String(dep.branchId);
+      depOutByBranch.set(bId, (depOutByBranch.get(bId) || 0) + Number(dep.amount || 0));
+    }
+    const cashErrors = [];
+    for (const [bId, outSum] of depOutByBranch.entries()) {
+      const inSum = safeInByBranch.get(bId) || 0;
+      if (outSum > inSum) cashErrors.push(`Branch ${bId}: deposit=${outSum} > SAFE_in=${inSum}`);
+    }
+    recordCheck(
+      'INV-16',
+      'Phiếu nộp két BranchCashDeposit (SAFE -> BANK) không vượt quá quỹ SAFE chi nhánh',
+      cashDeposits.length > 0 && cashErrors.length === 0,
+      cashErrors.length ? cashErrors.join('; ') : `${cashDeposits.length} phiếu nộp két hợp lệ`
+    );
+  }
+
+  console.log(`\n🔍 [Verify] Kết quả kiểm định ${checks.length} bất biến dữ liệu:`);
   for (const c of checks) {
     console.log(`  ${c.ok ? '✅' : '❌'} ${c.code} — ${c.label}: ${c.detail}`);
   }

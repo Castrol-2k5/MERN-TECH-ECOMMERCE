@@ -7,6 +7,8 @@ import { Vendor } from '../../modules/procurement/vendor.model.js';
 import { buildExpandedProducts } from './catalog-expansion.data.js';
 import { additionalLaptopSkus } from './laptopVariants.js';
 import { buildStorefrontProducts } from './storefrontCatalog.js';
+import { Promotion } from '../../modules/promotions/promotion.model.js';
+import { LOYALTY_PROGRAM_ID, LoyaltyProgram, LoyaltyReward } from '../../modules/loyalty/loyalty.model.js';
 
 export async function seedMasterData() {
   console.log('📦 [Tầng 1] Seeding Master Data (Branches, Users, Categories, Products, Vendors)...');
@@ -252,7 +254,7 @@ export async function seedMasterData() {
       isActive: false
     },
     {
-      fullName: 'Nguyễn Minh Giao Hàng Q1',
+      fullName: 'Phạm Giao Hàng Q1',
       email: 'shipper.q1@techstore.com',
       phone: '0909000021',
       passwordHash: '123456',
@@ -261,7 +263,7 @@ export async function seedMasterData() {
       isActive: true
     },
     {
-      fullName: 'Trần Quốc Huy Giao Hàng Thủ Đức',
+      fullName: 'Lê Giao Hàng Thủ Đức',
       email: 'shipper.tduc@techstore.com',
       phone: '0909000022',
       passwordHash: '123456',
@@ -270,7 +272,7 @@ export async function seedMasterData() {
       isActive: true
     },
     {
-      fullName: 'Lê Hoàng Nam Giao Hàng Tân Bình',
+      fullName: 'Trần Giao Hàng Tân Bình',
       email: 'shipper.tbinh@techstore.com',
       phone: '0909000023',
       passwordHash: '123456',
@@ -279,7 +281,7 @@ export async function seedMasterData() {
       isActive: true
     },
     {
-      fullName: 'Phạm Đức Anh Giao Hàng Hà Nội',
+      fullName: 'Nguyễn Giao Hàng Hà Nội',
       email: 'shipper.hn@techstore.com',
       phone: '0909000024',
       passwordHash: '123456',
@@ -1714,9 +1716,151 @@ export async function seedMasterData() {
     all: createdVendors
   };
 
+  // 6. Loyalty Program & Rewards
+  const now = new Date();
+  const loyaltyStartedAt = new Date(now.getTime() - 45 * 86400000);
+  const loyaltyProgram = await LoyaltyProgram.create({
+    _id: LOYALTY_PROGRAM_ID,
+    enabled: true,
+    spendPerPoint: 10000,
+    minOrderAmount: 500000,
+    startedAt: loyaltyStartedAt,
+    policies: [
+      {
+        startedAt: loyaltyStartedAt,
+        endedAt: null,
+        spendPerPoint: 10000,
+        minOrderAmount: 500000
+      }
+    ]
+  });
+
+  const loyaltyRewards = await LoyaltyReward.create([
+    {
+      name: 'Voucher giảm 200.000 ₫ đơn từ 2 triệu',
+      description: 'Áp dụng cho mọi đơn hàng Online & POS từ 2.000.000 ₫.',
+      pointsCost: 200,
+      discountAmount: 200000,
+      minOrderAmount: 2000000,
+      validityDays: 30,
+      enabled: true
+    },
+    {
+      name: 'Voucher giảm 500.000 ₫ đơn từ 10 triệu',
+      description: 'Ưu đãi đặc quyền thành viên khi mua Laptop, Điện thoại hoặc Màn hình.',
+      pointsCost: 500,
+      discountAmount: 500000,
+      minOrderAmount: 10000000,
+      validityDays: 45,
+      enabled: true
+    },
+    {
+      name: 'Voucher giảm 1.000.000 ₫ đơn từ 25 triệu',
+      description: 'Áp dụng cho đơn hàng Flagship từ 25.000.000 ₫.',
+      pointsCost: 1000,
+      discountAmount: 1000000,
+      minOrderAmount: 25000000,
+      validityDays: 60,
+      enabled: true
+    }
+  ]);
+
+  // 7. Promotions & Coupons (Active Automatic, Active Codes, Draft, Expired)
+  const promoStart = new Date(now.getTime() - 10 * 86400000);
+  const promoEnd = new Date(now.getTime() + 45 * 86400000);
+  const createdPromotions = await Promotion.create([
+    {
+      name: 'Ưu đãi tự động Phụ kiện & Thiết bị (-200.000 ₫)',
+      trigger: 'AUTOMATIC',
+      status: 'ACTIVE',
+      discountType: 'FIXED',
+      discountValue: 200000,
+      minOrderAmount: 3000000,
+      startsAt: promoStart,
+      endsAt: promoEnd,
+      channels: ['ONLINE', 'POS'],
+      branchIds: [],
+      categoryIds: [catAudio._id, catGamingGear._id],
+      skuIds: [],
+      usedCount: 2
+    },
+    {
+      name: 'Mã giảm giá TechOne 200K',
+      trigger: 'CODE',
+      code: 'TECHONE200',
+      status: 'ACTIVE',
+      discountType: 'FIXED',
+      discountValue: 200000,
+      minOrderAmount: 1500000,
+      maxUses: 200,
+      maxUsesPerCustomer: 3,
+      startsAt: promoStart,
+      endsAt: promoEnd,
+      channels: ['ONLINE', 'POS'],
+      branchIds: [],
+      usedCount: 2
+    },
+    {
+      name: 'Ưu đãi VIP 5% (tối đa 1.500.000 ₫)',
+      trigger: 'CODE',
+      code: 'VIP5PERCENT',
+      status: 'ACTIVE',
+      discountType: 'PERCENT',
+      discountValue: 5,
+      maxDiscountAmount: 1500000,
+      minOrderAmount: 5000000,
+      maxUses: 100,
+      maxUsesPerCustomer: 2,
+      startsAt: promoStart,
+      endsAt: promoEnd,
+      channels: ['ONLINE', 'POS'],
+      branchIds: [],
+      usedCount: 1
+    },
+    {
+      name: 'Chiến dịch Tết 2027 (Bản nháp chưa chạy)',
+      trigger: 'CODE',
+      code: 'DRAFT500K',
+      status: 'DRAFT',
+      discountType: 'FIXED',
+      discountValue: 500000,
+      minOrderAmount: 8000000,
+      maxUses: 50,
+      startsAt: new Date(now.getTime() + 5 * 86400000),
+      endsAt: new Date(now.getTime() + 35 * 86400000),
+      channels: ['ONLINE', 'POS'],
+      branchIds: [],
+      usedCount: 0
+    },
+    {
+      name: 'Flash Sale Đã Kết Thúc',
+      trigger: 'CODE',
+      code: 'EXPIRED100K',
+      status: 'ACTIVE',
+      discountType: 'FIXED',
+      discountValue: 100000,
+      minOrderAmount: 1000000,
+      maxUses: 50,
+      startsAt: new Date(now.getTime() - 40 * 86400000),
+      endsAt: new Date(now.getTime() - 5 * 86400000),
+      channels: ['ONLINE', 'POS'],
+      branchIds: [],
+      usedCount: 4
+    }
+  ]);
+
+  const promotions = {
+    autoCampaign: createdPromotions[0],
+    code200k: createdPromotions[1],
+    codeVip5: createdPromotions[2],
+    draftCode: createdPromotions[3],
+    expiredCode: createdPromotions[4],
+    all: createdPromotions
+  };
+
   console.log(
-    `✓ [Tầng 1] ${branches.all.length} chi nhánh, ${users.all.length} tài khoản, ${createdProducts.length} sản phẩm (${skuIndex.size} SKU), ${vendors.all.length} nhà cung cấp.`
+    `✓ [Tầng 1] ${branches.all.length} chi nhánh, ${users.all.length} tài khoản, ${createdProducts.length} sản phẩm (${skuIndex.size} SKU), ${vendors.all.length} NCC, ${promotions.all.length} khuyến mãi, ${loyaltyRewards.length} phần thưởng Loyalty.`
   );
 
-  return { branches, users, categories, products: createdProducts, skuIndex, vendors };
+  return { branches, users, categories, products: createdProducts, skuIndex, vendors, promotions, loyaltyProgram, loyaltyRewards };
 }

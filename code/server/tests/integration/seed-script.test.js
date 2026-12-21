@@ -10,15 +10,15 @@ import { Serial, SERIAL_STATUS } from '../../src/modules/serials/serial.model.js
 
 setupTestDB();
 
-describe('Seed Script Smoke Test: 6-Layer Normalized Seed & 12 Invariants', () => {
-  test('seedDatabase() chạy không lỗi, đạt chuẩn 12 bất biến và đổ đủ dữ liệu cho POS, Branch Manager & HQ Hub', async () => {
+describe('Seed Script Smoke Test: 6-Layer Normalized Seed & 16 Invariants', () => {
+  test('seedDatabase() chạy không lỗi, đạt chuẩn 16 bất biến và đổ đủ dữ liệu cho POS, Branch Manager, Shipper, Customer & HQ Hub', async () => {
     await seedDatabase({ connect: false, disconnect: false });
 
     const integrity = await verifySeedIntegrity();
     expect(integrity.passed).toBe(true);
-    expect(integrity.checks.length).toBe(12);
+    expect(integrity.checks.length).toBe(16);
 
-    const [adminLogin, mgrLogin, staffLogin, cusLogin] = await Promise.all([
+    const [adminLogin, mgrLogin, staffLogin, cusLogin, shipperLogin] = await Promise.all([
       request(app).post('/api/v1/auth/login').send({
         identifier: 'admin@techstore.com',
         password: '123456'
@@ -34,6 +34,10 @@ describe('Seed Script Smoke Test: 6-Layer Normalized Seed & 12 Invariants', () =
       request(app).post('/api/v1/auth/login').send({
         identifier: 'customer@gmail.com',
         password: '123456'
+      }),
+      request(app).post('/api/v1/auth/login').send({
+        identifier: 'shipper.q1@techstore.com',
+        password: '123456'
       })
     ]);
 
@@ -41,11 +45,28 @@ describe('Seed Script Smoke Test: 6-Layer Normalized Seed & 12 Invariants', () =
     expect(mgrLogin.status).toBe(200);
     expect(staffLogin.status).toBe(200);
     expect(cusLogin.status).toBe(200);
+    expect(shipperLogin.status).toBe(200);
 
     const adminToken = adminLogin.body.data.accessToken;
     const mgrToken = mgrLogin.body.data.accessToken;
     const staffToken = staffLogin.body.data.accessToken;
     const cusToken = cusLogin.body.data.accessToken;
+    const shipperToken = shipperLogin.body.data.accessToken;
+
+    const [shipperDeliveriesRes, campaignsRes, walletRes, cashflowRes] = await Promise.all([
+      request(app).get('/api/v1/deliveries').set('Authorization', `Bearer ${shipperToken}`),
+      request(app).get('/api/v1/promotions/campaigns'),
+      request(app).get('/api/v1/loyalty/wallet').set('Authorization', `Bearer ${cusToken}`),
+      request(app).get('/api/v1/cashflow').set('Authorization', `Bearer ${mgrToken}`)
+    ]);
+
+    expect(shipperDeliveriesRes.status).toBe(200);
+    expect(shipperDeliveriesRes.body.data.deliveries.length).toBeGreaterThanOrEqual(3);
+    expect(campaignsRes.status).toBe(200);
+    expect(campaignsRes.body.data.campaigns.length).toBeGreaterThanOrEqual(1);
+    expect(walletRes.status).toBe(200);
+    expect(walletRes.body.data.balance).toBeGreaterThan(0);
+    expect(cashflowRes.status).toBe(200);
 
     const [
       cmdRes,

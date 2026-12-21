@@ -27,20 +27,19 @@ import {
   PosShift,
   InterBranchSettlement,
   AuditLog,
+  Delivery,
   Promotion,
   PromotionRedemption,
-  Delivery,
-  LoyaltyAccount,
   LoyaltyProgram,
-  LoyaltyReward
+  LoyaltyReward,
+  LoyaltyAccount,
+  BranchCashDeposit
 } from '../models/index.js';
-import { BranchCashDeposit } from '../modules/accounting/branchCashDeposit.model.js';
 import { seedMasterData } from './seed/01-master.seed.js';
 import { seedSupplyChain } from './seed/02-supply-chain.seed.js';
 import { seedSalesAndCash } from './seed/03-sales-and-cash.seed.js';
 import { seedOpsFinanceHr } from './seed/04-ops-finance-hr.seed.js';
 import { seedAftersalesAndAudit } from './seed/05-aftersales-audit.seed.js';
-import { seedGrowthAndDelivery } from './seed/06-growth-delivery.seed.js';
 import { verifySeedIntegrity } from './seed/verifySeedIntegrity.js';
 
 dotenv.config();
@@ -73,7 +72,6 @@ export async function seedDatabase({ connect = true, disconnect = true } = {}) {
     Session.deleteMany({}),
     PosShift.deleteMany({}),
     InterBranchSettlement.deleteMany({}),
-    BranchCashDeposit.deleteMany({}),
     ApprovalRequest.deleteMany({}),
     Complaint.deleteMany({}),
     WorkSchedule.deleteMany({}),
@@ -82,12 +80,13 @@ export async function seedDatabase({ connect = true, disconnect = true } = {}) {
     BranchExpense.deleteMany({}),
     Cart.deleteMany({}),
     OrderReview.deleteMany({}),
+    Delivery.deleteMany({}),
     Promotion.deleteMany({}),
     PromotionRedemption.deleteMany({}),
-    Delivery.deleteMany({}),
-    LoyaltyAccount.deleteMany({}),
     LoyaltyProgram.deleteMany({}),
     LoyaltyReward.deleteMany({}),
+    LoyaltyAccount.deleteMany({}),
+    BranchCashDeposit.deleteMany({}),
     AuditLog.collection.drop().catch(() => {})
   ]);
 
@@ -108,7 +107,6 @@ export async function seedDatabase({ connect = true, disconnect = true } = {}) {
     Session.syncIndexes(),
     PosShift.syncIndexes(),
     InterBranchSettlement.syncIndexes(),
-    BranchCashDeposit.syncIndexes(),
     ApprovalRequest.syncIndexes(),
     Complaint.syncIndexes(),
     WorkSchedule.syncIndexes(),
@@ -117,22 +115,33 @@ export async function seedDatabase({ connect = true, disconnect = true } = {}) {
     BranchExpense.syncIndexes(),
     Cart.syncIndexes(),
     OrderReview.syncIndexes(),
+    Delivery.syncIndexes(),
     Promotion.syncIndexes(),
     PromotionRedemption.syncIndexes(),
-    Delivery.syncIndexes(),
-    LoyaltyAccount.syncIndexes(),
     LoyaltyProgram.syncIndexes(),
     LoyaltyReward.syncIndexes(),
+    LoyaltyAccount.syncIndexes(),
+    BranchCashDeposit.syncIndexes(),
     AuditLog.syncIndexes()
   ]);
 
-  // Pipeline 7 tầng dữ liệu chuẩn hóa (Master -> Supply Chain -> Sales & Cash -> Ops/Finance/HR -> Aftersales/Audit -> Growth/Delivery -> Verify)
-  const { branches, users, categories, products, skuIndex, vendors } = await seedMasterData();
+  // Pipeline 6 tầng dữ liệu chuẩn hóa (Master -> Supply Chain -> Sales & Cash -> Ops/Finance/HR -> Aftersales/Audit -> Verify)
+  const { branches, users, products, skuIndex, vendors, promotions, loyaltyRewards } = await seedMasterData();
   const { purchaseOrders, transfers } = await seedSupplyChain({ branches, users, skuIndex, vendors });
-  const { shifts, orders, settlements, openShiftQ1 } = await seedSalesAndCash({
+  const {
+    shifts,
+    orders,
+    settlements,
+    deliveries,
+    cashDeposits,
+    loyaltyAccounts,
+    openShiftQ1
+  } = await seedSalesAndCash({
     branches,
     users,
-    skuIndex
+    skuIndex,
+    promotions,
+    loyaltyRewards
   });
   const { expenses, approvals, transferRequests, rmaOutbound, stocktake, schedules } =
     await seedOpsFinanceHr({ branches, users, skuIndex, openShiftQ1, orders });
@@ -142,30 +151,22 @@ export async function seedDatabase({ connect = true, disconnect = true } = {}) {
     skuIndex,
     orders
   });
-  const { promotions, rewards, deliveries } = await seedGrowthAndDelivery({
-    branches,
-    users,
-    categories,
-    orders
-  });
 
   await verifySeedIntegrity();
 
   console.log('\n======================================================');
-  console.log('🎉 SEEDING 7 TẦNG HOÀN TẤT & ĐẠT CHUẨN 12/12 BẤT BIẾN!');
+  console.log('🎉 SEEDING 6 TẦNG HOÀN TẤT & ĐẠT CHUẨN 16/16 BẤT BIẾN!');
   console.log(`- Chi nhánh: ${branches.all.length} (BR-HQ + 4 Showroom: Q1, Thủ Đức, Tân Bình, Hà Nội)`);
-  console.log(`- Tài khoản: ${users.all.length} (mật khẩu chung: 123456)`);
+  console.log(`- Tài khoản: ${users.all.length} (gồm Admin, Manager, Staff, Shipper, Customer | pass: 123456)`);
   console.log(`- Sản phẩm: ${products.length} (${skuIndex.size} SKU) | NCC: ${vendors.all.length}`);
+  console.log(`- Khuyến mãi & Loyalty: ${promotions.all.length} Promotion, ${loyaltyRewards.length} Reward, ${loyaltyAccounts.length} Ví điểm`);
   console.log(`- Chuỗi cung ứng: ${purchaseOrders.length} PO, ${transfers.length} StockTransfer`);
-  console.log(`- Bán hàng & Quỹ: ${shifts.length} PosShift, ${orders.length} Order (30 ngày), ${settlements.length} Settlement`);
+  console.log(`- Bán hàng, Giao vận & Quỹ: ${shifts.length} PosShift, ${orders.length} Order, ${deliveries.length} Delivery, ${cashDeposits.length} SafeDeposit, ${settlements.length} Settlement`);
   console.log(
     `- Vận hành/HR/Hậu mãi: ${expenses.length} OPEX, ${approvals.length} Approval, ${transferRequests.length} TransferReq, 1 RMA (${rmaOutbound.rmaCode}), 1 Stocktake (${stocktake.stocktakeCode}), ${schedules.length} WorkSchedule`
   );
   console.log(
     `- Bảo hành & Kiểm toán: ${warrantyTickets.length} WarrantyTicket, ${complaints.length} Complaint, ${reviews.length} OrderReview, ${auditLogs.length} AuditLog`
-  );
-  console.log(
-    `- Tăng trưởng & Giao vận: ${promotions.length} Promotion, ${rewards.length} LoyaltyReward, ${deliveries.length} Delivery`
   );
   console.log('======================================================\n');
 
