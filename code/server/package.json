@@ -13,7 +13,7 @@
     "db:indexes": "node src/scripts/createIndexes.js",
     "seed": "node src/scripts/seed.js",
     "test": "cross-env NODE_OPTIONS=--experimental-vm-modules jest --runInBand --detectOpenHandles",
-    "test:coverage": "cross-env NODE_OPTIONS=--experimental-vm-modules jest --coverage --runInBand --detectOpenHandles",
+    "test:coverage": "cross-env NODE_OPTIONS=--experimental-vm-modules jest --coverage --runInBand --detectOpenHandles --forceExit",
     "test:perf": "node tests/performance/load-benchmark.js"
   },
   "keywords": [
