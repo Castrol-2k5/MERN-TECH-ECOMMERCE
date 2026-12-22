@@ -19,3 +19,11 @@ export const queryBranchReviewsSchema = z.object({
   page: z.coerce.number().int().min(1).optional().default(1),
   limit: z.coerce.number().int().min(1).max(100).optional().default(20)
 });
+
+export const productReviewParams = z.object({ productId: objectIdSchema });
+export const productReviewQuery = queryBranchReviewsSchema.pick({ rating: true, page: true });
+export const productReviewBody = z.object({
+  orderId: objectIdSchema.optional(),
+  rating: z.number().int().min(1).max(5),
+  comment: z.string().trim().min(10, 'Nhập ít nhất 10 ký tự.').max(1000)
+}).strict();

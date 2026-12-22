@@ -1,3 +1,4 @@
+import OrderProductReviews from '../../features/reviews/OrderProductReviews.jsx';
 import { formatVND as formatPrice, formatDateTime as formatDate } from '../../utils/formatters.js';
 import { useState, useEffect } from 'react';
 import { useParams, Link } from 'react-router-dom';
@@ -605,6 +606,13 @@ export const OrderDetailPage = () => {
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                 <div className="space-y-1">
                   <p className="font-bold text-sm text-slate-900">{item.productName}</p>
+                  {['COMPLETED', 'PARTIALLY_RETURNED'].includes(order.orderStatus) &&
+                    item.productId && item.quantity > (item.returnedQuantity || 0) && (
+                      <Link className="inline-block text-sm font-semibold text-blue-600 hover:underline"
+                        to={`#review-${item.productId}`}>
+                        Đánh giá sản phẩm
+                      </Link>
+                    )}
                   <p className="text-xs text-slate-400 font-mono">Mã SKU: {item.sku}</p>
                 </div>
 
@@ -856,14 +864,17 @@ export const OrderDetailPage = () => {
         </div>
       )}
 
+      {['COMPLETED', 'PARTIALLY_RETURNED'].includes(order.orderStatus) && (
+        <OrderProductReviews key={order._id || order.id} order={order} previousComment={existingReview?.comment} />
+      )}
       {/* Customer Review Section (UC-CUS-03) */}
       {['COMPLETED', 'PARTIALLY_RETURNED'].includes(order.orderStatus) && (
-        <div id="review" className="bg-white rounded-3xl border border-amber-200/80 p-6 shadow-xs space-y-4">
+        <div id="service-review" className="bg-white rounded-3xl border border-amber-200/80 p-6 shadow-xs space-y-4">
           <div className="flex items-center justify-between pb-3 border-b border-slate-100">
             <div className="flex items-center gap-2">
               <Star className="w-5 h-5 fill-amber-400 text-amber-400" />
               <h2 className="text-sm font-black text-slate-900">
-                Đánh giá trải nghiệm mua hàng &amp; nhân viên phục vụ
+                Đánh giá dịch vụ cửa hàng
               </h2>
             </div>
             {existingReview && (
@@ -873,6 +884,7 @@ export const OrderDetailPage = () => {
             )}
           </div>
 
+          <p className="text-sm text-slate-600">Góp ý về nhân viên và trải nghiệm mua hàng chỉ gửi đến cửa hàng. Để nhận xét công khai về thiết bị, hãy chọn sản phẩm ở phần trên.</p>
           {existingReview ? (
             <div className="space-y-3 text-xs">
               <div className="flex items-center gap-1.5">
@@ -991,7 +1003,7 @@ export const OrderDetailPage = () => {
                   className="inline-flex items-center gap-2 px-5 py-2.5 rounded-2xl bg-amber-500 hover:bg-amber-600 disabled:bg-slate-300 text-white text-xs font-black shadow-md shadow-amber-500/20 transition-colors cursor-pointer"
                 >
                   <Send className="w-3.5 h-3.5" />
-                  <span>{submittingReview ? 'Đang gửi...' : 'Gửi đánh giá'}</span>
+                  <span>{submittingReview ? 'Đang gửi...' : 'Gửi đánh giá dịch vụ'}</span>
                 </button>
               </div>
             </form>

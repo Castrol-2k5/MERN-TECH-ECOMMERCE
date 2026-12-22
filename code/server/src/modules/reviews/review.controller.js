@@ -1,3 +1,4 @@
+import { listProductReviews, saveProductReview } from './productReview.service.js';
 import { ReviewService } from './review.service.js';
 import { catchAsync } from '../../utils/catchAsync.js';
 import { sendSuccess } from '../../utils/response.js';
@@ -39,12 +40,22 @@ export class ReviewController {
   });
 
   static getProductReviews = catchAsync(async (req, res) => {
-    const result = await ReviewService.getProductReviews(req.params.productId);
+    res.set('Cache-Control', 'private, no-store');
+    const result = await listProductReviews(req.params.productId, req.user, req.query);
 
     return sendSuccess(res, {
       statusCode: 200,
       message: 'Lấy đánh giá sản phẩm thành công',
       data: result
+    });
+  });
+
+  static saveProductReview = catchAsync(async (req, res) => {
+    const edit = req.method === 'PATCH';
+    await saveProductReview(req.params.productId, req.user.id, req.body, edit);
+    return sendSuccess(res, {
+      statusCode: edit ? 200 : 201,
+      message: edit ? 'Đã cập nhật đánh giá.' : 'Cảm ơn bạn đã đánh giá sản phẩm!'
     });
   });
 }
