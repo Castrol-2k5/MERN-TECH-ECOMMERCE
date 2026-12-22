@@ -1,7 +1,7 @@
 import { galleryImages } from '../../features/products/utils/variant.js';
 import { formatVND as formatPrice } from '../../utils/formatters.js';
 import { defaultSku as chooseSku } from '../../features/products/utils/defaultSku.js';
-import { useState, useEffect, useMemo } from 'react';
+import { useState, useEffect, useLayoutEffect, useMemo } from 'react';
 import { useParams, Link, useNavigate } from 'react-router-dom';
 import { useDispatch } from 'react-redux';
 import {
@@ -32,6 +32,10 @@ import Spinner from '../../components/common/Spinner.jsx';
 
 export const ProductDetailPage = () => {
   const { slug } = useParams();
+  useLayoutEffect(() => {
+    window.scrollTo({ top: 0, left: 0, behavior: 'instant' });
+  }, [slug]);
+
   return <ProductContent key={slug} slug={slug} />;
 };
 
@@ -53,6 +57,7 @@ const ProductContent = ({ slug }) => {
   const activeSku = product?.skus?.find((sku) => sku._id === selectedSkuId && sku.isActive !== false)
     ?? chooseSku(product?.skus);
   const selectedOptions = activeSku?.options ?? {};
+  const selectedStorage = selectedOptions['Bộ nhớ trong'] || selectedOptions['Dung lượng SSD'];
   const isVariantAvailable = Boolean(activeSku);
   const stockSummary = stock?.skuId && stock.skuId === activeSku?._id
     ? stock : { totalStock: null, branches: [] };
@@ -257,7 +262,7 @@ const ProductContent = ({ slug }) => {
 
         <div className="lg:col-span-6 flex flex-col gap-4">
           <h1 className="text-2xl sm:text-3xl font-black text-slate-900 tracking-tight leading-tight">
-            {product.name}
+            {product.name}{selectedStorage && ` · ${selectedStorage}`}
           </h1>
 
           <div className="flex items-center gap-3 text-xs text-slate-500">
@@ -500,6 +505,9 @@ const ProductContent = ({ slug }) => {
         {activeTab === 'specs' ? (
           <SpecsTable attributes={{
             ...product.attributes,
+            ...(selectedStorage && {
+              storage: selectedStorage + (product.attributes?.storage || '').replace(/^\d+\s*(?:GB|TB)/i, ''),
+            }),
             ...(selectedOptions['Dung lượng RAM'] && {
               ram: (product.attributes?.ram || '').replace(/^\d+\s*GB/i, selectedOptions['Dung lượng RAM']) || selectedOptions['Dung lượng RAM'],
             }),

@@ -6,6 +6,7 @@ import { Product } from '../../modules/products/product.model.js';
 import { Vendor } from '../../modules/procurement/vendor.model.js';
 import { buildExpandedProducts } from './catalog-expansion.data.js';
 import { additionalLaptopSkus } from './laptopVariants.js';
+import { addStorageVariants } from './storageVariants.js';
 import { buildStorefrontProducts } from './storefrontCatalog.js';
 import { Promotion } from '../../modules/promotions/promotion.model.js';
 import { LOYALTY_PROGRAM_ID, LoyaltyProgram, LoyaltyReward } from '../../modules/loyalty/loyalty.model.js';
@@ -529,7 +530,253 @@ export async function seedMasterData() {
     catGamingGear
   };
 
-  // 4. Products (25 active: 20 serial-managed + 5 non-serial accessories, plus 1 discontinued hidden product)
+  const productsData = buildCatalog(categories);
+  const createdProducts = await Product.create(productsData);
+
+  const skuIndex = new Map();
+  for (const prod of createdProducts) {
+    for (const sku of prod.skus || []) {
+      skuIndex.set(sku.sku, {
+        product: prod,
+        sku,
+        productId: prod._id,
+        productSkuId: sku._id,
+        skuCode: sku.sku,
+        productName: prod.name,
+        isSerialManaged: prod.isSerialManaged,
+        price: sku.price,
+        salePrice: sku.salePrice || sku.price,
+        costPrice: sku.costPrice
+      });
+    }
+  }
+
+  // 5. Vendors (3 active with 30/15/7d payment terms + 1 inactive)
+  const createdVendors = await Vendor.create([
+    {
+      vendorCode: 'NPP-FPT',
+      name: 'Công ty TNHH Phân Phối Công Nghệ FPT Synnex',
+      taxCode: '0101234567',
+      contactName: 'Nguyễn Minh Hoàng',
+      phone: '02873008888',
+      email: 'sales.apple@fptsynnex.vn',
+      address: 'Tòa nhà FPT Tân Thuận, Quận 7, TP.HCM',
+      paymentTermDays: 30,
+      totalPurchased: 0,
+      totalPaid: 0,
+      outstandingDebt: 0,
+      notes: 'Nhà phân phối chính hãng Apple, Dell, Lenovo toàn quốc.',
+      isActive: true
+    },
+    {
+      vendorCode: 'NPP-DGW',
+      name: 'Công ty Cổ Phần Thế Giới Số (Digiworld)',
+      taxCode: '0302861742',
+      contactName: 'Trần Thanh Thảo',
+      phone: '02839290059',
+      email: 'b2b@dgw.com.vn',
+      address: '195-197 Nguyễn Thái Bình, Quận 1, TP.HCM',
+      paymentTermDays: 15,
+      totalPurchased: 0,
+      totalPaid: 0,
+      outstandingDebt: 0,
+      notes: 'Nhà phân phối ASUS, Acer, Samsung, Xiaomi.',
+      isActive: true
+    },
+    {
+      vendorCode: 'NPP-VNGEAR',
+      name: 'Công ty TNHH Thiết Bị Ngoại Vi & Âm Thanh Việt Nam',
+      taxCode: '0314556677',
+      contactName: 'Lê Anh Tuấn',
+      phone: '02862991122',
+      email: 'orders@vngear.vn',
+      address: '112 Cao Thắng, Quận 3, TP.HCM',
+      paymentTermDays: 7,
+      totalPurchased: 0,
+      totalPaid: 0,
+      outstandingDebt: 0,
+      notes: 'Nhà phân phối Màn hình, Âm thanh, Gaming Gear chính hãng.',
+      isActive: true
+    },
+    {
+      vendorCode: 'NPP-OLD',
+      name: 'Công ty TNHH Thương Mại Thiết Bị Số Cũ (Ngừng hợp tác)',
+      taxCode: '0309998887',
+      contactName: 'Phạm Văn Cũ',
+      phone: '02838889999',
+      email: 'archive@oldvendor.vn',
+      address: '88 Lý Thường Kiệt, Quận 10, TP.HCM',
+      paymentTermDays: 30,
+      totalPurchased: 0,
+      totalPaid: 0,
+      outstandingDebt: 0,
+      notes: 'Đối tác cũ đã ngừng nhập hàng từ 2025.',
+      isActive: false
+    }
+  ]);
+
+  const vendors = {
+    fpt: createdVendors[0],
+    dgw: createdVendors[1],
+    vngear: createdVendors[2],
+    old: createdVendors[3],
+    all: createdVendors
+  };
+
+  // 6. Loyalty Program & Rewards
+  const now = new Date();
+  const loyaltyStartedAt = new Date(now.getTime() - 45 * 86400000);
+  const loyaltyProgram = await LoyaltyProgram.create({
+    _id: LOYALTY_PROGRAM_ID,
+    enabled: true,
+    spendPerPoint: 10000,
+    minOrderAmount: 500000,
+    startedAt: loyaltyStartedAt,
+    policies: [
+      {
+        startedAt: loyaltyStartedAt,
+        endedAt: null,
+        spendPerPoint: 10000,
+        minOrderAmount: 500000
+      }
+    ]
+  });
+
+  const loyaltyRewards = await LoyaltyReward.create([
+    {
+      name: 'Voucher giảm 200.000 ₫ đơn từ 2 triệu',
+      description: 'Áp dụng cho mọi đơn hàng Online & POS từ 2.000.000 ₫.',
+      pointsCost: 200,
+      discountAmount: 200000,
+      minOrderAmount: 2000000,
+      validityDays: 30,
+      enabled: true
+    },
+    {
+      name: 'Voucher giảm 500.000 ₫ đơn từ 10 triệu',
+      description: 'Ưu đãi đặc quyền thành viên khi mua Laptop, Điện thoại hoặc Màn hình.',
+      pointsCost: 500,
+      discountAmount: 500000,
+      minOrderAmount: 10000000,
+      validityDays: 45,
+      enabled: true
+    },
+    {
+      name: 'Voucher giảm 1.000.000 ₫ đơn từ 25 triệu',
+      description: 'Áp dụng cho đơn hàng Flagship từ 25.000.000 ₫.',
+      pointsCost: 1000,
+      discountAmount: 1000000,
+      minOrderAmount: 25000000,
+      validityDays: 60,
+      enabled: true
+    }
+  ]);
+
+  // 7. Promotions & Coupons (Active Automatic, Active Codes, Draft, Expired)
+  const promoStart = new Date(now.getTime() - 10 * 86400000);
+  const promoEnd = new Date(now.getTime() + 45 * 86400000);
+  const createdPromotions = await Promotion.create([
+    {
+      name: 'Ưu đãi tự động Phụ kiện & Thiết bị (-200.000 ₫)',
+      trigger: 'AUTOMATIC',
+      status: 'ACTIVE',
+      discountType: 'FIXED',
+      discountValue: 200000,
+      minOrderAmount: 3000000,
+      startsAt: promoStart,
+      endsAt: promoEnd,
+      channels: ['ONLINE', 'POS'],
+      branchIds: [],
+      categoryIds: [catAudio._id, catGamingGear._id],
+      skuIds: [],
+      usedCount: 2
+    },
+    {
+      name: 'Mã giảm giá TechOne 200K',
+      trigger: 'CODE',
+      code: 'TECHONE200',
+      status: 'ACTIVE',
+      discountType: 'FIXED',
+      discountValue: 200000,
+      minOrderAmount: 1500000,
+      maxUses: 200,
+      maxUsesPerCustomer: 3,
+      startsAt: promoStart,
+      endsAt: promoEnd,
+      channels: ['ONLINE', 'POS'],
+      branchIds: [],
+      usedCount: 2
+    },
+    {
+      name: 'Ưu đãi VIP 5% (tối đa 1.500.000 ₫)',
+      trigger: 'CODE',
+      code: 'VIP5PERCENT',
+      status: 'ACTIVE',
+      discountType: 'PERCENT',
+      discountValue: 5,
+      maxDiscountAmount: 1500000,
+      minOrderAmount: 5000000,
+      maxUses: 100,
+      maxUsesPerCustomer: 2,
+      startsAt: promoStart,
+      endsAt: promoEnd,
+      channels: ['ONLINE', 'POS'],
+      branchIds: [],
+      usedCount: 1
+    },
+    {
+      name: 'Chiến dịch Tết 2027 (Bản nháp chưa chạy)',
+      trigger: 'CODE',
+      code: 'DRAFT500K',
+      status: 'DRAFT',
+      discountType: 'FIXED',
+      discountValue: 500000,
+      minOrderAmount: 8000000,
+      maxUses: 50,
+      startsAt: new Date(now.getTime() + 5 * 86400000),
+      endsAt: new Date(now.getTime() + 35 * 86400000),
+      channels: ['ONLINE', 'POS'],
+      branchIds: [],
+      usedCount: 0
+    },
+    {
+      name: 'Flash Sale Đã Kết Thúc',
+      trigger: 'CODE',
+      code: 'EXPIRED100K',
+      status: 'ACTIVE',
+      discountType: 'FIXED',
+      discountValue: 100000,
+      minOrderAmount: 1000000,
+      maxUses: 50,
+      startsAt: new Date(now.getTime() - 40 * 86400000),
+      endsAt: new Date(now.getTime() - 5 * 86400000),
+      channels: ['ONLINE', 'POS'],
+      branchIds: [],
+      usedCount: 4
+    }
+  ]);
+
+  const promotions = {
+    autoCampaign: createdPromotions[0],
+    code200k: createdPromotions[1],
+    codeVip5: createdPromotions[2],
+    draftCode: createdPromotions[3],
+    expiredCode: createdPromotions[4],
+    all: createdPromotions
+  };
+
+  console.log(
+    `✓ [Tầng 1] ${branches.all.length} chi nhánh, ${users.all.length} tài khoản, ${createdProducts.length} sản phẩm (${skuIndex.size} SKU), ${vendors.all.length} NCC, ${promotions.all.length} khuyến mãi, ${loyaltyRewards.length} phần thưởng Loyalty.`
+  );
+
+  return { branches, users, categories, products: createdProducts, skuIndex, vendors, promotions, loyaltyProgram, loyaltyRewards };
+}
+
+export function buildCatalog(categories) {
+  const {
+    catLaptopOffice, catLaptopGaming, catIphone, catAndroid,
+    catTablet, catMonitors, catAudio, catGamingGear
+  } = categories;
   const oid = () => new mongoose.Types.ObjectId();
   const productsData = [
     // NHÓM 1: LAPTOP & MACBOOK (5 SP đang bán + 1 SP ẩn)
@@ -1616,6 +1863,7 @@ export async function seedMasterData() {
 
   for (const prod of productsData) {
     prod.skus.push(...additionalLaptopSkus(prod, oid));
+    addStorageVariants(prod, oid);
     for (const sku of prod.skus || []) {
       if (sku.costPrice === undefined) {
         const sell = Number(sku.salePrice || sku.price || 0);
@@ -1623,244 +1871,5 @@ export async function seedMasterData() {
       }
     }
   }
-
-  const createdProducts = await Product.create(productsData);
-
-  const skuIndex = new Map();
-  for (const prod of createdProducts) {
-    for (const sku of prod.skus || []) {
-      skuIndex.set(sku.sku, {
-        product: prod,
-        sku,
-        productId: prod._id,
-        productSkuId: sku._id,
-        skuCode: sku.sku,
-        productName: prod.name,
-        isSerialManaged: prod.isSerialManaged,
-        price: sku.price,
-        salePrice: sku.salePrice || sku.price,
-        costPrice: sku.costPrice
-      });
-    }
-  }
-
-  // 5. Vendors (3 active with 30/15/7d payment terms + 1 inactive)
-  const createdVendors = await Vendor.create([
-    {
-      vendorCode: 'NPP-FPT',
-      name: 'Công ty TNHH Phân Phối Công Nghệ FPT Synnex',
-      taxCode: '0101234567',
-      contactName: 'Nguyễn Minh Hoàng',
-      phone: '02873008888',
-      email: 'sales.apple@fptsynnex.vn',
-      address: 'Tòa nhà FPT Tân Thuận, Quận 7, TP.HCM',
-      paymentTermDays: 30,
-      totalPurchased: 0,
-      totalPaid: 0,
-      outstandingDebt: 0,
-      notes: 'Nhà phân phối chính hãng Apple, Dell, Lenovo toàn quốc.',
-      isActive: true
-    },
-    {
-      vendorCode: 'NPP-DGW',
-      name: 'Công ty Cổ Phần Thế Giới Số (Digiworld)',
-      taxCode: '0302861742',
-      contactName: 'Trần Thanh Thảo',
-      phone: '02839290059',
-      email: 'b2b@dgw.com.vn',
-      address: '195-197 Nguyễn Thái Bình, Quận 1, TP.HCM',
-      paymentTermDays: 15,
-      totalPurchased: 0,
-      totalPaid: 0,
-      outstandingDebt: 0,
-      notes: 'Nhà phân phối ASUS, Acer, Samsung, Xiaomi.',
-      isActive: true
-    },
-    {
-      vendorCode: 'NPP-VNGEAR',
-      name: 'Công ty TNHH Thiết Bị Ngoại Vi & Âm Thanh Việt Nam',
-      taxCode: '0314556677',
-      contactName: 'Lê Anh Tuấn',
-      phone: '02862991122',
-      email: 'orders@vngear.vn',
-      address: '112 Cao Thắng, Quận 3, TP.HCM',
-      paymentTermDays: 7,
-      totalPurchased: 0,
-      totalPaid: 0,
-      outstandingDebt: 0,
-      notes: 'Nhà phân phối Màn hình, Âm thanh, Gaming Gear chính hãng.',
-      isActive: true
-    },
-    {
-      vendorCode: 'NPP-OLD',
-      name: 'Công ty TNHH Thương Mại Thiết Bị Số Cũ (Ngừng hợp tác)',
-      taxCode: '0309998887',
-      contactName: 'Phạm Văn Cũ',
-      phone: '02838889999',
-      email: 'archive@oldvendor.vn',
-      address: '88 Lý Thường Kiệt, Quận 10, TP.HCM',
-      paymentTermDays: 30,
-      totalPurchased: 0,
-      totalPaid: 0,
-      outstandingDebt: 0,
-      notes: 'Đối tác cũ đã ngừng nhập hàng từ 2025.',
-      isActive: false
-    }
-  ]);
-
-  const vendors = {
-    fpt: createdVendors[0],
-    dgw: createdVendors[1],
-    vngear: createdVendors[2],
-    old: createdVendors[3],
-    all: createdVendors
-  };
-
-  // 6. Loyalty Program & Rewards
-  const now = new Date();
-  const loyaltyStartedAt = new Date(now.getTime() - 45 * 86400000);
-  const loyaltyProgram = await LoyaltyProgram.create({
-    _id: LOYALTY_PROGRAM_ID,
-    enabled: true,
-    spendPerPoint: 10000,
-    minOrderAmount: 500000,
-    startedAt: loyaltyStartedAt,
-    policies: [
-      {
-        startedAt: loyaltyStartedAt,
-        endedAt: null,
-        spendPerPoint: 10000,
-        minOrderAmount: 500000
-      }
-    ]
-  });
-
-  const loyaltyRewards = await LoyaltyReward.create([
-    {
-      name: 'Voucher giảm 200.000 ₫ đơn từ 2 triệu',
-      description: 'Áp dụng cho mọi đơn hàng Online & POS từ 2.000.000 ₫.',
-      pointsCost: 200,
-      discountAmount: 200000,
-      minOrderAmount: 2000000,
-      validityDays: 30,
-      enabled: true
-    },
-    {
-      name: 'Voucher giảm 500.000 ₫ đơn từ 10 triệu',
-      description: 'Ưu đãi đặc quyền thành viên khi mua Laptop, Điện thoại hoặc Màn hình.',
-      pointsCost: 500,
-      discountAmount: 500000,
-      minOrderAmount: 10000000,
-      validityDays: 45,
-      enabled: true
-    },
-    {
-      name: 'Voucher giảm 1.000.000 ₫ đơn từ 25 triệu',
-      description: 'Áp dụng cho đơn hàng Flagship từ 25.000.000 ₫.',
-      pointsCost: 1000,
-      discountAmount: 1000000,
-      minOrderAmount: 25000000,
-      validityDays: 60,
-      enabled: true
-    }
-  ]);
-
-  // 7. Promotions & Coupons (Active Automatic, Active Codes, Draft, Expired)
-  const promoStart = new Date(now.getTime() - 10 * 86400000);
-  const promoEnd = new Date(now.getTime() + 45 * 86400000);
-  const createdPromotions = await Promotion.create([
-    {
-      name: 'Ưu đãi tự động Phụ kiện & Thiết bị (-200.000 ₫)',
-      trigger: 'AUTOMATIC',
-      status: 'ACTIVE',
-      discountType: 'FIXED',
-      discountValue: 200000,
-      minOrderAmount: 3000000,
-      startsAt: promoStart,
-      endsAt: promoEnd,
-      channels: ['ONLINE', 'POS'],
-      branchIds: [],
-      categoryIds: [catAudio._id, catGamingGear._id],
-      skuIds: [],
-      usedCount: 2
-    },
-    {
-      name: 'Mã giảm giá TechOne 200K',
-      trigger: 'CODE',
-      code: 'TECHONE200',
-      status: 'ACTIVE',
-      discountType: 'FIXED',
-      discountValue: 200000,
-      minOrderAmount: 1500000,
-      maxUses: 200,
-      maxUsesPerCustomer: 3,
-      startsAt: promoStart,
-      endsAt: promoEnd,
-      channels: ['ONLINE', 'POS'],
-      branchIds: [],
-      usedCount: 2
-    },
-    {
-      name: 'Ưu đãi VIP 5% (tối đa 1.500.000 ₫)',
-      trigger: 'CODE',
-      code: 'VIP5PERCENT',
-      status: 'ACTIVE',
-      discountType: 'PERCENT',
-      discountValue: 5,
-      maxDiscountAmount: 1500000,
-      minOrderAmount: 5000000,
-      maxUses: 100,
-      maxUsesPerCustomer: 2,
-      startsAt: promoStart,
-      endsAt: promoEnd,
-      channels: ['ONLINE', 'POS'],
-      branchIds: [],
-      usedCount: 1
-    },
-    {
-      name: 'Chiến dịch Tết 2027 (Bản nháp chưa chạy)',
-      trigger: 'CODE',
-      code: 'DRAFT500K',
-      status: 'DRAFT',
-      discountType: 'FIXED',
-      discountValue: 500000,
-      minOrderAmount: 8000000,
-      maxUses: 50,
-      startsAt: new Date(now.getTime() + 5 * 86400000),
-      endsAt: new Date(now.getTime() + 35 * 86400000),
-      channels: ['ONLINE', 'POS'],
-      branchIds: [],
-      usedCount: 0
-    },
-    {
-      name: 'Flash Sale Đã Kết Thúc',
-      trigger: 'CODE',
-      code: 'EXPIRED100K',
-      status: 'ACTIVE',
-      discountType: 'FIXED',
-      discountValue: 100000,
-      minOrderAmount: 1000000,
-      maxUses: 50,
-      startsAt: new Date(now.getTime() - 40 * 86400000),
-      endsAt: new Date(now.getTime() - 5 * 86400000),
-      channels: ['ONLINE', 'POS'],
-      branchIds: [],
-      usedCount: 4
-    }
-  ]);
-
-  const promotions = {
-    autoCampaign: createdPromotions[0],
-    code200k: createdPromotions[1],
-    codeVip5: createdPromotions[2],
-    draftCode: createdPromotions[3],
-    expiredCode: createdPromotions[4],
-    all: createdPromotions
-  };
-
-  console.log(
-    `✓ [Tầng 1] ${branches.all.length} chi nhánh, ${users.all.length} tài khoản, ${createdProducts.length} sản phẩm (${skuIndex.size} SKU), ${vendors.all.length} NCC, ${promotions.all.length} khuyến mãi, ${loyaltyRewards.length} phần thưởng Loyalty.`
-  );
-
-  return { branches, users, categories, products: createdProducts, skuIndex, vendors, promotions, loyaltyProgram, loyaltyRewards };
+  return productsData;
 }
