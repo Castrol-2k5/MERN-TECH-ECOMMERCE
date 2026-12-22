@@ -3,7 +3,7 @@ import mongoose from 'mongoose';
 const { Schema } = mongoose;
 
 export const LOYALTY_PROGRAM_ID = 'TECHONE';
-export const LOYALTY_DEFAULTS = { enabled: false, spendPerPoint: 10000, minOrderAmount: 0 };
+export const LOYALTY_DEFAULTS = { enabled: false, spendPerPoint: 50000, minOrderAmount: 500000 };
 
 const policySchema = new Schema({
   startedAt: { type: Date, required: true },

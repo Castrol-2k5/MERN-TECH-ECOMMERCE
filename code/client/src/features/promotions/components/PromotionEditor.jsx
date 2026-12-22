@@ -1,3 +1,4 @@
+import MoneyInput from '../../../components/common/MoneyInput.jsx';
 import { useEffect, useState } from 'react';
 import { branchService } from '../../branches/services/branchService.js';
 import { categoryService } from '../../categories/services/categoryService.js';
@@ -184,9 +185,14 @@ export default function PromotionEditor({ promotion, onClose, onSaved }) {
           .map(({ name, label, min, required }) => (
           <label key={name} className="space-y-1 text-sm">
             <span>{label}{name === 'discountValue' && (form.discountType === 'PERCENT' ? ' (%)' : ' (₫)')}</span>
-            <input className={inputClass} type="number" step="1" min={min}
-              max={name === 'discountValue' && form.discountType === 'PERCENT' ? 100 : undefined}
-              required={required} value={form[name]} onChange={(event) => set(name, event.target.value)} />
+            {name === 'minOrderAmount' || name === 'maxDiscountAmount' || (name === 'discountValue' && form.discountType === 'FIXED') ? (
+              <MoneyInput className={inputClass} step="1" min={min}
+                required={required} value={form[name]} onValueChange={(raw) => set(name, raw)} />
+            ) : (
+              <input className={inputClass} type="number" step="1" min={min}
+                max={name === 'discountValue' && form.discountType === 'PERCENT' ? 100 : undefined}
+                required={required} value={form[name]} onChange={(event) => set(name, event.target.value)} />
+            )}
           </label>
         ))}
         <label className="space-y-1 text-sm">

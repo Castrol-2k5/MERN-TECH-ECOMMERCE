@@ -13,7 +13,6 @@ import {
   ChevronDown,
   ChevronLeft,
   ChevronRight,
-  Menu,
   X,
   Scale,
   LogOut,
@@ -41,6 +40,8 @@ import categoryService from '../features/categories/services/categoryService.js'
 import productService from '../features/products/services/productService.js';
 import ErrorBoundary from '../components/common/ErrorBoundary.jsx';
 import { getSelectedBranchId, saveSelectedBranch } from '../utils/selectedBranch.js';
+
+const lookupLinkStyle = 'focus-visible:outline-2 focus-visible:outline-blue-600 focus-visible:outline-offset-2';
 
 export const StorefrontLayout = () => {
   const navigate = useNavigate();
@@ -102,7 +103,6 @@ export const StorefrontLayout = () => {
   const [searchQuery, setSearchQuery] = useState('');
   const [suggestions, setSuggestions] = useState([]);
   const [isSuggestOpen, setIsSuggestOpen] = useState(false);
-  const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
   const searchContainerRef = useRef(null);
   const navContainerRef = useRef(null);
   const [canScrollLeft, setCanScrollLeft] = useState(false);
@@ -347,7 +347,6 @@ export const StorefrontLayout = () => {
     e.preventDefault();
     if (searchQuery.trim()) {
       setIsSuggestOpen(false);
-      setIsMobileMenuOpen(false);
       navigate(`/category/all?search=${encodeURIComponent(searchQuery.trim())}`);
     }
   };
@@ -366,7 +365,7 @@ export const StorefrontLayout = () => {
             <span className="hidden sm:inline">Đổi trả trong 30 ngày tận nơi</span>
           </div>
           <div className="flex items-center gap-4 text-slate-400">
-            <Link to="/order-tracking" className="hover:text-blue-400 transition-colors flex items-center gap-1.5 text-xs">
+            <Link to="/order-tracking" className={`${lookupLinkStyle} hover:text-blue-400 transition-colors flex items-center gap-1.5 text-xs`}>
               <Package className="w-3.5 h-3.5 text-blue-400" />
               <span>Tra cứu đơn hàng</span>
             </Link>
@@ -382,7 +381,7 @@ export const StorefrontLayout = () => {
 
       {/* 2. MAIN HEADER (FIGMA #11:1095) */}
       <header className="bg-white border-b border-slate-200 sticky top-0 z-40 shadow-xs">
-        <div className="max-w-7xl mx-auto px-4 md:px-12 h-20 flex items-center justify-between gap-4 md:gap-8">
+        <div className="max-w-7xl mx-auto px-3 sm:px-4 lg:px-6 xl:px-12 flex flex-wrap md:flex-nowrap items-center justify-between gap-3 md:gap-4 py-3 md:py-0 md:h-20">
           {/* Brand Mark */}
           <Link to="/" className="flex items-center gap-2.5 shrink-0 group">
             <div className="w-10 h-10 rounded-xl bg-blue-600 text-white flex items-center justify-center font-black text-xl shadow-md group-hover:bg-blue-700 transition-colors">
@@ -392,14 +391,14 @@ export const StorefrontLayout = () => {
               <span className="text-2xl font-bold tracking-tight text-slate-900 leading-none">
                 Tech<span className="text-blue-600">One</span>
               </span>
-              <span className="text-[10px] text-slate-400 font-medium tracking-wider uppercase mt-0.5">
+              <span className="hidden min-[360px]:block text-[10px] text-slate-400 font-medium tracking-wider uppercase mt-0.5">
                 Technology Retail
               </span>
             </div>
           </Link>
 
           {/* Search Bar Auto-suggest */}
-          <div ref={searchContainerRef} className="flex-1 max-w-xl relative hidden md:block">
+          <div ref={searchContainerRef} className="relative order-last w-full min-w-0 md:order-none md:flex-1">
             <form onSubmit={handleSearchSubmit}>
               <div className="relative flex items-center">
                 <Search className="w-4 h-4 text-slate-400 absolute left-3.5 pointer-events-none" />
@@ -411,8 +410,9 @@ export const StorefrontLayout = () => {
                     setSearchQuery(e.target.value);
                     setIsSuggestOpen(true);
                   }}
-                  placeholder="Tìm MacBook Air M4, iPhone, ASUS ROG, Màn hình... (⌘K)"
-                  className="w-full h-11 pl-10 pr-24 text-sm bg-slate-50 border border-slate-200 rounded-xl placeholder:text-slate-400 focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-600/20 focus:border-blue-600 transition-all"
+                  aria-label="Tìm kiếm sản phẩm"
+                  placeholder="Tìm sản phẩm..."
+                  className="w-full h-11 pl-10 pr-28 text-sm bg-slate-50 border border-slate-200 rounded-xl placeholder:text-slate-400 focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-600/20 focus:border-blue-600 transition-all"
                 />
                 {searchQuery && (
                   <button
@@ -421,6 +421,7 @@ export const StorefrontLayout = () => {
                       setSearchQuery('');
                       setSuggestions([]);
                     }}
+                    aria-label="Xóa từ khóa"
                     className="absolute right-21 text-slate-400 hover:text-slate-600 p-1 cursor-pointer"
                   >
                     <X className="w-3.5 h-3.5" />
@@ -437,7 +438,7 @@ export const StorefrontLayout = () => {
 
             {/* Auto-suggest Dropdown */}
             {isSuggestOpen && searchQuery.trim().length > 0 && (
-              <div className="absolute left-0 right-0 mt-2 bg-white rounded-2xl shadow-2xl border border-slate-200 overflow-hidden z-50">
+              <div className="absolute left-0 mt-2 w-full md:min-w-[min(40rem,68vw)] max-h-[min(36rem,60dvh)] overflow-y-auto overscroll-contain wrap-anywhere bg-white rounded-2xl shadow-2xl border border-slate-200 z-50">
                 {suggestions.length === 0 ? (
                   <div className="p-4 text-center text-xs text-slate-500">
                     Không tìm thấy gợi ý nhanh cho &ldquo;<strong className="text-slate-800">{searchQuery.trim()}</strong>&rdquo;. Nhấn Enter để tìm toàn bộ.
@@ -455,20 +456,20 @@ export const StorefrontLayout = () => {
                           setIsSuggestOpen(false);
                           navigate(`/product/${item.slug}`);
                         }}
-                        className="w-full px-3.5 py-2.5 flex items-center gap-3 hover:bg-blue-50/60 text-left transition-colors cursor-pointer"
+                        className="w-full px-3 py-3 grid grid-cols-[auto_1fr] sm:grid-cols-[auto_1fr_auto] items-center gap-x-3 gap-y-1 hover:bg-blue-50/60 text-left transition-colors cursor-pointer"
                       >
                         <img
                           src={item.images?.[0]}
                           alt={item.name}
-                          className="w-10 h-10 rounded-lg object-contain bg-slate-50 border border-slate-100 p-1 shrink-0"
+                          className="row-span-2 sm:row-span-1 w-12 h-12 rounded-lg object-contain bg-slate-50 border border-slate-100 p-1 shrink-0"
                         />
                         <div className="flex-1 min-w-0">
-                          <p className="text-xs font-bold text-slate-900 truncate">{item.name}</p>
-                          <p className="text-[11px] text-slate-400 truncate">
-                            {item.brand} • {item.specsSummary}
+                          <p className="text-sm font-semibold leading-5 text-slate-900">{item.name}</p>
+                          <p className="mt-1 text-xs leading-4 text-slate-500 line-clamp-2">
+                            {[item.brand, item.specsSummary].filter(Boolean).join(' • ')}
                           </p>
                         </div>
-                        <span className="text-xs font-black text-blue-600 shrink-0">
+                        <span className="text-sm font-bold text-blue-600 whitespace-nowrap">
                           {formatPrice(item.price)}
                         </span>
                       </button>
@@ -488,7 +489,7 @@ export const StorefrontLayout = () => {
           </div>
 
           {/* Header Action Items */}
-          <div className="flex items-center gap-2 sm:gap-4 shrink-0">
+          <div className="flex items-center gap-0 sm:gap-2 shrink-0">
             {/* Branch Selector Dropdown */}
             <div className="relative">
               <button
@@ -627,7 +628,7 @@ export const StorefrontLayout = () => {
             {/* Warranty Check Portal Link */}
             <Link
               to="/warranty-check"
-              className="hidden sm:flex items-center gap-2 px-3 py-2 rounded-xl hover:bg-slate-50 text-slate-700 border border-transparent hover:border-slate-200 transition-all cursor-pointer"
+              className={`${lookupLinkStyle} hidden sm:flex md:hidden items-center gap-2 px-1 sm:px-3 py-2 rounded-xl hover:bg-slate-50 text-slate-700 border border-transparent hover:border-slate-200 transition-all cursor-pointer`}
             >
               <div className="w-8 h-8 rounded-lg bg-emerald-50 text-emerald-600 flex items-center justify-center shrink-0">
                 <ShieldCheck className="w-4 h-4" />
@@ -643,7 +644,7 @@ export const StorefrontLayout = () => {
               <div className="relative">
                 <button
                   onClick={() => setIsUserDropdownOpen(!isUserDropdownOpen)}
-                  className="flex items-center gap-2 px-3 py-2 rounded-xl hover:bg-slate-50 text-slate-700 border border-transparent hover:border-slate-200 transition-all cursor-pointer"
+                  className="flex items-center gap-2 px-1 sm:px-3 py-2 rounded-xl hover:bg-slate-50 text-slate-700 border border-transparent hover:border-slate-200 transition-all cursor-pointer"
                 >
                   <div className="w-8 h-8 rounded-lg bg-blue-100 text-blue-700 font-bold flex items-center justify-center shrink-0 text-xs">
                     {authUser.fullName?.charAt(0)?.toUpperCase() || 'U'}
@@ -733,7 +734,7 @@ export const StorefrontLayout = () => {
             ) : (
               <Link
                 to="/login"
-                className="flex items-center gap-2 px-3 py-2 rounded-xl hover:bg-slate-50 text-slate-700 border border-transparent hover:border-slate-200 transition-all cursor-pointer"
+                className="flex items-center gap-2 px-1 sm:px-3 py-2 rounded-xl hover:bg-slate-50 text-slate-700 border border-transparent hover:border-slate-200 transition-all cursor-pointer"
               >
                 <div className="w-8 h-8 rounded-lg bg-slate-100 text-slate-700 flex items-center justify-center shrink-0">
                   <User className="w-4 h-4" />
@@ -757,37 +758,8 @@ export const StorefrontLayout = () => {
                 </span>
               )}
             </Link>
-
-            {/* Mobile Menu Button */}
-            <button
-              onClick={() => setIsMobileMenuOpen(!isMobileMenuOpen)}
-              className="p-2 rounded-xl text-slate-700 hover:bg-slate-100 md:hidden cursor-pointer"
-            >
-              {isMobileMenuOpen ? <X className="w-6 h-6" /> : <Menu className="w-6 h-6" />}
-            </button>
           </div>
         </div>
-
-        {/* Mobile Search Bar */}
-        {isMobileMenuOpen && (
-          <div className="px-4 pb-3 md:hidden border-t border-slate-100 pt-3 bg-white">
-            <form onSubmit={handleSearchSubmit} className="flex items-center gap-2">
-              <input
-                type="text"
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Tìm kiếm sản phẩm công nghệ..."
-                className="flex-1 h-10 px-3.5 text-xs bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:border-blue-600"
-              />
-              <button
-                type="submit"
-                className="px-3.5 h-10 text-xs font-bold text-white bg-blue-600 rounded-xl"
-              >
-                Tìm
-              </button>
-            </form>
-          </div>
-        )}
 
         {/* 3. NAVIGATION BAR (2-Tier Mega Menu + Root Categories + Pinned Tracking Links) */}
         <nav className="border-t border-slate-100 bg-white relative">
@@ -948,7 +920,7 @@ export const StorefrontLayout = () => {
             <div className="hidden md:flex items-center gap-4 shrink-0 pl-3 border-l border-slate-200 h-6 text-xs font-semibold">
               <Link
                 to="/order-tracking"
-                className={`inline-flex items-center gap-1.5 hover:text-blue-600 transition-colors whitespace-nowrap ${
+                className={`${lookupLinkStyle} inline-flex items-center gap-1.5 hover:text-blue-600 transition-colors whitespace-nowrap ${
                   location.pathname === '/order-tracking' ? 'text-blue-600 font-bold' : 'text-slate-600'
                 }`}
               >
@@ -957,7 +929,7 @@ export const StorefrontLayout = () => {
               </Link>
               <Link
                 to="/warranty-check"
-                className={`inline-flex items-center gap-1.5 hover:text-blue-600 transition-colors whitespace-nowrap ${
+                className={`${lookupLinkStyle} inline-flex items-center gap-1.5 hover:text-blue-600 transition-colors whitespace-nowrap ${
                   location.pathname === '/warranty-check' ? 'text-blue-600 font-bold' : 'text-slate-600'
                 }`}
               >
@@ -1057,8 +1029,8 @@ export const StorefrontLayout = () => {
           <div>
             <h5 className="text-white font-bold text-sm mb-4">Hỗ trợ khách hàng</h5>
             <ul className="space-y-2.5 text-sm text-slate-400">
-              <li><Link to="/order-tracking" className="hover:text-white transition-colors">Tra cứu tiến độ đơn hàng</Link></li>
-              <li><Link to="/warranty-check" className="hover:text-white transition-colors">Tra cứu e-Warranty</Link></li>
+              <li><Link to="/order-tracking" className={`${lookupLinkStyle} hover:text-white transition-colors`}>Tra cứu tiến độ đơn hàng</Link></li>
+              <li><Link to="/warranty-check" className={`${lookupLinkStyle} hover:text-white transition-colors`}>Tra cứu e-Warranty</Link></li>
               <li><a href="#return" className="hover:text-white transition-colors">Chính sách đổi trả 30 ngày</a></li>
               <li><a href="#installment" className="hover:text-white transition-colors">Hướng dẫn trả góp 0%</a></li>
               <li><a href="#shipping" className="hover:text-white transition-colors">Phương thức giao hàng 2h</a></li>

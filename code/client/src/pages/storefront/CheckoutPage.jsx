@@ -134,7 +134,7 @@ export const CheckoutPage = () => {
     if (authUser?.role !== 'CUSTOMER') return 0;
     if (!loyaltyProgram?.enabled || !loyaltyProgram?.spendPerPoint) return 0;
     if (checkoutTotal < Number(loyaltyProgram.minOrderAmount || 0)) return 0;
-    return Math.floor(checkoutTotal / Number(loyaltyProgram.spendPerPoint));
+    return Math.min(loyaltyProgram.maxOrderPoints ?? 1000, Math.floor(checkoutTotal / Number(loyaltyProgram.spendPerPoint)));
   }, [authUser?.role, loyaltyProgram, checkoutTotal]);
 
   // UI state

@@ -83,10 +83,11 @@ export default function LoyaltyPage() {
         <div className="flex items-center gap-2 text-sm text-slate-300"><Coins size={18} aria-hidden="true" /> Điểm TechOne</div>
         <h1 className="mt-2 text-3xl font-bold">{wallet ? `${number(wallet.balance)} điểm` : 'Điểm và phần thưởng'}</h1>
         {wallet?.program.enabled && (
-          <p className="mt-3 max-w-xl text-sm leading-6 text-slate-300">
+          <p className="mt-3 text-sm leading-6 text-slate-300">
             Tích 1 điểm cho mỗi {vnd(wallet.program.spendPerPoint)} thực trả trên đơn đã thanh toán và hoàn tất.
             {wallet.program.minOrderAmount > 0 && ` Áp dụng từ ${vnd(wallet.program.minOrderAmount)} mỗi đơn.`}
-            {' '}Điểm được điều chỉnh khi hoàn hoặc hủy đơn.
+            {' '}Tối đa {number(wallet.program.maxOrderPoints)} điểm/đơn. Điểm tích có hạn 12 tháng và được điều chỉnh khi hoàn hoặc hủy đơn.
+            {' '}Mỗi tháng đổi tối đa {wallet.program.monthlyLimit} lần cho mỗi loại voucher. Chỉ dùng cho tài khoản đã đổi, không cộng dồn ưu đãi.
           </p>
         )}
         {wallet && !wallet.program.enabled && <p className="mt-3 text-sm text-slate-300">Chương trình đang tạm dừng tích điểm và đổi thưởng.</p>}
@@ -107,10 +108,10 @@ export default function LoyaltyPage() {
                 <h3 className="font-semibold">{reward.name}</h3>
                 {reward.description && <p className="text-sm text-slate-600">{reward.description}</p>}
                 <p className="text-sm text-slate-700">Giảm {vnd(reward.discountAmount)}{reward.minOrderAmount > 0 && ` từ đơn ${vnd(reward.minOrderAmount)}`}. Áp dụng cho đơn đặt Online trên website, hiệu lực {reward.validityDays} ngày sau khi đổi.</p>
-                <button type="button" disabled={wallet.balance < reward.pointsCost || working}
+                <button type="button" disabled={reward.remainingThisMonth === 0 || wallet.balance < reward.pointsCost || working}
                   onClick={() => { setSelectedReward(reward); setError(''); setNotice(''); }}
                   className="mt-auto rounded-lg bg-slate-900 px-4 py-2 text-sm font-semibold text-white disabled:bg-slate-100 disabled:text-slate-500">
-                  {wallet.balance >= reward.pointsCost ? `Đổi ${number(reward.pointsCost)} điểm` : `Cần ${number(reward.pointsCost)} điểm`}
+                  {reward.remainingThisMonth === 0 ? 'Hết lượt tháng này' : wallet.balance >= reward.pointsCost ? `Đổi ${number(reward.pointsCost)} điểm` : `Thiếu ${number(reward.pointsCost - wallet.balance)} / ${number(reward.pointsCost)} điểm`}
                 </button>
               </article>
             ))}

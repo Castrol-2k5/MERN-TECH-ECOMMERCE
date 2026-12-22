@@ -40,7 +40,7 @@ export const InvoiceK80Modal = ({ isOpen, onClose, orderData, onNewOrder }) => {
     paymentMethod === 'CASH'
       ? 'Tiền mặt'
       : paymentMethod === 'BANK_TRANSFER'
-        ? 'Chuyển khoản VietQR'
+        ? effectiveAmountDue < 0 ? 'Chuyển khoản' : 'Chuyển khoản VietQR'
         : 'VNPAY QR';
 
   const cashierName = orderData.staffName || authUser?.fullName || 'Thu ngân tại quầy';
@@ -259,10 +259,10 @@ export const InvoiceK80Modal = ({ isOpen, onClose, orderData, onNewOrder }) => {
                   </div>
                 </>
               )}
-              <div className="flex justify-between pt-1">
-                <span>Phương thức:</span>
+              {(!isExchangeReceipt || effectiveAmountDue !== 0) && <div className="flex justify-between pt-1">
+                <span>{isExchangeReceipt && effectiveAmountDue < 0 ? 'Hoàn tiền bằng:' : 'Phương thức:'}</span>
                 <span className="font-semibold">{paymentMethodLabel}</span>
-              </div>
+              </div>}
               {paymentMethod === 'CASH' && effectiveAmountDue > 0 && (
                 <>
                   <div className="flex justify-between">

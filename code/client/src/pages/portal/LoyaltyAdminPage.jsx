@@ -1,3 +1,4 @@
+import MoneyInput from '../../components/common/MoneyInput.jsx';
 import { confirmAction } from '../../components/common/confirm.js';
 import { useEffect, useState } from 'react';
 import {
@@ -17,8 +18,8 @@ const EMPTY_REWARD = {
   name: '',
   description: '',
   pointsCost: 100,
-  discountAmount: 20000,
-  minOrderAmount: 100000,
+  discountAmount: 50000,
+  minOrderAmount: 1000000,
   validityDays: 30,
   enabled: true
 };
@@ -232,7 +233,7 @@ export default function LoyaltyAdminPage() {
         <div>
           <h1 className="text-2xl font-bold text-white">Chương trình tích điểm</h1>
           <p className="mt-1 text-sm text-slate-400">
-            Quản lý chính sách cộng điểm, danh mục phần thưởng và giám sát ví điểm thành viên (POS &amp; Online).
+            Quản lý chính sách cộng điểm, danh mục phần thưởng và giám sát ví điểm thành viên (POS &amp; Online). Tích tối đa 1.000 điểm/đơn, hiệu lực 12 tháng. Voucher chỉ dùng online, tối đa 2 lượt đổi mỗi loại/tháng.
           </p>
         </div>
 
@@ -300,28 +301,26 @@ export default function LoyaltyAdminPage() {
                 <div className="grid gap-4 sm:grid-cols-2">
                   <label className="space-y-1.5 text-sm font-medium text-slate-300">
                     <span>Chi tiêu để được 1 điểm (₫)</span>
-                    <input
-                      type="number"
+                    <MoneyInput
                       min="1"
                       max="1000000000"
                       required
                       className={inputClass}
                       value={program.spendPerPoint}
                       disabled={Boolean(busy)}
-                      onChange={(event) => setProgram({ ...program, spendPerPoint: event.target.value })}
+                      onValueChange={(raw) => setProgram({ ...program, spendPerPoint: raw })}
                     />
                   </label>
                   <label className="space-y-1.5 text-sm font-medium text-slate-300">
                     <span>Tiền đơn tối thiểu để tích điểm (₫)</span>
-                    <input
-                      type="number"
+                    <MoneyInput
                       min="0"
                       max="1000000000"
                       required
                       className={inputClass}
                       value={program.minOrderAmount}
                       disabled={Boolean(busy)}
-                      onChange={(event) => setProgram({ ...program, minOrderAmount: event.target.value })}
+                      onValueChange={(raw) => setProgram({ ...program, minOrderAmount: raw })}
                     />
                   </label>
                 </div>
@@ -371,16 +370,28 @@ export default function LoyaltyAdminPage() {
                     ].map(([key, label, min, max]) => (
                       <label key={key} className="space-y-1 text-sm font-medium text-slate-300">
                         <span>{label}</span>
-                        <input
-                          type="number"
-                          min={min}
-                          max={max}
-                          required
-                          className={inputClass}
-                          value={draft[key]}
-                          disabled={Boolean(busy)}
-                          onChange={(event) => setDraft({ ...draft, [key]: event.target.value })}
-                        />
+                        {key === 'discountAmount' || key === 'minOrderAmount' ? (
+                          <MoneyInput
+                            min={min}
+                            max={max}
+                            required
+                            className={inputClass}
+                            value={draft[key]}
+                            disabled={Boolean(busy)}
+                            onValueChange={(raw) => setDraft({ ...draft, [key]: raw })}
+                          />
+                        ) : (
+                          <input
+                            type="number"
+                            min={min}
+                            max={max}
+                            required
+                            className={inputClass}
+                            value={draft[key]}
+                            disabled={Boolean(busy)}
+                            onChange={(event) => setDraft({ ...draft, [key]: event.target.value })}
+                          />
+                        )}
                       </label>
                     ))}
                   </div>

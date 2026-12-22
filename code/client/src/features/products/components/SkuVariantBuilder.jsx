@@ -1,3 +1,4 @@
+import MoneyInput from '../../../components/common/MoneyInput.jsx';
 import { confirmAction } from '../../../components/common/confirm.js';
 import { useState } from 'react';
 import {
@@ -470,33 +471,30 @@ export const SkuVariantBuilder = ({
                   </td>
 
                   <td className="py-2.5 px-2 text-right">
-                    <input
-                      type="number"
+                    <MoneyInput
                       min="0"
                       step="1000"
                       value={s.costPrice ?? 0}
-                      onChange={(e) => handleUpdateSkuField(idx, 'costPrice', e.target.value)}
+                      onValueChange={(raw) => handleUpdateSkuField(idx, 'costPrice', raw)}
                       className="w-full px-2 py-1.5 bg-slate-950 border border-slate-700/80 rounded-lg text-right font-mono text-amber-300 font-bold focus:outline-none focus:border-amber-500"
                     />
                   </td>
 
                   <td className="py-2.5 px-2 text-right">
-                    <input
-                      type="number"
+                    <MoneyInput
                       min="0"
                       step="1000"
                       value={s.price ?? 0}
-                      onChange={(e) => handleUpdateSkuField(idx, 'price', e.target.value)}
+                      onValueChange={(raw) => handleUpdateSkuField(idx, 'price', raw)}
                       className="w-full px-2 py-1.5 bg-slate-950 border border-slate-700/80 rounded-lg text-right font-mono text-emerald-400 font-bold focus:outline-none focus:border-blue-500"
                     />
                   </td>
                   <td className="py-2.5 px-2 text-right">
-                    <input
-                      type="number"
+                    <MoneyInput
                       min="0"
                       step="1000"
                       aria-label="Giá ưu đãi" max={s.price} value={s.salePrice ?? ''}
-                      onChange={(e) => handleUpdateSkuField(idx, 'salePrice', e.target.value)}
+                      onValueChange={(raw) => handleUpdateSkuField(idx, 'salePrice', raw)}
                       className="w-full px-2 py-1.5 bg-slate-950 border border-slate-700/80 rounded-lg text-right font-mono text-emerald-400 font-bold focus:outline-none focus:border-blue-500"
                     />
                   </td>

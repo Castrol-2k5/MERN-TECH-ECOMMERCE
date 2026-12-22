@@ -1,3 +1,4 @@
+import MoneyInput from '../../components/common/MoneyInput.jsx';
 import { vnd as moneyFormat } from '../../utils/formatters.js';
 import { useEffect, useState } from 'react';
 import { useSelector } from 'react-redux';
@@ -91,7 +92,7 @@ function ActionForm({ action, row, shippers, onClose, onSave, busy, error }) {
         {cod && (due > 0 ? (
           <label className="block text-sm text-slate-200">
             {action === 'remit' ? 'Số tiền thực nhận' : 'Số tiền đã thu từ khách'} · {moneyFormat.format(due)}
-            <input required type="number" min={0} step={1} inputMode="numeric" value={form.amount} onChange={edit('amount')} className={fieldStyle} />
+            <MoneyInput required min={0} step={1} value={form.amount} onValueChange={(amount) => setForm((current) => ({ ...current, amount }))} className={fieldStyle} />
           </label>
         ) : <p className="text-sm text-slate-300">Đơn này không thu COD.</p>)}
         {['remit', 'refund'].includes(action) && (

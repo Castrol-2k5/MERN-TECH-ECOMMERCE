@@ -425,6 +425,9 @@ export const posCartSlice = createSlice({
       const order = getActiveOrder(state);
       order.customerPaid = Math.max(0, Number(action.payload) || 0);
     },
+    setRefundMethod: (state, action) => {
+      getActiveOrder(state).refundMethod = action.payload;
+    },
     setPaymentMethod: (state, action) => {
       const order = getActiveOrder(state);
       order.paymentMethod = action.payload;
@@ -440,6 +443,7 @@ export const posCartSlice = createSlice({
       order.customerPaid = 0;
       order.customerInfo = { fullName: '', phone: '', address: '' };
       order.note = '';
+      order.refundMethod = null;
       order.paymentMethod = 'CASH';
       order.tabMode = 'SALE';
       order.sourceOrderId = null;
@@ -481,6 +485,7 @@ export const {
   setDiscount,
   setCustomerPaid,
   setPaymentMethod,
+  setRefundMethod,
   setNote,
   clearCart,
   resetAllPosOrders,

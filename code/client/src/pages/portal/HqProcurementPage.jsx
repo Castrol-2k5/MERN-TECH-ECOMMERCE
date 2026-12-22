@@ -1,3 +1,4 @@
+import MoneyInput from '../../components/common/MoneyInput.jsx';
 import ProcurementVendorsTab from '../../features/procurement/components/ProcurementVendorsTab.jsx';
 import PurchaseOrdersTab from '../../features/procurement/components/PurchaseOrdersTab.jsx';
 import VendorFormModal from '../../features/procurement/components/VendorFormModal.jsx';
@@ -1079,15 +1080,14 @@ export const HqProcurementPage = () => {
                       </div>
                       <div className="col-span-2">
                         <label className="text-[10px] text-slate-400 block mb-1">Giá nhập (VND)</label>
-                        <input
-                          type="number"
+                        <MoneyInput
                           min="0"
                           step="1000"
                           required
                           value={item.unitCost}
-                          onChange={(e) => {
+                          onValueChange={(raw) => {
                             const next = [...poForm.items];
-                            next[idx] = { ...next[idx], unitCost: e.target.value };
+                            next[idx] = { ...next[idx], unitCost: raw };
                             setPoForm({ ...poForm, items: next });
                           }}
                           className="w-full px-2 py-1.5 bg-slate-900 border border-slate-700 rounded-lg font-mono text-amber-300"

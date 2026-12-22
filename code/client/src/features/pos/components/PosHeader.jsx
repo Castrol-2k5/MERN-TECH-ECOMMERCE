@@ -110,9 +110,9 @@ export const PosHeader = ({
   };
 
   return (
-    <header className="bg-slate-900 border-b border-slate-800 text-white px-4 py-2.5 flex items-center justify-between select-none">
+    <header className="bg-slate-900 border-b border-slate-800 text-white px-4 py-2.5 flex flex-wrap gap-2 items-center justify-between select-none">
       {/* Brand & Branch Info */}
-      <div className="flex items-center gap-4">
+      <div className="flex flex-wrap items-center gap-3 whitespace-nowrap">
         <Link
           to={
             authUser?.role === 'STAFF'
@@ -161,7 +161,7 @@ export const PosHeader = ({
             ) : (
               <div className="flex items-center gap-1.5 text-xs text-slate-400">
                 <Store className="w-3.5 h-3.5 text-blue-400" />
-                <span className="font-medium text-slate-300">{branchName}</span>
+                <span title={branchName} className="font-medium text-slate-300 max-w-[48vw] lg:max-w-52 truncate">{branchName}</span>
                 <span className="text-slate-600">•</span>
                 <span className="font-mono text-slate-400">{branchCode}</span>
               </div>
@@ -235,7 +235,7 @@ export const PosHeader = ({
       </div>
 
       {/* Control Actions & Status */}
-      <div className="flex items-center gap-2">
+      <div className="flex flex-wrap items-center gap-2 [&>button]:whitespace-nowrap">
         {/* Đơn đặt trước Click & Collect Button */}
         {onOpenPickupModal && (
           <button
