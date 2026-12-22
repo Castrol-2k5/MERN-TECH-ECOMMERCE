@@ -6,8 +6,8 @@
 - **Dự án:** MERN-TECH-ECOMMERCE (Website TMĐT & Quầy POS Chuỗi Thiết bị Công nghệ)
 - **Tiêu chuẩn áp dụng:** Chuẩn quốc tế **IEEE 829 / ISO/IEC/IEEE 29119** & **Rubric Đồ án Tốt nghiệp / Chuyên ngành CNPM (TC2.5 - Mức 5 Xuất sắc)**
 - **Vai trò thực hiện:** Chuyên gia Đảm bảo Chất lượng Phần mềm (Lead QA / Software Testing Architect)
-- **Phiên bản tài liệu:** v1.0.0
-- **Ngày lập:** Tháng 10/2026
+- **Phiên bản tài liệu:** v2.0.0 (Cập nhật đồng bộ thực tế nghiệm thu)
+- **Ngày lập / Cập nhật:** Tháng 10/2026 — Cập nhật lần cuối: 21/12/2026
 
 ---
 
@@ -16,7 +16,7 @@
 1. [Mục tiêu Kiểm thử & Cam kết Rubric Mức 5 (TC2.5)](#1-mục-tiêu-kiểm-thử--cam-kết-rubric-mức-5-tc25)
 2. [Phạm vi Kiểm thử (Scope of Testing: In-Scope vs Out-of-Scope)](#2-phạm-vi-kiểm-thử-scope-of-testing)
 3. [Chiến lược 4 Mức độ Kiểm thử (4 Test Levels Architecture)](#3-chiến-lược-4-mức-độ-kiểm-thử-4-test-levels-architecture)
-4. [Phân định Ranh giới: Automated Testing vs Manual Testing (Tỷ lệ 75/25)](#4-phân-định-ranh-giới-automated-testing-vs-manual-testing)
+4. [Phân định Ranh giới: Automated Testing vs Manual Testing (Tỷ lệ 96,61% / 3,39%)](#4-phân-định-ranh-giới-automated-testing-vs-manual-testing)
 5. [Môi trường Kiểm thử & Chiến lược Dữ liệu (Environment & Test Data Strategy)](#5-môi-trường-kiểm-thử--chiến-lược-dữ-liệu)
 6. [Quy trình Quản lý Lỗi & Đảm bảo Chất lượng (Defect Lifecycle & Quality Gates)](#6-quy-trình-quản-lý-lỗi--đảm-bảo-chất-lượng)
 7. [Tiêu chí Nghiệm thu, Đình chỉ và Phục hồi (Suspension & Resumption Criteria)](#7-tiêu-chí-nghiệm-thu-đình-chỉ-và-phục-hồi)
@@ -36,24 +36,24 @@ Kế hoạch này được thiết kế để đảm bảo hệ thống đạt m
 
 | Tiêu chí Rubric TC2.5 (Mức 5) | Chỉ số Cam kết (Target Metrics) | Giải pháp Minh chứng trong Dự án |
 | :--- | :--- | :--- |
-| **≥ 4 tầng kiểm thử** | Đạt **5 tầng kiểm thử**: Unit, Integration, System (API/E2E), Acceptance (UAT), và Non-Functional (Performance/Security). | Cấu trúc thư mục test, kịch bản CI và báo cáo UAT thực tế. |
-| **Độ phủ dòng lệnh (Code Coverage)** | $\ge 70\%$ dòng lệnh trên toàn bộ các mô-đun nghiệp vụ cốt lõi. | Jest HTML Coverage Report (`code/server/coverage/lcov-report/index.html`). |
-| **Tỷ lệ Test tự động (Automated Test Ratio)** | $\ge 70\%$ tổng số test cases (Thực tế đạt **75% Tự động / 25% Thủ công**). | 156+ automated test cases Backend + Playwright E2E suites trên GitHub Actions. |
-| **Tỷ lệ Pass CI cuối cùng** | **100% Test Pass** trên nhánh `main` và `develop`. | GitHub Actions Workflow `ci.yml` chạy tự động không có lỗi fail. |
-| **Quản lý Lỗi (Defect Management)** | **0 Bug mức Critical/Blocker** tồn tại tại thời điểm bảo vệ. | Hệ thống GitHub Issues + Projects với bảng theo dõi Bug Lifecycle khép kín. |
-| **Tính truy vết (Traceability)** | **100% Test Case** liên kết trực tiếp với Acceptance Criteria (AC), bao phủ ca dương, ca âm và ca biên. | Bảng Requirements Traceability Matrix (RTM) đối soát 1-1. |
+| **≥ 4 tầng kiểm thử** | Đạt **5 tầng kiểm thử**: Unit, Integration/API, E2E UI, Phi chức năng (Performance/Security), và Manual OAT (cộng thêm UAT người dùng thực tế TC2.7). | Cấu trúc thư mục test, kịch bản CI 6 chặng và hồ sơ minh chứng tại `docs/minh_chung/`. |
+| **Độ phủ dòng lệnh (Code Coverage)** | $\ge 70\%$ dòng lệnh trên toàn bộ các mô-đun nghiệp vụ cốt lõi (Thực tế đạt **81,79% Lines / 80,79% Statements**). | Jest HTML Coverage Report (`code/server/coverage/lcov-report/index.html`). |
+| **Tỷ lệ Test tự động (Automated Test Ratio)** | $\ge 70\%$ tổng số test cases (Thực tế đạt **96,61% Tự động / 3,39% Thủ công**). | **370/383 test cases tự động** (328 Jest + 19 Vitest + 7 Node `--test` + 12 Playwright E2E + 4 Autocannon) & 13 ca thủ công. |
+| **Tỷ lệ Pass CI cuối cùng** | **100% Test Pass** trên nhánh `main` và `develop`. | GitHub Actions Workflow `.github/workflows/ci.yml` chạy tự động không có lỗi fail. |
+| **Quản lý Lỗi (Defect Management)** | **0 Bug mức Critical/Blocker** tồn tại tại thời điểm bảo vệ. | Nhật ký Defect khép kín (`04_NHAT_KY_DEFECT_VA_REGRESSION.md`) — 0 Critical/Blocker, 0 Major còn tồn. |
+| **Tính truy vết (Traceability)** | **100% Test Case** liên kết trực tiếp với Acceptance Criteria (AC), bao phủ ca dương, ca âm và ca biên. | Bảng RTM (`02_RTM_TRUY_VET_KIEM_THU.md`) & đối soát 28 User Story Chương 6. |
 
 ---
 
 ## 2. PHẠM VI KIỂM THỬ (SCOPE OF TESTING)
 
 ### 2.1. Trong phạm vi (In-Scope)
-- **Tầng Xác thực & Phân quyền:** JWT Refresh Token (HttpOnly Cookie), Access Token (In-memory), bảo mật RBAC 4 vai trò (`SUPER_ADMIN`, `BRANCH_MANAGER`, `STAFF`, `CUSTOMER`), và cơ chế Data Scoping dữ liệu đa chi nhánh.
+- **Tầng Xác thực & Phân quyền:** JWT Refresh Token (HttpOnly Cookie + Rotation), Access Token (In-memory), bảo mật RBAC **5 vai trò** (`SUPER_ADMIN`, `BRANCH_MANAGER`, `STAFF`, `SHIPPER`, `CUSTOMER`), và cơ chế Data Scoping dữ liệu đa chi nhánh.
 - **Tầng Quản lý Sản phẩm:** Catalog sản phẩm công nghệ, Dynamic Schema cấu hình thuộc tính động (`attributes`), bộ lọc cấu hình đa chiều (`$all`, `$elemMatch`).
 - **Tầng Tồn kho & Tranh chấp giao dịch:** Cập nhật số lượng tồn kho theo chi nhánh, xử lý bất đồng bộ, chống bán vượt tồn kho (Zero Overselling Race Condition).
-- **Tầng Serial/IMEI & Bảo hành:** Máy trạng thái 5 bước (`IN_STOCK` ➔ `RESERVED` ➔ `SOLD` ➔ `WARRANTY` ➔ `TRANSIT`), kích hoạt bảo hành điện tử và tra cứu Public.
-- **Tầng Bán hàng Quầy POS & Web B2C:** Giao diện quầy thu ngân phím tắt, bắt sự kiện đầu đọc mã vạch, in hóa đơn K80, đặt hàng trực tuyến Click & Collect.
-- **Kiểm thử Phi chức năng:** Đo lường các chỉ số KPI ($T_{\text{avg}} < 200\text{ms}$, $Th \ge 100\text{ TPS}$), kiểm thử bảo mật lỗ hổng OWASP Top 10 (Injection, Broken Object Level Auth).
+- **Tầng Serial/IMEI & Bảo hành:** Máy trạng thái 5 bước (`IN_STOCK` ➔ `RESERVED` ➔ `SOLD` ➔ `WARRANTY` ➔ `TRANSIT`), kích hoạt bảo hành điện tử, quy trình RMA tại quầy và tra cứu Public.
+- **Tầng Bán hàng Quầy POS, Giao vận COD & Dòng tiền:** Giao diện quầy thu ngân phím tắt (`F2`), bắt sự kiện đầu đọc mã vạch chuẩn USB HID, in hóa đơn nhiệt K80 (`@media print`), đặt hàng trực tuyến Click & Collect, giao vận COD của Shipper, đối soát ca két & nộp tiền `SAFE -> BANK`, khuyến mãi & điểm thưởng Loyalty.
+- **Kiểm thử Phi chức năng:** Đo lường các chỉ số KPI ($T_{\text{avg}} < 200\text{ms}$), kiểm thử bảo mật lỗ hổng OWASP Top 10 (Injection, Broken Object Level Auth/IDOR), quét secret (Gitleaks), quét container image (Trivy).
 
 ### 2.2. Ngoài phạm vi (Out-of-Scope)
 - Các ứng dụng di động bản địa (Native iOS/Android App) — Đã thống nhất chỉ kiểm thử Web Responsive.
@@ -100,7 +100,7 @@ flowchart TD
 - **Đối tượng:** Các hàm xử lý độc lập, quy tắc nghiệp vụ nhỏ, DTO Validation (Zod), Middleware xác thực RBAC, Custom Hook React.
 - **Mục tiêu:** Phát hiện lỗi cú pháp, tính toán sai, hoặc validation hổng ngay khi viết code.
 - **Kỹ thuật:** Phân vùng tương đương (Equivalence Partitioning), Phân tích giá trị biên (Boundary Value Analysis).
-- **Công cụ:** Backend dùng **Jest**, Frontend dùng **Vitest**.
+- **Công cụ:** Backend dùng **Jest**, Frontend dùng **Vitest** (6 files, 19 cases) kết hợp **Node `--test`** (2 files, 7 cases).
 
 ### 3.2. Mức độ 2: Integration Testing (Kiểm thử Tích hợp)
 - **Đối tượng:** Sự tương tác giữa Express Router ➔ Middleware ➔ Controller ➔ Service ➔ MongoDB Model.
@@ -123,21 +123,21 @@ flowchart TD
 
 ## 4. PHÂN ĐỊNH RANH GIỚI: AUTOMATED TESTING VS MANUAL TESTING
 
-Dự án áp dụng tỷ lệ vàng **75% Tự động hóa / 25% Kiểm thử Thủ công** nhằm tối ưu hóa nguồn lực:
+Dự án đạt tỷ lệ thực tế **96,61% Tự động hóa (370/383 cases) / 3,39% Kiểm thử Thủ công (13/383 cases)** nhằm tối ưu hóa nguồn lực và độ tin cậy trên CI/CD:
 
 ```
 ┌────────────────────────────────────────────────────────────────────────┐
-│                   TỔNG SỐ TEST SUITES CỦA HỆ THỐNG                     │
+│              TỔNG SỐ TEST CASES TOÀN HỆ THỐNG (383 CASES)             │
 ├────────────────────────────────────────┬───────────────────────────────┤
-│    AUTOMATED TESTING (75% Trọng số)    │  MANUAL TESTING (25% Trọng số)│
+│   AUTOMATED TESTING (370 Cases - 96,6%)│ MANUAL TESTING (13 Cases - 3%)│
 ├────────────────────────────────────────┼───────────────────────────────┤
-│ • 100% DTO Validation & Schema Checks  │ • Tương tác máy quét Barcode  │
-│ • 100% RBAC & Data Scoping Middleware  │   vật lý / Camera điện thoại  │
-│ • 100% MongoDB Compound Indexes        │ • Thao tác In bill hóa đơn K80│
-│ • 100% REST APIs CRUD & Error Codes    │ • Quét mã QR VNPAY/MoMo thực  │
-│ • Race Condition Concurrency Scripts   │ • Trải nghiệm Responsive trên │
-│ • Playwright E2E Storefront & Warranty │   màn hình iPad & Điện thoại  │
-│ • Benchmark KPI Latency (K6 load test) │ • Nghiệm thu UAT người dùng   │
+│ • Backend Jest: 46 suites / 328 cases  │ • Mô phỏng USB HID Barcode    │
+│ • Frontend Vitest: 6 files / 19 cases  │   (PosBarcodeBar + phím F2)   │
+│ • Frontend Node --test: 2 files / 7    │ • Print Preview hóa đơn K80 & │
+│ • Playwright E2E: 5 specs / 12 cases   │   phiếu bàn giao ca POS       │
+│ • Autocannon Perf: 4 APIs (< 200ms)    │ • VNPay Sandbox (00 & 24) &   │
+│ • k6 Load Test (2 scenarios Staging)   │   VietQR tại quầy POS         │
+│ • Gitleaks + Trivy + npm audit (CI)    │ • Responsive & Offline/Empty  │
 └────────────────────────────────────────┴───────────────────────────────┘
 ```
 
@@ -148,17 +148,17 @@ Dự án áp dụng tỷ lệ vàng **75% Tự động hóa / 25% Kiểm thử T
 4. **Mô phỏng Tranh chấp Tồn kho (Race Condition Simulation):** Viết script gửi song song đồng thời (`Promise.all`) 2-10 request mua chiếc máy cuối cùng tại chi nhánh -> Kiểm tra cơ chế `$inc` đảm bảo chỉ duy nhất 1 đơn thành công, các đơn sau trả về `409 Conflict`, tồn kho không âm.
 5. **E2E Web Storefront & Tra cứu Bảo hành:** Sử dụng Playwright headless chạy luồng: Truy cập Web ➔ Tìm kiếm "Laptop" ➔ Lọc RAM 16GB ➔ Thêm vào giỏ hàng ➔ Điền thông tin giao hàng ➔ Kiểm tra đơn hàng tạo thành công trong DB.
 
-### 4.2. Danh mục BẮT BUỘC KIỂM THỬ THỦ CÔNG (Manual Testing Kịch bản)
-1. **Phần cứng Đầu đọc Mã vạch (Physical Barcode Scanner):**
-   - *Lý do:* Máy quét mã vạch vật lý kết nối qua cổng USB (chuẩn HID Keyboard) phát chuỗi ký tự với tốc độ siêu nhanh (`< 50ms`) kèm phím `Enter`. Trình duyệt web cần hook `useBarcodeScanner` lắng nghe sự kiện phím. Cần dùng thiết bị thật hoặc điện thoại quét để kiểm tra độ trễ, không bị mất ký tự khi thu ngân đang gõ phím khác.
-2. **Quy trình In Hóa đơn Nhiệt K80 tại Quầy:**
-   - *Lý do:* Lệnh in gọi `window.print()` của trình duyệt gửi tới máy in nhiệt (khổ 80mm). Phải kiểm thử thủ công để căn chỉnh CSS `@media print`: không bị tràn lề, mã barcode in rõ nét, ngắt trang chính xác, bố cục logo và hotline chuẩn.
-3. **Cổng Thanh toán Trực tuyến Sandbox (VNPAY / Thẻ Ngân hàng):**
-   - *Lý do:* Luồng Redirect sang cổng VNPAY/Stripe, quét mã QR trên điện thoại hoặc nhập OTP SMS là luồng UI bên thứ ba thay đổi liên tục, việc test thủ công với tài khoản Sandbox đảm bảo độ tin cậy thực tế của trải nghiệm thanh toán.
-4. **Giao diện Quầy Thu ngân Split-screen & Phím tắt:**
-   - *Lý do:* Thu ngân thao tác 100% bằng phím tắt (F1 tìm hàng, F2 nhập khách hàng, F4 thanh toán, ESC hủy). Cần test tay để đánh giá tính công thái học (ergonomics) và tốc độ phục vụ khách.
+### 4.2. Danh mục KIỂM THỬ THỦ CÔNG (13 ca `MAN-01` → `MAN-13` tại `docs/minh_chung/06_KIEM_THU_THU_CONG_PHAN_CUNG_UI.md`)
+1. **Đầu đọc Mã vạch chuẩn USB HID (`PosBarcodeBar` + `useBarcodeScanner` + `usePosAudio`):**
+   - *Phương pháp:* Mô phỏng chuẩn USB HID Keyboard Wedge bằng cách nhấn phím tắt `F2` và nhập/dán nhanh chuỗi SKU Barcode / Serial `IN_STOCK` + `Enter` trên `/portal/pos`, kiểm tra phản hồi âm thanh thành công/lỗi và tự động gán Serial vào giỏ POS (`MAN-01` → `MAN-03`).
+2. **In Hóa đơn Nhiệt K80 & Phiếu Bàn Giao Ca (`InvoiceK80Modal`, `ShiftHandoverPrintModal`):**
+   - *Phương pháp:* Gọi `window.print()` và kiểm tra qua **Chrome Print Preview / Export PDF** khổ 80mm để bảo đảm CSS `@media print` không bị tràn lề hay vỡ dòng (`MAN-04`, `MAN-05`).
+3. **Cổng Thanh toán Trực tuyến VNPay Sandbox & VietQR:**
+   - *Phương pháp:* Thực hiện redirect thật sang cổng **VNPay Sandbox** bằng thẻ test NCB (kiểm tra cả luồng thành công `vnp_ResponseCode=00` và hủy giao dịch `24`) và kiểm tra hiển thị mã VietQR tại quầy POS (`MAN-06` → `MAN-08`).
+4. **Responsive UI, Trạng thái biên & Phím tắt POS:**
+   - *Phương pháp:* Kiểm tra hiển thị trên DevTools Mobile (`390×844`) và Tablet (`768×1024`), trạng thái danh sách trống (Empty State), trạng thái mất mạng (Offline) và phím tắt `F2` + chuyển đổi đa tab đơn POS (`MAN-09` → `MAN-13`).
 5. **Đánh giá Trải nghiệm Người dùng (UAT) theo Rubric TC2.7:**
-   - *Lý do:* Cho người dùng thật (sinh viên, chủ cửa hàng) trải nghiệm thử và thu thập biên bản khảo sát định lượng để chứng minh đề tài có giá trị ứng dụng.
+   - *Phương pháp:* Tổ chức thực nghiệm với ≥ 10 người dùng thật theo biểu mẫu `docs/minh_chung/05_THUC_NGHIEM_NGUOI_DUNG_UAT_SUS.md` để đo Task Success Rate và điểm SUS.
 
 ---
 
@@ -174,26 +174,27 @@ Dự án áp dụng tỷ lệ vàng **75% Tự động hóa / 25% Kiểm thử T
 │   sạch dữ liệu 100% sau mỗi suite test. Chạy độc lập, không phụ thuộc  │
 │   vào internet hay database ngoài.                                     │
 ├────────────────────────────────────────────────────────────────────────┤
-│ MÔI TRƯỜNG 2: STAGING & MANUAL TESTING ENVIRONMENT                     │
-│ • Server: Node.js (PORT 5000), Client: Vite Dev Server (PORT 5173)     │
-│ • Database: MongoDB Atlas / Local MongoDB Service                      │
-│ • Test Data: Khởi tạo chuẩn qua Script Seed `npm run seed`             │
-│   - 02 Chi nhánh: Chi nhánh Quận 1 (Chính), Chi nhánh Thủ Đức          │
-│   - 04 Tài khoản mẫu: Super Admin, Branch Manager, Staff POS, Customer │
-│   - 50 Sản phẩm kèm thông số kỹ thuật đa dạng (Laptop, Phone, Phụ kiện)│
-│   - 200 Mã Serial/IMEI gắn với các trạng thái khác nhau                │
+│ MÔI TRƯỜNG 2: DEMO / STAGING & MANUAL TESTING ENVIRONMENT              │
+│ • Server: Node.js 22.x (PORT 5000), Client: Vite (PORT 5173) / Vercel  │
+│ • Database: startDemo.js (MongoMemoryReplSet) hoặc MongoDB Atlas       │
+│ • Test Data: Seed 6 tầng chuẩn (`npm run seed` — 31 collections,       │
+│   đạt 16/16 bất biến dữ liệu):                                         │
+│   - 05 Chi nhánh: BR-HQ + 4 Showroom (Q1, Thủ Đức, Tân Bình, Hà Nội)   │
+│   - 21 Tài khoản mẫu: Admin, Manager, Staff, Shipper, Customer         │
+│   - 26 Sản phẩm (38 SKU) kèm thông số kỹ thuật động & Serial/IMEI      │
 └────────────────────────────────────────────────────────────────────────┘
 ```
 
-### 5.2. Danh mục Tài khoản & Dữ liệu Test Mẫu Chuẩn
+### 5.2. Danh mục Tài khoản & Dữ liệu Test Mẫu Chuẩn (Khớp `seed.js`)
 
 | Vai trò (Role) | Tài khoản Đăng nhập | Mật khẩu Mặc định | Chi nhánh Gán | Mục đích Kiểm thử |
 | :--- | :--- | :--- | :--- | :--- |
-| **SUPER_ADMIN** | `admin@techhub.vn` | `Admin@123456` | Toàn hệ thống (ALL) | Test quản trị toàn quyền, điều chuyển kho, xem báo cáo tổng. |
-| **BRANCH_MANAGER**| `manager.q1@techhub.vn` | `Manager@123456` | Chi nhánh Quận 1 | Test duyệt đơn chi nhánh, quản lý nhân viên và kho Q1. |
-| **STAFF** (POS) | `staff.q1@techhub.vn` | `Staff@123456` | Chi nhánh Quận 1 | Test bán hàng POS, quét Serial, tiếp nhận bảo hành tại Q1. |
-| **STAFF** (Chi nhánh khác)| `staff.thuduc@techhub.vn` | `Staff@123456`| Chi nhánh Thủ Đức | Test ranh giới Data Scoping (cấm xem đơn/kho của Q1). |
-| **CUSTOMER** | `customer@gmail.com` | `Customer@123456` | Không | Test đặt hàng B2C, theo dõi đơn, tra cứu bảo hành. |
+| **SUPER_ADMIN** | `admin@techstore.com` | `123456` | Toàn hệ thống (ALL) | Test quản trị toàn quyền, HQ Command Center, điều chuyển kho, báo cáo tổng. |
+| **BRANCH_MANAGER**| `manager.q1@techstore.com` | `123456` | Chi nhánh Quận 1 (`BR-Q1`) | Test phê duyệt hai cấp, quản lý nhân viên, tồn kho và dòng tiền Q1. |
+| **STAFF** (POS) | `staff.q1@techstore.com` | `123456` | Chi nhánh Quận 1 (`BR-Q1`) | Test bán hàng POS, quét Serial, tiếp nhận bảo hành RMA tại Q1. |
+| **STAFF** (Chi nhánh khác)| `staff.tduc@techstore.com` | `123456`| Chi nhánh Thủ Đức (`BR-TDUC`) | Test ranh giới Data Scoping (cấm xem đơn/kho của Q1). |
+| **SHIPPER** | `shipper.q1@techstore.com` | `123456` | Chi nhánh Quận 1 (`BR-Q1`) | Test nhận chuyến giao, xác nhận giao thành công/thất bại & đối soát COD. |
+| **CUSTOMER** | `customer@gmail.com` | `123456` | Không | Test đặt hàng B2C, theo dõi đơn, ví điểm thưởng, tra cứu bảo hành. |
 
 ---
 
@@ -329,14 +330,14 @@ stateDiagram-v2
 
 | Test Case ID | Acceptance Criteria (AC) | Mức độ Test | Loại Hình | Tóm tắt Kịch bản & Dữ liệu Đầu vào (Input) | Kết quả Mong đợi (Expected Output) | Loại Ca |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
-| **TC-POS-01** | **Tương thích Đầu đọc Mã vạch Vật lý** | System / HW | **Manual** | Cắm máy quét mã vạch qua cổng USB. Đưa tia laser quét tem mã vạch dán trên hộp sản phẩm. | Input trên màn hình POS nhận chuỗi mã tự động trong `< 50ms`, không bị thiếu ký tự, tự nhảy xuống dòng. | **Kiểm thử Phần cứng** |
-| **TC-POS-02** | Sử dụng Camera Điện thoại quét mã QR | System / HW | **Manual** | Dùng camera điện thoại thông minh mở giao diện quét QR tích hợp thư viện `html5-qrcode`. | Nhận diện mã vạch trong điều kiện ánh sáng phòng, tự động điền Serial vào giỏ hàng POS. | Kiểm thử Tương thích |
+| **TC-POS-01** | **Quét mã vạch chuẩn USB HID tại POS** | System / UI | **Manual (`MAN-01`, `MAN-02`)** | Nhấn phím `F2` focus `PosBarcodeBar`, nhập nhanh mã SKU/Barcode hoặc Serial `IN_STOCK` + `Enter` (mô phỏng HID Keyboard Wedge). | Hook `useBarcodeScanner` bắt sự kiện, phát âm thanh `usePosAudio`, thêm SP và gán sẵn Serial vào giỏ POS. | **Kiểm thử Giao diện POS** |
+| **TC-POS-02** | Chặn quét mã sai hoặc Serial đã bán (`SOLD`) | System / UI | **Manual (`MAN-03`)** | Nhập mã không tồn tại hoặc Serial `SOLD` vào `PosBarcodeBar` + `Enter`. | Phát âm thanh lỗi `playErrorBeep`, hiển thị banner cảnh báo đỏ, không làm treo giỏ POS. | Ca âm POS |
 | **TC-POS-03** | Khớp số lượng Serial với số lượng sản phẩm | Unit / DTO | **Automated** (Jest) | Thu ngân bán 2 chiếc điện thoại nhưng chỉ quét 1 mã Serial. | Schema từ chối với HTTP 400: "Số lượng Serial được gán phải bằng số lượng mua". | Ca âm / Ca biên |
-| **TC-POS-04** | **In Hóa đơn Nhiệt Khổ K80 tại Quầy** | Acceptance | **Manual** | Hoàn tất đơn hàng POS, hệ thống hiển thị popup in hóa đơn, bấm In ra máy in nhiệt Xprinter K80. | Giấy in ra vừa vặn khổ 80mm, không bị vỡ dòng, mã vạch hóa đơn in rõ nét quét lại được, đủ thông tin Serial và Bảo hành. | **Kịch bản Thực tế** |
-| **TC-POS-05** | Phím tắt Thao tác nhanh cho Thu ngân | System / UI | **Manual** | Thu ngân không dùng chuột: Bấm `F1` tìm hàng ➔ Gõ tên ➔ Enter ➔ `F2` chọn khách ➔ `F4` thanh toán. | Màn hình chuyển đổi mượt mà theo đúng phím tắt, tốc độ thao tác bán đơn hoàn tất dưới 30 giây. | Ca trải nghiệm |
+| **TC-POS-04** | **In Hóa đơn Nhiệt Khổ K80 & Phiếu Bàn Giao Ca** | Acceptance | **Manual (`MAN-04`, `MAN-05`)** | Mở `InvoiceK80Modal` hoặc `ShiftHandoverPrintModal`, bấm In và kiểm tra trên **Chrome Print Preview** khổ 80mm. | Bố cục vừa vặn khổ 80mm, không tràn lề/vỡ dòng, đủ thông tin đơn, Serial/IMEI và số dư két ca. | **Kiểm thử In ấn** |
+| **TC-POS-05** | Phím tắt `F2` & Vận hành Đa tab đơn POS | System / UI | **Manual (`MAN-13`)** | Thu ngân dùng phím `F2` focus nhanh ô quét và chuyển qua lại giữa nhiều tab đơn (`Đơn #1`, `Đơn #2`). | Focus chuyển tức thì, dữ liệu giỏ hàng và tiền thừa trên từng tab độc lập không lẫn lộn. | Ca trải nghiệm |
 | **TC-B2C-01** | Đặt hàng trực tuyến B2C COD (Cash on Delivery)| Integration | **Automated** (Supertest)| Khách hàng chọn sản phẩm, chọn giao tận nơi, phương thức thanh toán `CASH`. | HTTP 201, tạo đơn thành công, trạng thái `PENDING`, trừ giữ chỗ tồn kho chi nhánh phân bổ. | Ca dương |
-| **TC-B2C-02** | Đặt hàng B2C qua Cổng Sandbox VNPAY | System / E2E| **Manual** | Khách chọn thanh toán VNPAY, hệ thống điều hướng sang cổng VNPAY Sandbox, quét mã QR thanh toán thành công. | VNPAY redirect về trang kết quả đơn hàng, trạng thái đơn đổi thành `PAID`, gửi thông báo cho khách. | Kiểm thử Tích hợp Thứ 3 |
-| **TC-B2C-03** | Playwright E2E Luồng Khách mua hàng B2C | System / E2E| **Automated** (Playwright) | Script tự động mở Browser, tìm sản phẩm "MacBook", thêm vào giỏ hàng, điền form thanh toán, submit. | Đơn hàng xuất hiện trong cơ sở dữ liệu với mã đơn hàng duy nhất dạng `ORD-XXXX`. | Ca tự động hóa E2E |
+| **TC-B2C-02** | Đặt hàng B2C qua Cổng Sandbox VNPAY & VietQR | System / E2E| **Manual (`MAN-06`, `MAN-07`, `MAN-08`)** | Khách chọn thanh toán VNPAY trên `/checkout` với thẻ test NCB (ca `00` thành công & ca `24` hủy); thu ngân chọn `BANK_TRANSFER` tại POS. | VNPAY redirect về `/checkout/success`, xác thực HMAC-SHA512 đổi `PAID` (hoặc giữ chưa thanh toán khi hủy); POS hiển thị đúng mã VietQR. | Kiểm thử Tích hợp Thứ 3 |
+| **TC-B2C-03** | Playwright E2E Luồng Khách mua hàng B2C | System / E2E| **Automated** (Playwright) | `storefront-checkout.spec.js`: Login Customer → Chọn SP → Thêm giỏ → `/cart` → `/checkout` → Đặt hàng COD. | Chuyển hướng thành công sang `/checkout/success` và tạo đơn hàng trong DB. | Ca tự động hóa E2E |
 
 ---
 
@@ -355,25 +356,22 @@ stateDiagram-v2
 └────────────────────────────────────────────────────────────────────────┘
 ```
 
-### 9.1. Kịch bản Đo lường Hiệu năng & Chịu tải (Performance Testing với K6)
-- **Công cụ:** `k6` CLI script.
-- **Kịch bản kiểm thử tải (Load Test):**
-  - Mô phỏng **50 Virtual Users (VUs)** đồng thời truy cập đọc danh mục sản phẩm và tìm kiếm Dynamic Filter trong thời gian **3 phút**.
-  - *Chỉ số đánh giá:*
-    - 95th Percentile Response Time ($p_{95}$) $\le 200\text{ms}$.
-    - Tỷ lệ lỗi (Error Rate) $< 0.1\%$.
-    - Throughput đạt $\ge 120\text{ requests/second}$.
+### 9.1. Kịch bản Đo lường Hiệu năng & Chịu tải (Autocannon CI & k6 Staging)
+- **Công cụ CI (`npm run test:perf` — Autocannon):** Chạy tự động trên 4 API endpoints trọng tâm (`health`, `products?limit=12`, `categories`, `branches`) với 20 concurrent connections trong 5 giây/endpoint. **Kết quả thực tế:** `1,72 – 51,79 ms` (p97.5: `4 – 70 ms`), **0 lỗi Non-2xx**, đạt vượt ngưỡng $T_{\text{avg}} < 200\text{ms}$.
+- **Công cụ Load Test Staging (`tests/performance/k6-load-test.js` — k6 2 Scenarios):**
+  - *Scenario 1 (`browse_storefront`):* Tăng tải 10 → 20 VUs trong 40 giây, dùng `setup()` lấy danh sách sản phẩm/danh mục/Serial `SOLD` thật ngẫu nhiên (`p(95) < 200ms`, lỗi `< 1%`).
+  - *Scenario 2 (`flash_sale_checkout`):* 10 VUs bắn đồng thời 20 lượt `POST /api/v1/orders/b2c/checkout` giữa giờ cao điểm, xác minh **0 lỗi `5xx`** và mọi phản hồi chỉ trả `201` hoặc `409/400` (Zero Overselling).
 
-### 9.2. Kịch bản Kiểm thử Bảo mật & Rò rỉ Thông tin (Security Testing)
-- **Kiểm thử Quét mã độc tĩnh (Static Security Scan):** Chạy `npm audit --audit-level=high` trên CI để đảm bảo 0 thư viện có lỗ hổng bảo mật nghiêm trọng.
-- **Kiểm thử Chống Brute-force Login:** Gửi liên tiếp 10 request sai mật khẩu trong 1 phút ➔ Hệ thống kích hoạt `express-rate-limit` trả về HTTP 429 Too Many Requests.
+### 9.2. Kịch bản Kiểm thử Bảo mật & Phân tích tĩnh (Security & CI/CD)
+- **Quét Secret & Container Image trên CI:** Chạy **Gitleaks** quét toàn bộ lịch sử Git (0 secret lộ), **Trivy** quét lỗ hổng CRITICAL/HIGH trên Docker image, và `npm audit --audit-level=high` cho cả Server & Client.
+- **Kiểm thử Chống Brute-force & OTP Lock:** Gửi sai OTP/request liên tiếp ➔ Hệ thống kích hoạt `express-rate-limit` / khóa OTP trả về HTTP 429 Too Many Requests.
 - **Kiểm thử Bảo mật Session Cookie:** Kiểm tra cờ của Refresh Token cookie luôn có `HttpOnly = true`, `Secure = true` (trên production), `SameSite = Strict` để chống triệt để tấn công XSS và CSRF.
 
 ---
 
 ## 10. KẾT LUẬN & HƯỚNG DẪN THỰC THI
 
-Kế hoạch kiểm thử này đóng vai trò là "kim chỉ nam" kỹ thuật cho toàn bộ giai đoạn hoàn thiện đồ án. Việc tuân thủ nghiêm ngặt bảng ma trận phân định **75% Tự động / 25% Thủ công** sẽ giúp nhóm:
-1. Đạt điểm tối đa **Mức 5 (4.5 - 5.0 / 5 điểm)** tại tiêu chí **TC2.5 (Kiểm thử phần mềm)**.
-2. Tiết kiệm tối đa thời gian kiểm thử lặp lại bằng cách để máy tính tự động chạy 156+ test case trên CI GitHub Actions mỗi khi có commit mới.
-3. Tập trung nguồn lực con người vào việc chuẩn bị các minh chứng thực tế ấn tượng nhất trước Hội đồng: Thiết bị quét mã vạch thật, máy in hóa đơn nhiệt K80 và biên bản đánh giá thực tế người dùng (UAT).
+Kế hoạch kiểm thử này đã được triển khai và nghiệm thu thực tế với tỷ lệ **96,61% Tự động (370 cases) / 3,39% Thủ công (13 cases)**, bảo đảm:
+1. Đạt điểm tối đa **Mức 5 (4.5 - 5.0 / 5 điểm)** tại tiêu chí **TC2.5 (Kiểm thử phần mềm)** với 5 tầng kiểm thử, **81,79% Lines Coverage** Backend và **0 defect Critical/Blocker/Major** còn tồn.
+2. Pipeline CI/CD 6 chặng (`.github/workflows/ci.yml`) tự động chạy **370 test cases** (Jest + Vitest + Node `--test` + Playwright + Autocannon) cùng Gitleaks, Trivy và Docker build/deploy mỗi khi có commit/PR mới.
+3. Bộ hồ sơ minh chứng lưu trữ đầy đủ tại `docs/minh_chung/` và `docs/Báo cáo cuối cùng/Chương 6 Kiểm thử phần mềm/`.

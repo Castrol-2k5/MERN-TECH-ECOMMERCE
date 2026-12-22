@@ -58,6 +58,14 @@ jobs:
           JWT_REFRESH_EXPIRES_IN: 14d
         run: npm run test:coverage
 
+      - name: Run Performance Benchmark (Autocannon KPI)
+        env:
+          NODE_ENV: test
+          JWT_SECRET: test_jwt_secret_key_ci_environment_only_12345
+          JWT_REFRESH_SECRET: test_refresh_secret_key_ci_environment_only_12345
+          PERF_MAX_AVG_MS: "250"
+        run: npm run test:perf
+
       - name: Upload Coverage Artifact (TC2.5)
         if: always()
         uses: actions/upload-artifact@v4
@@ -92,14 +100,27 @@ jobs:
 
       - name: Linter Check (TC2.4 Static Analysis)
         run: npm run lint
-        continue-on-error: true # Temporary while prioritizing backend deploy
 
       - name: Dependency Vulnerability Scan (TC2.4 & TC2.6)
         run: npm audit --audit-level=high
         continue-on-error: true
 
+      - name: Run Node Unit Tests (7 cases)
+        run: npm test
+
+      - name: Run Vitest Unit/Component & Coverage (19 cases)
+        run: npm run test:coverage
+
       - name: Build Production Bundle (Vite)
         run: npm run build
+
+      - name: Upload Frontend Coverage Artifact
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: frontend-coverage-report
+          path: code/client/coverage/
+          retention-days: 14
 
   # ============================================================================
   # STAGE 4 (Security): Secret Scanning (Gitleaks)
@@ -120,11 +141,54 @@ jobs:
             detect --source="/repo" --config="/repo/.gitleaks.toml" --verbose --redact
 
   # ============================================================================
+  # STAGE 3c (E2E): Playwright End-to-End Browser Tests (12 cases)
+  # ============================================================================
+  e2e-tests:
+    name: E2E - Playwright Browser Suite
+    needs: [backend-ci, frontend-ci]
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout Source Code
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22.x
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22.x"
+
+      - name: Install Backend & Frontend Dependencies
+        run: |
+          cd code/server && npm install
+          cd ../client && npm ci
+
+      - name: Install Playwright Chromium Browser
+        working-directory: code/client
+        run: npx playwright install --with-deps chromium
+
+      - name: Run Playwright E2E Suite
+        working-directory: code/client
+        env:
+          JWT_SECRET: test_jwt_secret_key_ci_environment_only_12345
+          JWT_REFRESH_SECRET: test_refresh_secret_key_ci_environment_only_12345
+          JWT_EXPIRES_IN: 15m
+          JWT_REFRESH_EXPIRES_IN: 14d
+        run: npm run test:e2e
+
+      - name: Upload Playwright Report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-e2e-report
+          path: code/client/playwright-report/
+          retention-days: 14
+
+  # ============================================================================
   # STAGE 5 (Package): Build Docker Image, Scan & Push to GHCR (with Rollback Tag)
   # ============================================================================
   docker-package:
     name: Package - Docker Build, Scan & Push
-    needs: [backend-ci, frontend-ci, secret-scan]
+    needs: [backend-ci, frontend-ci, secret-scan, e2e-tests]
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
 
