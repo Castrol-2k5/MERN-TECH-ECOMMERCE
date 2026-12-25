@@ -87,7 +87,7 @@ export default function LoyaltyPage() {
             Tích 1 điểm cho mỗi {vnd(wallet.program.spendPerPoint)} thực trả trên đơn đã thanh toán và hoàn tất.
             {wallet.program.minOrderAmount > 0 && ` Áp dụng từ ${vnd(wallet.program.minOrderAmount)} mỗi đơn.`}
             {' '}Tối đa {number(wallet.program.maxOrderPoints)} điểm/đơn. Điểm tích có hạn 12 tháng và được điều chỉnh khi hoàn hoặc hủy đơn.
-            {' '}Mỗi tháng đổi tối đa {wallet.program.monthlyLimit} lần cho mỗi loại voucher. Chỉ dùng cho tài khoản đã đổi, không cộng dồn ưu đãi.
+            {' '}Mỗi tháng đổi tối đa {wallet.program.monthlyLimit} lần cho mỗi loại voucher. Tài khoản đã đổi có thể dùng một voucher trên website cùng một khuyến mãi tự động. Không dùng kèm mã giảm giá khác.
           </p>
         )}
         {wallet && !wallet.program.enabled && <p className="mt-3 text-sm text-slate-300">Chương trình đang tạm dừng tích điểm và đổi thưởng.</p>}

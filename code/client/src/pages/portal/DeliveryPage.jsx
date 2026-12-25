@@ -313,7 +313,7 @@ export default function DeliveryPage() {
           </label>
         )}
         {tab === 'jobs' && (
-          <div className="ml-auto flex flex-wrap gap-2">
+          <div className="flex basis-full flex-wrap gap-2">
             <label className="text-sm text-slate-200">Trạng thái COD
               <select value={codStatus} onChange={(e) => { setCodStatus(e.target.value); setPage(1); }} className={fieldStyle}>
                 <option value="">Tất cả COD</option>

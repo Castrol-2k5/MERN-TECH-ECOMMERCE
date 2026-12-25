@@ -6,6 +6,7 @@ import { AppError } from '../../utils/appError.js';
 import { AuditLogService } from '../audit/auditLog.service.js';
 import { AUDIT_ACTIONS } from '../audit/auditLog.model.js';
 import { Product } from '../products/product.model.js';
+import { loadCategoryScope } from '../categories/categoryScope.js';
 import { User, USER_ROLES } from '../users/user.model.js';
 import { Promotion, PromotionRedemption } from './promotion.model.js';
 
@@ -46,6 +47,26 @@ async function resolveCustomerKey(customerId, phone, session) {
 
 function invalidCoupon(message) {
   return new AppError(message, 400, 'COUPON_NOT_APPLICABLE');
+}
+
+const redemptionFor = (id) => ({ $or: [{ promotionId: id }, { 'reward.promotionId': id }] });
+
+function snapshot(promotion, amount) {
+  const { _id: promotionId, revision, name, code, trigger } = promotion;
+  return { promotionId, revision, name, code, trigger, amount };
+}
+
+function publicOffer({ name, code, trigger, amount, reward }) {
+  return { name, code, trigger, amount, ...(reward && { reward: publicOffer(reward) }) };
+}
+
+async function expandPromotionCategories(promotions, session) {
+  if (!promotions.some((promotion) => promotion.categoryIds.length)) return;
+  const expandCategories = await loadCategoryScope(session ?? currentSession());
+  // Only expand the request's lean results. Keep the selected roots in the database.
+  for (const promotion of promotions) {
+    promotion.categoryIds = expandCategories(promotion.categoryIds);
+  }
 }
 
 function calculateDiscount(promotion, items) {
@@ -108,6 +129,7 @@ export class PromotionService {
     if (coupon && exhausted(coupon)) throw invalidCoupon('Mã giảm giá đã hết lượt sử dụng.');
 
     const candidates = coupon ? [...automatic, coupon] : automatic;
+    await expandPromotionCategories(candidates, session);
     const categoryLookupIds = candidates.some((promotion) => promotion.categoryIds.length)
       ? [...new Set(items.filter((item) => !item.categoryId).map((item) => String(item.productId)))]
       : [];
@@ -127,12 +149,15 @@ export class PromotionService {
     const candidatesWithLimit = candidates.filter((promotion) => promotion.maxUsesPerCustomer && customerKey);
     const priorUsage = candidatesWithLimit.length
       ? await PromotionRedemption.aggregate([
-        { $match: { promotionId: { $in: candidatesWithLimit.map((promotion) => promotion._id) }, customerKey: { $in: customerKey }, status: { $in: ['RESERVED', 'COMMITTED'] } } },
-        { $group: { _id: '$promotionId', count: { $sum: 1 } } }
+        { $match: { ...redemptionFor({ $in: candidatesWithLimit.map((promotion) => promotion._id) }), customerKey: { $in: customerKey }, status: { $in: ['RESERVED', 'COMMITTED'] } } },
+        { $project: { ids: ['$promotionId', '$reward.promotionId'] } },
+        { $unwind: '$ids' },
+        { $group: { _id: '$ids', count: { $sum: 1 } } }
       ]).session(session ?? currentSession())
       : [];
     const counts = new Map(priorUsage.map((row) => [String(row._id), row.count]));
     let best = null;
+    let reward = null;
     for (const promotion of candidates) {
       if (exhausted(promotion) || (promotion.ownerCustomerId && (!allowPrivateRewards || !sameId(promotion.ownerCustomerId, customerId)))) continue;
       let reason;
@@ -146,7 +171,18 @@ export class PromotionService {
         if (promotion === coupon) throw invalidCoupon(reason || 'Giỏ hàng không có mặt hàng được áp dụng mã.');
         continue;
       }
-      if (!best || discount.amount > best.amount || (discount.amount === best.amount && promotion === coupon)) {
+      // Automatic candidates precede the single entered code. Only an owned reward stacks.
+      if (promotion === coupon && coupon.ownerCustomerId && channel === 'ONLINE' && best) {
+        const remaining = quoteItems.map((item, index) => ({
+          ...item, subtotal: item.subtotal - best.lineDiscounts[index]
+        }));
+        const extra = calculateDiscount(coupon, remaining);
+        if (extra) {
+          reward = snapshot(coupon, extra.amount);
+          best.amount += extra.amount;
+          best.lineDiscounts = best.lineDiscounts.map((value, index) => value + extra.lineDiscounts[index]);
+        }
+      } else if (!best || discount.amount > best.amount || (discount.amount === best.amount && promotion === coupon)) {
         best = { ...discount, promotion };
       }
     }
@@ -157,15 +193,12 @@ export class PromotionService {
       discountAmount: best?.amount ?? 0,
       totalAmount: subtotal - (best?.amount ?? 0),
       lineDiscounts: best?.lineDiscounts ?? items.map(() => 0),
-      applied: best ? {
-        promotionId: best.promotion._id,
-        revision: best.promotion.revision,
-        name: best.promotion.name,
-        code: best.promotion.code,
-        trigger: best.promotion.trigger,
-        amount: best.amount
-      } : null,
-      couponMessage: coupon && best?.promotion !== coupon ? 'Đơn đã được áp dụng chương trình tự động có mức giảm cao hơn.' : null
+      applied: best ? { ...snapshot(best.promotion, best.amount), ...(reward && { reward }) } : null,
+      couponMessage: coupon && !reward && best?.promotion !== coupon
+        ? coupon.ownerCustomerId
+          ? 'Ưu đãi tự động đã giảm hết giá trị áp dụng. Voucher đổi điểm vẫn còn lượt.'
+          : 'Đơn đã được áp dụng chương trình tự động có mức giảm cao hơn.'
+        : null
     };
   }
 
@@ -194,45 +227,60 @@ export class PromotionService {
       ? (await User.findOne({ phone: { $in: phoneVariants }, role: USER_ROLES.CUSTOMER, isActive: true }).select('_id').lean())?._id
       : actor?.role === USER_ROLES.CUSTOMER ? actor.id : null;
     const quote = await this.quote({ ...input, items, branchId, customerId });
-    return { ...quote, applied: quote.applied ? {
-      name: quote.applied.name, code: quote.applied.code, trigger: quote.applied.trigger, amount: quote.applied.amount
-    } : null };
+    return { ...quote, applied: quote.applied ? publicOffer(quote.applied) : null };
   }
 
   static async reserve({ quote, orderId, customerId, phone, session }) {
     if (!quote.applied) return null;
-    const { promotionId, revision, amount } = quote.applied;
+    const { promotionId, amount, reward } = quote.applied;
     return inTransaction(session, async (transaction) => {
       const existing = await PromotionRedemption.findOne({ orderId }).session(transaction);
-      if (existing && (existing.status === 'RELEASED' || !sameId(existing.promotionId, promotionId))) {
-        throw new AppError('Đơn đã có thông tin ưu đãi khác.', 409, 'PROMOTION_ORDER_CONFLICT');
-      }
-      if (existing) return existing;
-      // This shared write serializes quota checks for a promotion, including concurrent per-customer checks.
-      const promotion = await Promotion.findOneAndUpdate({
-        _id: promotionId,
-        ownerCustomerId: { $in: [null, customerId || null] },
-        revision,
-        ...activeDuring(new Date()),
-        $expr: { $or: [{ $eq: ['$maxUses', null] }, { $lt: ['$usedCount', '$maxUses'] }] }
-      }, { $inc: { usedCount: 1 } }, { new: true, session: transaction });
-      if (!promotion || (promotion.ownerCustomerId && !sameId(promotion.ownerCustomerId, customerId))) {
-        throw new AppError('Ưu đãi vừa thay đổi hoặc hết lượt. Vui lòng kiểm tra lại giỏ hàng.', 409, 'PROMOTION_CHANGED');
-      }
-      const customerKey = await resolveCustomerKey(customerId, phone, transaction);
-      if (promotion.maxUsesPerCustomer) {
-        const used = customerKey ? await PromotionRedemption.countDocuments({
-          promotionId, customerKey: { $in: customerKey }, status: { $in: ['RESERVED', 'COMMITTED'] }
-        }).session(transaction) : Infinity;
-        if (used >= promotion.maxUsesPerCustomer) {
-          if (!transaction) await Promotion.updateOne({ _id: promotionId }, { $inc: { usedCount: -1 } });
-          throw new AppError('Khách hàng đã dùng hết lượt của ưu đãi này.', 409, 'PROMOTION_CUSTOMER_LIMIT');
+      if (existing) {
+        if (existing.status === 'RELEASED' || !sameId(existing.promotionId, promotionId) ||
+            String(existing.reward?.promotionId) !== String(reward?.promotionId)) {
+          throw new AppError('Đơn đã có thông tin ưu đãi khác.', 409, 'PROMOTION_ORDER_CONFLICT');
         }
+        return existing;
       }
-      const [redemption] = await PromotionRedemption.create([{
-        promotionId, orderId, branchId: quote.branchId, customerKey, status: 'RESERVED', amount
-      }], { session: transaction });
-      return redemption;
+
+      const customerKey = await resolveCustomerKey(customerId, phone, transaction);
+      const claimed = [];
+      try {
+        for (const offer of reward ? [quote.applied, reward] : [quote.applied]) {
+          // The conditional write serializes concurrent quota checks on each offer.
+          const promotion = await Promotion.findOneAndUpdate({
+            _id: offer.promotionId,
+            ownerCustomerId: { $in: [null, customerId || null] },
+            revision: offer.revision,
+            ...activeDuring(new Date()),
+            $expr: { $or: [{ $eq: ['$maxUses', null] }, { $lt: ['$usedCount', '$maxUses'] }] }
+          }, { $inc: { usedCount: 1 } }, { new: true, session: transaction });
+          if (!promotion) {
+            throw new AppError('Ưu đãi vừa thay đổi hoặc hết lượt. Vui lòng kiểm tra lại giỏ hàng.', 409, 'PROMOTION_CHANGED');
+          }
+          claimed.push(promotion._id);
+          if (promotion.maxUsesPerCustomer) {
+            const used = customerKey ? await PromotionRedemption.countDocuments({
+              ...redemptionFor(promotion._id), customerKey: { $in: customerKey }, status: { $in: ['RESERVED', 'COMMITTED'] }
+            }).session(transaction) : Infinity;
+            if (used >= promotion.maxUsesPerCustomer) {
+              throw new AppError('Khách hàng đã dùng hết lượt của ưu đãi này.', 409, 'PROMOTION_CUSTOMER_LIMIT');
+            }
+          }
+        }
+        const [redemption] = await PromotionRedemption.create([{
+          promotionId, orderId, branchId: quote.branchId, customerKey, status: 'RESERVED',
+          amount: amount - (reward?.amount ?? 0),
+          reward: reward && { promotionId: reward.promotionId, amount: reward.amount }
+        }], { session: transaction });
+        return redemption;
+      } catch (error) {
+        // Standalone MongoDB cannot roll back an earlier claim if the second one fails.
+        if (!transaction && claimed.length) {
+          await Promotion.updateMany({ _id: { $in: claimed }, usedCount: { $gt: 0 } }, { $inc: { usedCount: -1 } });
+        }
+        throw error;
+      }
     });
   }
 
@@ -240,22 +288,20 @@ export class PromotionService {
     return PromotionRedemption.updateOne({ orderId, status: 'RESERVED' }, { $set: { status: 'COMMITTED' } }, { session });
   }
 
-  static async release(orderId, session) {
-    const filter = { orderId, status: 'RESERVED' };
+  static async release(orderId, session, statuses = ['RESERVED']) {
+    const filter = { orderId, status: { $in: statuses } };
     if (!(await PromotionRedemption.exists(filter).session(session ?? currentSession()))) return;
     await inTransaction(session, async (transaction) => {
       const redemption = await PromotionRedemption.findOneAndUpdate(filter, { $set: { status: 'RELEASED' } }, { session: transaction });
-      if (redemption) await Promotion.updateOne({ _id: redemption.promotionId, usedCount: { $gt: 0 } }, { $inc: { usedCount: -1 } }, { session: transaction });
+      if (!redemption) return;
+      const ids = [redemption.promotionId];
+      if (redemption.reward) ids.push(redemption.reward.promotionId);
+      await Promotion.updateMany({ _id: { $in: ids }, usedCount: { $gt: 0 } }, { $inc: { usedCount: -1 } }, { session: transaction });
     });
   }
 
   static async releaseVoided(orderId, session) {
-    const filter = { orderId, status: { $in: ['RESERVED', 'COMMITTED'] } };
-    if (!(await PromotionRedemption.exists(filter).session(session ?? currentSession()))) return;
-    await inTransaction(session, async (transaction) => {
-      const redemption = await PromotionRedemption.findOneAndUpdate(filter, { $set: { status: 'RELEASED' } }, { session: transaction });
-      if (redemption) await Promotion.updateOne({ _id: redemption.promotionId, usedCount: { $gt: 0 } }, { $inc: { usedCount: -1 } }, { session: transaction });
-    });
+    return this.release(orderId, session, ['RESERVED', 'COMMITTED']);
   }
 
   static async list({ trigger, includePrivate, page, limit }) {
@@ -278,26 +324,35 @@ export class PromotionService {
       ownerCustomerId: { $exists: false },
       $expr: { $or: [{ $eq: ['$maxUses', null] }, { $lt: ['$usedCount', '$maxUses'] }] }
     }).select('name discountType discountValue maxDiscountAmount minOrderAmount endsAt branchIds categoryIds skuIds')
-      .sort({ endsAt: 1, _id: 1 }).limit(6).populate('branchIds', 'name').lean();
+      .sort({ endsAt: 1, _id: 1 }).populate({ path: 'branchIds', select: 'name', retainNullValues: true }).lean();
+    await expandPromotionCategories(campaigns);
     return campaigns.map(({ skuIds, categoryIds, branchIds, ...campaign }) => ({
       ...campaign,
+      skuIds,
+      categoryIds,
+      branchIds: branchIds.map((branch) => branch?._id ?? null),
       branchNames: branchIds.filter(Boolean).map((branch) => branch.name),
       itemRestricted: skuIds.length > 0 || categoryIds.length > 0
     }));
   }
 
   static async usage(id, { page, limit }) {
-    const filter = { promotionId: id };
+    const promotionId = new mongoose.Types.ObjectId(id);
+    const filter = redemptionFor(promotionId);
     const [redemptions, total, totals] = await Promise.all([
       PromotionRedemption.find(filter).sort({ createdAt: -1 }).skip((page - 1) * limit).limit(limit)
         .populate('orderId', 'orderCode').populate('branchId', 'name').lean(),
       PromotionRedemption.countDocuments(filter),
       PromotionRedemption.aggregate([
-        { $match: { promotionId: new mongoose.Types.ObjectId(id) } },
+        { $match: filter },
+        { $set: { amount: { $cond: [{ $eq: ['$promotionId', promotionId] }, '$amount', '$reward.amount'] } } },
         { $group: { _id: '$status', count: { $sum: 1 }, amount: { $sum: '$amount' } } }
       ])
     ]);
-    return { redemptions, total, totals, page, limit };
+    const entries = redemptions.map(({ reward, ...row }) =>
+      sameId(reward?.promotionId, promotionId) ? { ...row, ...reward } : row
+    );
+    return { redemptions: entries, total, totals, page, limit };
   }
 
   static async save(input, actor, id) {

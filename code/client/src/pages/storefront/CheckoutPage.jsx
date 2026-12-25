@@ -95,14 +95,14 @@ export const CheckoutPage = () => {
       if (a.hasEnoughStock !== b.hasEnoughStock) {
         return Number(b.hasEnoughStock) - Number(a.hasEnoughStock);
       }
-      if (distanceOrigin && a.distanceKm !== null && b.distanceKm !== null) {
-        return a.distanceKm - b.distanceKm;
+      if (distanceOrigin && a.distanceKm !== b.distanceKm) {
+        return (a.distanceKm ?? Infinity) - (b.distanceKm ?? Infinity);
       }
       return 0;
     });
   }, [branches, distanceOrigin, branchStockInfo]);
-  const selectedBranchId = deliveryType === 'DELIVERY' && shippingCoords
-    ? sortedBranches.find((branch) => branch.hasEnoughStock)?._id || sortedBranches[0]?._id || manualBranchId
+  const selectedBranchId = deliveryType === 'DELIVERY'
+    ? sortedBranches[0]?._id || ''
     : manualBranchId;
 
   // Customer form inputs
@@ -114,6 +114,7 @@ export const CheckoutPage = () => {
   const [paymentMethod, setPaymentMethod] = useState('VNPAY');
   const promotion = usePromotionQuote({ items, branchId: selectedBranchId, phone });
   const checkoutTotal = promotion.quote?.totalAmount ?? totalAmount;
+  const rewardDiscount = promotion.quote?.applied?.reward?.amount ?? 0;
   const [loyaltyProgram, setLoyaltyProgram] = useState(null);
 
   useEffect(() => {
@@ -596,29 +597,6 @@ export const CheckoutPage = () => {
                 </button>
               </div>
 
-              {/* Chi nhánh xuất hàng khi chọn Giao tận nơi */}
-              {deliveryType === 'DELIVERY' && sortedBranches.length > 0 && (
-                <div className="pt-2 space-y-1.5">
-                  <label className="block text-xs font-bold text-slate-700">
-                    Chi nhánh xuất kho giao hàng
-                  </label>
-                  <select
-                    value={selectedBranchId}
-                    onChange={(e) => handleSelectBranch(e.target.value)}
-                    className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-white text-xs font-medium text-slate-800 focus:outline-none focus:border-blue-500"
-                  >
-                    {sortedBranches.map((b) => (
-                      <option key={b._id} value={b._id}>
-                        {b.name || b.branchName} — {b.address}
-                      </option>
-                    ))}
-                  </select>
-                  <p className="text-[11px] text-slate-500">
-                    Hệ thống kiểm tra tồn kho và áp dụng khuyến mãi theo chi nhánh xuất hàng đã chọn.
-                  </p>
-                </div>
-              )}
-
               {/* Chi nhánh nhận máy (Khi chọn Click & Collect) */}
               {deliveryType === 'CLICK_COLLECT' && (
                 <div className="space-y-3.5 pt-2">
@@ -1081,8 +1059,12 @@ export const CheckoutPage = () => {
                   <span className="font-bold text-slate-900">{formatPrice(promotion.quote?.subtotal ?? totalAmount)}</span>
                 </div>
                 {promotion.quote?.discountAmount > 0 && <div className="flex justify-between">
-                  <span>Ưu đãi</span>
-                  <span className="font-semibold text-emerald-700">−{formatPrice(promotion.quote.discountAmount)}</span>
+                  <span>{rewardDiscount ? 'Khuyến mãi tự động' : 'Ưu đãi'}</span>
+                  <span className="font-semibold text-emerald-700">−{formatPrice(promotion.quote.discountAmount - rewardDiscount)}</span>
+                </div>}
+                {rewardDiscount > 0 && <div className="flex justify-between">
+                  <span>Voucher đổi điểm</span>
+                  <span className="font-semibold text-emerald-700">−{formatPrice(rewardDiscount)}</span>
                 </div>}
                 <div className="flex justify-between">
                   <span>Phí giao hàng:</span>

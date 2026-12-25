@@ -2,6 +2,7 @@ import { deleteFromCloudinary, extractCloudinaryPublicId } from '../../config/cl
 import mongoose from 'mongoose';
 import { Product } from './product.model.js';
 import { Category } from '../categories/category.model.js';
+import { loadCategoryScope } from '../categories/categoryScope.js';
 import { BranchInventory } from '../inventory/inventory.model.js';
 import { Serial } from '../serials/serial.model.js';
 import { USER_ROLES } from '../users/user.model.js';
@@ -237,17 +238,8 @@ export class ProductService {
         };
       }
 
-      // Đệ quy lấy danh mục con
-      const getDescendantCategoryIds = async (parentId) => {
-        const children = await Category.find({ parentId, isActive: true }).select('_id').lean();
-        if (!children || children.length === 0) return [];
-        const childIds = children.map((c) => c._id);
-        const grandChildIds = await Promise.all(childIds.map((id) => getDescendantCategoryIds(id)));
-        return [...childIds, ...grandChildIds.flat()];
-      };
-
-      const descendantIds = await getDescendantCategoryIds(targetCategory._id);
-      const matchedCategoryIds = [targetCategory._id, ...descendantIds];
+      const expandCategories = await loadCategoryScope();
+      const matchedCategoryIds = expandCategories([targetCategory._id]);
       filterConditions.categoryId =
         matchedCategoryIds.length > 1 ? { $in: matchedCategoryIds } : targetCategory._id;
     }

@@ -1,23 +1,9 @@
-import { useEffect, useState } from 'react';
 import { BadgePercent, Clock3, Store, Ticket, TicketPercent } from 'lucide-react';
-import { promotionService } from '../services/promotionService.js';
 
 const currency = new Intl.NumberFormat('vi-VN', { style: 'currency', currency: 'VND' });
 const dateTime = new Intl.DateTimeFormat('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh', day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' });
 
-export default function ActiveCampaigns() {
-  const [campaigns, setCampaigns] = useState([]);
-
-  useEffect(() => {
-    const controller = new AbortController();
-    promotionService.campaigns(controller.signal).then((result) => {
-      if (!controller.signal.aborted) setCampaigns(result);
-    }).catch(() => {
-      // The checkout still calculates and validates eligible discounts independently.
-    });
-    return () => controller.abort();
-  }, []);
-
+export default function ActiveCampaigns({ campaigns }) {
   if (!campaigns.length) return null;
   return (
     <section className="my-10" aria-labelledby="online-campaign-title">

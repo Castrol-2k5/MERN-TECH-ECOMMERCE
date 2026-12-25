@@ -209,7 +209,7 @@ export default function PromotionEditor({ promotion, onClose, onSaved }) {
           options={[{ id: 'ONLINE', name: 'Website' }, { id: 'POS', name: 'Tại quầy' }]} />
         <Selection label="Chi nhánh" options={catalogs.branches.map((branch) => ({ id: branch._id, name: branch.name }))}
           selected={form.branchIds} onChange={(value) => set('branchIds', value)} />
-        <Selection label="Danh mục" options={catalogs.categories.map((category) => ({ id: category._id, name: category.name }))}
+        <Selection label="Danh mục (gồm cả danh mục con)" options={catalogs.categories.map((category) => ({ id: category._id, name: category.name }))}
           selected={form.categoryIds} onChange={(value) => set('categoryIds', value)} />
       </div>
       <div className="space-y-2">
@@ -229,7 +229,7 @@ export default function PromotionEditor({ promotion, onClose, onSaved }) {
           onChange={(value) => set('skuIds', value)}
         />
         {form.skuIds.length > 0 && form.categoryIds.length > 0 &&
-          <p className="text-xs text-slate-400">Biến thể phải thuộc danh mục đã chọn để hưởng ưu đãi.</p>}
+          <p className="text-xs text-slate-400">Biến thể phải thuộc danh mục đã chọn hoặc danh mục con đang hoạt động.</p>}
       </div>
       {(error || catalogs.error || skuResult.error) && <p role="alert" className="text-sm text-rose-300">{error || catalogs.error || skuResult.error}</p>}
       <button className="rounded-lg bg-blue-700 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50" type="submit" disabled={saving || !canEdit}>
