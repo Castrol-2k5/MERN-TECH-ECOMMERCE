@@ -35,6 +35,13 @@ promotionSchema.index({ trigger: 1, status: 1, endsAt: 1, startsAt: 1 });
 
 const promotionRedemptionSchema = new Schema({
   promotionId: { type: Schema.Types.ObjectId, ref: 'Promotion', required: true },
+  // A stacked reward shares the order's reservation status with the automatic offer.
+  reward: {
+    type: new Schema({
+      promotionId: { type: Schema.Types.ObjectId, ref: 'Promotion', required: true },
+      amount: { type: Number, required: true, min: 1 }
+    }, { _id: false })
+  },
   orderId: { type: Schema.Types.ObjectId, ref: 'Order', required: true, unique: true },
   branchId: { type: Schema.Types.ObjectId, ref: 'Branch', required: true },
   customerKey: { type: [String], select: false, default: null },
@@ -43,6 +50,7 @@ const promotionRedemptionSchema = new Schema({
 }, { timestamps: true });
 
 promotionRedemptionSchema.index({ promotionId: 1, customerKey: 1, status: 1 });
+promotionRedemptionSchema.index({ 'reward.promotionId': 1 }, { sparse: true });
 promotionRedemptionSchema.index({ promotionId: 1, createdAt: -1 });
 
 promotionSchema.index({ ownerCustomerId: 1, status: 1, usedCount: 1 });

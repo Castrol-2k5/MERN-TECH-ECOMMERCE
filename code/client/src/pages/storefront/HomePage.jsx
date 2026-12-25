@@ -2,6 +2,7 @@ import { Link } from 'react-router-dom';
 import { ArrowRight } from 'lucide-react';
 import HeroBannerCarousel from '../../features/products/components/HeroBannerCarousel.jsx';
 import ActiveCampaigns from '../../features/promotions/components/ActiveCampaigns.jsx';
+import useCampaigns from '../../features/promotions/hooks/useCampaigns.js';
 import CategoryHighlights from '../../features/products/components/CategoryHighlights.jsx';
 import ClickAndCollectBanner from '../../features/products/components/ClickAndCollectBanner.jsx';
 import ProductCard from '../../features/products/components/ProductCard.jsx';
@@ -9,6 +10,7 @@ import useProducts from '../../features/products/hooks/useProducts.js';
 import Spinner from '../../components/common/Spinner.jsx';
 
 export const HomePage = () => {
+  const { campaigns, cardCampaigns } = useCampaigns();
   const { products, isLoading, error, refetch } = useProducts({ sortBy: 'popular', limit: 12 });
   const isDev = import.meta.env.DEV;
 
@@ -26,7 +28,7 @@ export const HomePage = () => {
   return (
     <div className="max-w-7xl mx-auto px-4 md:px-12 py-4">
       <HeroBannerCarousel />
-      <ActiveCampaigns />
+      <ActiveCampaigns campaigns={campaigns.slice(0, 6)} />
       <CategoryHighlights />
 
       <section className="my-14">
@@ -81,7 +83,7 @@ export const HomePage = () => {
         ) : (
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
             {products.map((product) => (
-              <ProductCard key={product._id || product.id} product={product} />
+              <ProductCard key={product._id || product.id} product={product} campaigns={cardCampaigns} />
             ))}
           </div>
         )}

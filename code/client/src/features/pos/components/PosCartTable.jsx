@@ -37,7 +37,7 @@ export const PosCartTable = ({
   return (
     <div className="flex-1 flex flex-col min-h-0 bg-slate-900/60">
       {/* Header toolbar */}
-      <div className="px-3 py-2 border-b border-slate-800 flex items-center justify-between gap-2 text-xs text-slate-400 bg-slate-900">
+      <div className="px-3 py-2 border-b border-slate-800 flex flex-wrap items-center justify-between gap-2 whitespace-nowrap text-xs text-slate-400 bg-slate-900">
         <span className="font-medium">
           Danh sách mặt hàng ({items.reduce((sum, it) => sum + it.quantity, 0)})
         </span>
@@ -58,13 +58,13 @@ export const PosCartTable = ({
       <div className="flex-1 overflow-y-auto divide-y divide-slate-800/60">
         {tabMode === 'EXCHANGE_RETURN' && (
           <div className="p-3 bg-amber-950/20 border-b border-amber-500/30 space-y-2.5">
-            <div className="flex items-center justify-between gap-2">
-              <div className="flex items-center gap-1.5 text-xs font-bold text-amber-300">
+            <div className="space-y-1">
+              <div className="flex items-center gap-1.5 whitespace-nowrap text-xs font-bold text-amber-300">
                 <RotateCcw className="w-3.5 h-3.5" />
-                <span>Hàng khách trả lại từ đơn gốc</span>
+                <span>Hàng trả từ đơn gốc</span>
               </div>
-              <span className="text-[10px] text-amber-400/80">
-                Chọn sản phẩm/Serial trả, bên dưới thêm máy mới nếu đổi
+              <span className="block text-[11px] text-amber-400/80">
+                Chọn sản phẩm hoặc serial cần trả. Nếu đổi hàng, thêm sản phẩm mới bên dưới.
               </span>
             </div>
 
@@ -85,7 +85,7 @@ export const PosCartTable = ({
                     >
                       <div className="flex items-start justify-between gap-3">
                         <div className="min-w-0 flex-1">
-                          <div className="text-xs font-semibold text-slate-200 truncate">{ret.productName}</div>
+                          <div title={ret.productName} className="text-xs font-semibold text-slate-200 truncate">{ret.productName}</div>
                           <div className="text-[11px] font-mono text-slate-400 mt-0.5">
                             {ret.sku} • {formatPrice(ret.unitPrice)} • Tối đa: {ret.maxReturnQty}
                           </div>
@@ -198,7 +198,7 @@ export const PosCartTable = ({
                     {idx + 1}
                   </span>
                   <div className="min-w-0">
-                    <h4 className="text-xs font-semibold text-slate-200 line-clamp-1 leading-snug">
+                    <h4 title={item.baseName || item.name} className="text-xs font-semibold text-slate-200 truncate leading-snug">
                       {item.baseName || item.name}
                     </h4>
                     <div className="flex flex-wrap items-center gap-1.5 mt-0.5">

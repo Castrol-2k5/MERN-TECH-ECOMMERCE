@@ -21,6 +21,7 @@ import {
   resetAllPosOrders, clearCart,
   setDiscount, 
   setCustomerPaid, 
+  setRefundMethod,
   setPaymentMethod, 
   setCustomerInfo,
   selectPosCart,
@@ -91,6 +92,8 @@ export const PosPage = () => {
     ? Math.max(0, promotion.quote.totalAmount - totals.discount)
     : totals.total;
   const payableNow = supportsPromotions ? payable : totals.amountDue;
+  const isRefund = cart.tabMode === 'EXCHANGE_RETURN' && payableNow < 0;
+  const refundMethod = ['CASH', 'BANK_TRANSFER'].includes(cart.refundMethod) ? cart.refundMethod : null;
   const changeDue = totals.customerPaid > 0 && payableNow > 0 ? totals.customerPaid - payableNow : 0;
 
   const { playSuccessBeep, playErrorBeep } = usePosAudio();
@@ -417,6 +420,10 @@ export const PosPage = () => {
   // Perform POS Checkout
   const handleCheckout = async () => {
     if (checkoutLock.current || completedOrder || isCheckingOut) return;
+    if (isRefund && !refundMethod) {
+      setScanNotification({ type: 'error', message: 'Vui lòng chọn phương thức hoàn tiền cho khách.' });
+      return;
+    }
     if (cart.paymentMethod === 'CASH' && payableNow > 0 && totals.customerPaid < payableNow) {
       setScanNotification({ type: 'error', message: 'Tiền khách đưa chưa đủ.' });
       return;
@@ -481,7 +488,7 @@ export const PosPage = () => {
             serialsReturned: it.serialsReturned || []
           })),
           newItems: payload.items || [],
-          paymentMethod: cart.paymentMethod,
+          paymentMethod: isRefund ? refundMethod : cart.paymentMethod,
           reason: 'Đổi / Trả hàng trực tiếp tại quầy POS'
         });
         playSuccessBeep();
@@ -505,7 +512,7 @@ export const PosPage = () => {
           returnCode: res?.returnRecord?.returnCode || '',
           newOrderCode: res?.newOrder?.orderCode || '',
           returnItems: selectedReturnItems,
-          returnCredit: totals.returnCredit,
+          returnCredit: res.totalRefundAmount ?? totals.returnCredit,
           createdAt: new Date().toISOString(),
           items: cart.items,
           subtotal: totals.subtotal,
@@ -513,10 +520,10 @@ export const PosPage = () => {
           tax: totals.tax,
           total: totals.total,
           prepaidAmount: totals.returnCredit,
-          amountDue: totals.amountDue,
+          amountDue: res.netDelta ?? totals.amountDue,
           customerPaid: totals.customerPaid,
           change: totals.change,
-          paymentMethod: cart.paymentMethod,
+          paymentMethod: isRefund ? refundMethod : cart.paymentMethod,
           customerInfo: cart.customerInfo
         });
         setScanNotification({
@@ -659,7 +666,7 @@ export const PosPage = () => {
           />
 
           {/* Product Catalog Grid */}
-          <div className="flex-1 overflow-y-auto">
+          <div className="@container flex-1 overflow-y-auto">
             <PosProductCatalog
               products={products}
               onSelectProduct={handleSelectProduct}
@@ -795,6 +802,9 @@ export const PosPage = () => {
             change={changeDue}
             onUpdateDiscount={(d) => dispatch(setDiscount(d))}
             onUpdateCustomerPaid={(p) => dispatch(setCustomerPaid(p))}
+            refundMethod={refundMethod}
+            onSelectRefundMethod={(method) => dispatch(setRefundMethod(method))}
+            needsApproval={isRefund && authUser?.role === 'STAFF' && payableNow < -5000000}
             paymentMethod={cart.paymentMethod}
             onSelectPaymentMethod={(m) => dispatch(setPaymentMethod(m))}
             onCheckout={handleCheckout}
@@ -842,8 +852,9 @@ export const PosPage = () => {
         isOpen={isShiftModalOpen}
         onClose={() => setIsShiftModalOpen(false)}
         currentShift={currentShift}
-        onShiftUpdated={(updated) => {
+        onShiftUpdated={(updated, message) => {
           setCurrentShift(updated);
+          if (message) setScanNotification({ type: 'success', message });
           reloadShift();
         }}
         branchName={branches.find((b) => String(b._id) === String(activeBranchId))?.name || 'Showroom'}

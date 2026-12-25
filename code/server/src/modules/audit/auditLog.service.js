@@ -22,6 +22,13 @@ function getVnStartOfToday() {
   return new Date(`${todayStr}T00:00:00.000+07:00`);
 }
 
+// Keep failed requests and alerts visible even in the business activity view.
+function activityFilter(view) {
+  return view === 'activity'
+    ? { $nor: [{ action: AUDIT_ACTIONS.API_MUTATION, status: 'SUCCESS', severity: AUDIT_SEVERITY.INFO }] }
+    : {};
+}
+
 export class AuditLogService {
   /**
    * Tính toán độ lệch (Diff) giữa 2 trạng thái Before và After
@@ -174,6 +181,7 @@ export class AuditLogService {
   static async getLogs({
     page = 1,
     limit = 20,
+    view,
     action,
     severity,
     branchId,
@@ -183,7 +191,7 @@ export class AuditLogService {
     startDate,
     endDate
   } = {}) {
-    const filter = {};
+    const filter = activityFilter(view);
 
     if (action) filter.action = action;
     if (severity) filter.severity = severity;
@@ -291,9 +299,10 @@ export class AuditLogService {
   /**
    * Thống kê KPI kiểm toán trong ngày (theo múi giờ Việt Nam +07:00)
    */
-  static async getStats(scopedBranchId = null) {
+  static async getStats(scopedBranchId = null, view) {
     const startOfToday = getVnStartOfToday();
     const baseFilter = {
+      ...activityFilter(view),
       timestamp: { $gte: startOfToday },
       ...(scopedBranchId ? { 'actor.branchId': scopedBranchId } : {})
     };

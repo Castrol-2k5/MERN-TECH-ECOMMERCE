@@ -1,3 +1,4 @@
+import MoneyInput from '../../../components/common/MoneyInput.jsx';
 import { formatVND as formatVnd } from '../../../utils/formatters.js';
 import { useState } from 'react';
 import { 
@@ -36,6 +37,9 @@ export const PosCheckoutPanel = ({
   onUpdateCustomerPaid,
   paymentMethod = 'CASH',
   onSelectPaymentMethod,
+  refundMethod,
+  onSelectRefundMethod,
+  needsApproval = false,
   onCheckout,
   isProcessing = false,
   missingSerialCount = 0,
@@ -88,7 +92,6 @@ export const PosCheckoutPanel = ({
     }
   };
 
-  const formatGroupedNumber = (num) => (num > 0 ? new Intl.NumberFormat('vi-VN').format(num) : '');
   const formatShortChip = (num) => {
     if (num >= 1000000) {
       const tr = Number((num / 1000000).toFixed(2));
@@ -99,6 +102,8 @@ export const PosCheckoutPanel = ({
   };
 
   const effectiveAmountDue = amountDue !== null ? amountDue : total - prepaidAmount - returnCredit;
+  const isExchange = tabMode === 'EXCHANGE_RETURN';
+  const isRefund = isExchange && effectiveAmountDue < 0;
   const duePositive = Math.max(0, Math.round(effectiveAmountDue || 0));
 
   const typedCashSuggestions = (() => {
@@ -152,6 +157,7 @@ export const PosCheckoutPanel = ({
     paymentMethod === 'CASH' && effectiveAmountDue > 0 && customerPaid < effectiveAmountDue;
   const isCheckoutDisabled =
     !currentShift ||
+    (isRefund && !refundMethod) ||
     (tabMode === 'EXCHANGE_RETURN' ? !hasReturnSelected : itemCount === 0) ||
     missingSerialCount > 0 ||
     isProcessing ||
@@ -195,16 +201,15 @@ export const PosCheckoutPanel = ({
               Chiết khấu / Giảm giá:
             </span>
             <div className="flex items-center gap-1">
-              <input
+              <MoneyInput
                 ref={discountInputRef}
-                type="number"
                 min="0"
                 max={subtotal}
                 step="10000"
                 disabled={isDiscountLocked}
                 value={discount}
-                onChange={(e) => {
-                  const val = Math.max(0, parseInt(e.target.value, 10) || 0);
+                onValueChange={(raw) => {
+                  const val = Math.max(0, parseInt(raw, 10) || 0);
                   onUpdateDiscount(subtotal > 0 ? Math.min(subtotal, val) : val);
                 }}
                 className="w-24 text-right bg-slate-950 border border-slate-700 rounded px-1.5 py-0.5 text-xs text-rose-400 font-mono focus:outline-none focus:border-blue-500 disabled:opacity-60 disabled:cursor-not-allowed"
@@ -250,7 +255,7 @@ export const PosCheckoutPanel = ({
             {prepaidAmount > 0 || returnCredit > 0
               ? effectiveAmountDue < 0
                 ? 'Cần hoàn lại khách:'
-                : 'Cần thu thêm tại quầy:'
+                : isExchange && effectiveAmountDue === 0 ? 'Đổi ngang giá' : 'Cần thu thêm tại quầy:'
               : 'Khách phải thanh toán:'}
           </div>
           <div
@@ -269,7 +274,35 @@ export const PosCheckoutPanel = ({
 
         {promotionField}
 
-        {/* Payment Method Selector */}
+        {isRefund && (
+          <fieldset className="space-y-2">
+            <legend className="whitespace-nowrap text-sm font-bold text-amber-300">Phương thức hoàn tiền cho khách</legend>
+            <div className="grid grid-cols-2 gap-2">
+              {[
+                ['CASH', 'Tiền mặt', Banknote],
+                ['BANK_TRANSFER', 'Chuyển khoản', Landmark]
+              ].map(([method, label, Icon]) => (
+                <button key={method} type="button" aria-pressed={refundMethod === method}
+                  onClick={() => onSelectRefundMethod(method)}
+                  className={`flex flex-col items-center gap-1 rounded-xl border p-3 text-xs font-bold cursor-pointer ${
+                    refundMethod === method ? 'border-amber-400 bg-amber-500/10 text-amber-300'
+                      : 'border-slate-700 bg-slate-950 text-slate-300 hover:border-amber-400'
+                  }`}>
+                  <Icon className="h-5 w-5" />
+                  {label}
+                </button>
+              ))}
+            </div>
+            <p className="text-xs leading-5 text-slate-300" aria-live="polite">
+              {!refundMethod ? 'Chọn cách hoàn tiền trước khi tiếp tục.'
+                : refundMethod === 'CASH' ? 'Khoản hoàn được ghi nhận là tiền chi từ quỹ ca.'
+                  : 'Đối chiếu tài khoản nhận với khách. POS chỉ ghi nhận, không tự chuyển tiền.'}
+            </p>
+            {needsApproval && <p className="text-xs text-amber-300">Khoản hoàn trên 5.000.000 ₫ cần quản lý duyệt. Chưa chi tiền cho khách.</p>}
+          </fieldset>
+        )}
+
+        {(!isExchange || effectiveAmountDue > 0) && <>
         <div>
           <label className="text-xs font-semibold text-slate-400 block mb-2">
             Phương thức thanh toán:
@@ -322,13 +355,11 @@ export const PosCheckoutPanel = ({
             <div className="flex items-center justify-between gap-2 text-xs">
               <span className="font-semibold text-slate-300 shrink-0">Khách đưa:</span>
               <div className="relative flex items-center w-40">
-                <input
-                  type="text"
-                  inputMode="numeric"
+                <MoneyInput
                   placeholder="0"
-                  value={formatGroupedNumber(customerPaid)}
-                  onChange={(e) => {
-                    const digits = e.target.value.replace(/\D/g, '');
+                  value={customerPaid || ''}
+                  onValueChange={(raw) => {
+                    const digits = raw;
                     const parsed = digits ? Math.min(999999999, parseInt(digits, 10)) : 0;
                     setIsTypingCash(parsed > 0);
                     onUpdateCustomerPaid(parsed);
@@ -544,6 +575,8 @@ export const PosCheckoutPanel = ({
           </div>
         )}
 
+        </>}
+
         {/* Warning if shift is not opened */}
         {!currentShift && (
           <button
@@ -575,7 +608,7 @@ export const PosCheckoutPanel = ({
           type="button"
           disabled={isCheckoutDisabled}
           onClick={onCheckout}
-          className={`w-full py-3.5 disabled:bg-slate-800 disabled:text-slate-600 text-white font-extrabold text-sm rounded-xl transition-all flex items-center justify-center gap-2 shadow-xl cursor-pointer disabled:cursor-not-allowed active:scale-[0.99] ${
+          className={`w-full py-3.5 disabled:bg-slate-800 disabled:text-slate-600 text-white font-extrabold whitespace-nowrap text-xs xl:text-sm rounded-xl transition-all flex items-center justify-center gap-2 shadow-xl cursor-pointer disabled:cursor-not-allowed active:scale-[0.99] ${
             tabMode === 'EXCHANGE_RETURN'
               ? 'bg-amber-600 hover:bg-amber-500 shadow-amber-600/25'
               : 'bg-blue-600 hover:bg-blue-500 shadow-blue-600/25'
@@ -588,10 +621,10 @@ export const PosCheckoutPanel = ({
               <span>
                 {tabMode === 'EXCHANGE_RETURN'
                   ? effectiveAmountDue < 0
-                    ? 'HOÀN TIỀN & IN PHIẾU ĐỔI/TRẢ'
+                    ? needsApproval ? 'GỬI DUYỆT HOÀN TIỀN' : 'HOÀN TIỀN & IN PHIẾU'
                     : effectiveAmountDue > 0
                       ? 'THU THÊM & IN PHIẾU ĐỔI/TRẢ'
-                      : 'XÁC NHẬN ĐỔI/TRẢ & IN PHIẾU'
+                      : 'ĐỔI/TRẢ & IN PHIẾU'
                   : tabMode === 'CLICK_COLLECT'
                     ? 'BÀN GIAO & IN HÓA ĐƠN'
                     : 'THANH TOÁN & IN HÓA ĐƠN'}

@@ -2,17 +2,37 @@ import { formatVND as formatPrice } from '../../../utils/formatters.js';
 import { defaultSku } from '../utils/defaultSku.js';
 import { Link } from 'react-router-dom';
 import { useDispatch, useSelector } from 'react-redux';
-import { ShoppingCart, Scale, Check } from 'lucide-react';
+import { ShoppingCart, Scale, Check, TicketPercent } from 'lucide-react';
 import { addToCart } from '../../../store/slices/cartSlice.js';
 import { addToCompare, removeFromCompare } from '../../../store/slices/compareSlice.js';
 import { createCartItem } from '../services/productAdapter.js';
 
-export const ProductCard = ({ product }) => {
+function OfferHint({ offer }) {
+  const percent = offer.discountType === 'PERCENT';
+  const conditions = [];
+  if (offer.minOrderAmount > 0) conditions.push(`Đơn từ ${formatPrice(offer.minOrderAmount)}`);
+  if (percent && offer.maxDiscountAmount) conditions.push(`Tối đa ${formatPrice(offer.maxDiscountAmount)}`);
+  return (
+    <div className="flex gap-2" title={offer.name}>
+      <TicketPercent size={16} className="shrink-0" aria-hidden="true" />
+      <div>
+        <p className="font-semibold">Giảm {percent ? `${offer.discountValue}%` : formatPrice(offer.discountValue)} khi thanh toán</p>
+        {conditions.length > 0 && <p className="mt-0.5 text-[11px]">{conditions.join(' · ')}</p>}
+      </div>
+    </div>
+  );
+}
+
+export const ProductCard = ({ product, campaigns = [] }) => {
   const dispatch = useDispatch();
   const compareList = useSelector((state) => state.compare.products);
   const isCompared = compareList.some((p) => (p._id || p.id) === (product._id || product.id));
 
   const activeSku = defaultSku(product.skus);
+  const offers = campaigns.filter(({ categoryIds, skuIds }) =>
+    (!categoryIds.length || categoryIds.includes(product.categoryId)) &&
+    (!skuIds.length || skuIds.includes(activeSku?._id))
+  );
   const handleAddToCart = (e) => {
     e.preventDefault();
     e.stopPropagation();
@@ -114,6 +134,18 @@ export const ProductCard = ({ product }) => {
             <ShoppingCart className="w-4 h-4" />
           </button>
         </div>
+
+        {!isOutOfStock && offers.length > 0 && (
+          <div className="mt-2 space-y-1.5 rounded-lg bg-blue-50 px-2.5 py-2 text-xs text-blue-800">
+            <OfferHint offer={offers[0]} />
+            {offers.length > 1 && (
+              <details className="space-y-1.5">
+                <summary className="cursor-pointer">Xem thêm {offers.length - 1} ưu đãi · Chỉ áp dụng mức tốt nhất</summary>
+                {offers.slice(1).map((offer) => <OfferHint key={offer._id} offer={offer} />)}
+              </details>
+            )}
+          </div>
+        )}
 
         <div className="mt-2.5 pt-2 border-t border-slate-50 flex items-center justify-between text-[11px]">
           <span

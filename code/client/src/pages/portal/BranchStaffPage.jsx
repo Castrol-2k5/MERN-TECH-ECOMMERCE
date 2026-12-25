@@ -1,3 +1,4 @@
+import MoneyInput from '../../components/common/MoneyInput.jsx';
 import { formatVND } from '../../utils/formatters.js';
 import { useState, useEffect, useMemo } from 'react';
 import { useSelector } from 'react-redux';
@@ -1032,12 +1033,11 @@ export const BranchStaffPage = () => {
 
             <div>
               <label className="text-slate-400 block mb-1">Mục tiêu Doanh thu Tháng (₫):</label>
-              <input
-                type="number"
+              <MoneyInput
                 min="0"
                 step="1000000"
                 value={kpiTargetInput}
-                onChange={(e) => setKpiTargetInput(e.target.value)}
+                onValueChange={(raw) => setKpiTargetInput(raw)}
                 className="w-full px-3 py-2 bg-slate-950 border border-slate-700 rounded-xl text-slate-100 font-mono focus:outline-none focus:border-blue-500"
               />
             </div>

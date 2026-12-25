@@ -229,7 +229,7 @@ export const ManagerApprovalsPage = () => {
             <span>
               Phương thức hoàn:{' '}
               <strong className="text-cyan-300">
-                {refundMethod === 'BANK_TRANSFER' ? 'Chuyển khoản' : 'Tiền mặt tại quầy'}
+                {['BANK_TRANSFER', 'TRANSFER'].includes(refundMethod) ? 'Chuyển khoản' : 'Tiền mặt tại quầy'}
               </strong>
             </span>
           </div>

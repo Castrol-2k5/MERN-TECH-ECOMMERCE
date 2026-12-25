@@ -3,6 +3,7 @@ import { useParams, useSearchParams, Link } from 'react-router-dom';
 import DynamicFilterSidebar from '../../features/products/components/DynamicFilterSidebar.jsx';
 import SortBar from '../../features/products/components/SortBar.jsx';
 import ProductCard from '../../features/products/components/ProductCard.jsx';
+import useCampaigns from '../../features/promotions/hooks/useCampaigns.js';
 import Pagination from '../../features/products/components/Pagination.jsx';
 import useProducts from '../../features/products/hooks/useProducts.js';
 import Spinner from '../../components/common/Spinner.jsx';
@@ -32,6 +33,7 @@ export const CategoryPage = () => {
 };
 
 function CategoryContent({ slug }) {
+  const { cardCampaigns } = useCampaigns();
   const [searchParams, setSearchParams] = useSearchParams();
   const searchKeyword = searchParams.get('search') || '';
   const isDev = import.meta.env.DEV;
@@ -280,7 +282,7 @@ function CategoryContent({ slug }) {
               }`}
             >
               {products.map((product) => (
-                <ProductCard key={product._id || product.id} product={product} />
+                <ProductCard key={product._id || product.id} product={product} campaigns={cardCampaigns} />
               ))}
             </div>
           )}

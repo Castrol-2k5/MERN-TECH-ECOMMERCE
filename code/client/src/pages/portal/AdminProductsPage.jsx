@@ -1,3 +1,4 @@
+import MoneyInput from '../../components/common/MoneyInput.jsx';
 import { useState, useEffect, useCallback, useMemo } from 'react';
 import { useSelector } from 'react-redux';
 import {
@@ -615,12 +616,11 @@ export const AdminProductsPage = () => {
                       <label className="text-xs font-bold text-slate-300 block mb-1.5">
                         Giá vốn mặc định (VNĐ)
                       </label>
-                      <input
-                        type="number"
+                      <MoneyInput
                         min="0"
                         step="1000"
                         value={defaultSkuInForm.costPrice ?? 0}
-                        onChange={(e) => handlePrimaryPriceChange('costPrice', e.target.value)}
+                        onValueChange={(raw) => handlePrimaryPriceChange('costPrice', raw)}
                         className="w-full px-3 py-2 bg-slate-950 border border-slate-700 rounded-xl text-xs font-mono font-bold text-amber-300 focus:outline-none focus:border-amber-500"
                       />
                     </div>
@@ -629,12 +629,11 @@ export const AdminProductsPage = () => {
                       <label className="text-xs font-bold text-slate-300 block mb-1.5">
                         Giá bán mặc định (VNĐ) *
                       </label>
-                      <input
-                        type="number"
+                      <MoneyInput
                         min="0"
                         step="1000"
                         value={defaultSkuInForm.price ?? 0}
-                        onChange={(e) => handlePrimaryPriceChange('price', e.target.value)}
+                        onValueChange={(raw) => handlePrimaryPriceChange('price', raw)}
                         className="w-full px-3 py-2 bg-slate-950 border border-slate-700 rounded-xl text-xs font-mono font-bold text-emerald-400 focus:outline-none focus:border-blue-500"
                       />
                     </div>

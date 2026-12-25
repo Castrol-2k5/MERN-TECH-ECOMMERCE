@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useId, useState } from 'react';
 import { useNavigate, useLocation, Link } from 'react-router-dom';
 import { useDispatch } from 'react-redux';
 import {
@@ -17,6 +17,8 @@ import { setCartItems } from '../../../store/slices/cartSlice.js';
 import { cartService } from '../../cart/services/cartService.js';
 
 export const LoginForm = () => {
+  const identifierId = useId();
+  const passwordId = useId();
   const navigate = useNavigate();
   const location = useLocation();
   const dispatch = useDispatch();
@@ -91,13 +93,6 @@ export const LoginForm = () => {
     }
   };
 
-  // Quick fill demo credentials for manual E2E testing convenience
-  const handleQuickFill = (email) => {
-    setIdentifier(email);
-    setPassword('123456');
-    setError('');
-  };
-
   return (
     <div className="w-full max-w-md mx-auto">
       {/* Brand Header */}
@@ -134,7 +129,7 @@ export const LoginForm = () => {
 
         <form onSubmit={handleSubmit} className="space-y-4">
           <div>
-            <label className="block text-xs font-bold text-slate-700 mb-1.5">
+            <label htmlFor={identifierId} className="block text-xs font-bold text-slate-700 mb-1.5">
               Email hoặc Số điện thoại
             </label>
             <div className="relative">
@@ -142,10 +137,11 @@ export const LoginForm = () => {
                 <Mail className="w-4 h-4" />
               </div>
               <input
+                id={identifierId}
                 type="text"
                 value={identifier}
                 onChange={(e) => setIdentifier(e.target.value)}
-                placeholder="admin@techstore.com hoặc 0909000001"
+                placeholder="Nhập email hoặc số điện thoại"
                 className="w-full pl-10 pr-4 py-3 rounded-xl border border-slate-200 text-xs text-slate-900 placeholder:text-slate-400 focus:outline-hidden focus:border-blue-600 focus:ring-2 focus:ring-blue-100 transition-all"
                 disabled={loading}
               />
@@ -154,7 +150,7 @@ export const LoginForm = () => {
 
           <div>
             <div className="flex items-center justify-between mb-1.5">
-              <label className="block text-xs font-bold text-slate-700">Mật khẩu</label>
+              <label htmlFor={passwordId} className="block text-xs font-bold text-slate-700">Mật khẩu</label>
               <Link
                 to="/forgot-password"
                 className="text-xs font-semibold text-blue-600 hover:text-blue-700 hover:underline"
@@ -167,6 +163,7 @@ export const LoginForm = () => {
                 <Lock className="w-4 h-4" />
               </div>
               <input
+                id={passwordId}
                 type={showPassword ? 'text' : 'password'}
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
@@ -202,48 +199,6 @@ export const LoginForm = () => {
             )}
           </button>
         </form>
-
-        {/* Demo Fast Login Selector (Ideal for E2E Manual Testing) */}
-          {import.meta.env.DEV && <div className="mt-8 pt-6 border-t border-slate-100">
-          <div className="flex items-center gap-1.5 text-[11px] font-bold text-slate-500 uppercase tracking-wider mb-3">
-            <ShieldCheck className="w-3.5 h-3.5 text-blue-600" />
-            <span>Tài khoản kiểm thử nhanh (1-Click Fill):</span>
-          </div>
-          <div className="grid grid-cols-2 gap-2 text-[11px]">
-            <button
-              type="button"
-              onClick={() => handleQuickFill('admin@techstore.com', 'SUPER_ADMIN')}
-              className="px-2.5 py-1.5 rounded-xl border border-purple-200 bg-purple-50/60 hover:bg-purple-100/80 text-purple-800 font-bold text-left transition-colors cursor-pointer truncate"
-              title="Super Admin (admin@techstore.com / 123456)"
-            >
-              👑 Super Admin
-            </button>
-            <button
-              type="button"
-              onClick={() => handleQuickFill('manager.q1@techstore.com', 'BRANCH_MANAGER')}
-              className="px-2.5 py-1.5 rounded-xl border border-indigo-200 bg-indigo-50/60 hover:bg-indigo-100/80 text-indigo-800 font-bold text-left transition-colors cursor-pointer truncate"
-              title="Quản lý Q1 (manager.q1@techstore.com / 123456)"
-            >
-              🏬 Quản lý Q1
-            </button>
-            <button
-              type="button"
-              onClick={() => handleQuickFill('staff.q1@techstore.com', 'STAFF')}
-              className="px-2.5 py-1.5 rounded-xl border border-amber-200 bg-amber-50/60 hover:bg-amber-100/80 text-amber-800 font-bold text-left transition-colors cursor-pointer truncate"
-              title="Thu ngân Q1 (staff.q1@techstore.com / 123456)"
-            >
-              💼 Thu ngân Q1
-            </button>
-            <button
-              type="button"
-              onClick={() => handleQuickFill('customer@gmail.com', 'CUSTOMER')}
-              className="px-2.5 py-1.5 rounded-xl border border-emerald-200 bg-emerald-50/60 hover:bg-emerald-100/80 text-emerald-800 font-bold text-left transition-colors cursor-pointer truncate"
-              title="Khách hàng (customer@gmail.com / 123456)"
-            >
-              🛒 Khách hàng B2C
-            </button>
-          </div>
-          </div>}
       </div>
 
       {/* Footer Register Link */}

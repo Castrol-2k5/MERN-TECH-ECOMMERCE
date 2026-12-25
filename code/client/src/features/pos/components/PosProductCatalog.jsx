@@ -36,7 +36,7 @@ export const PosProductCatalog = ({ products = [], onSelectProduct, onViewSpec, 
 
   if (loading) {
     return (
-      <div className="p-4 grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-3 overflow-y-auto max-h-[calc(100vh-280px)]">
+      <div className="p-4 grid grid-cols-1 @min-[640px]:grid-cols-2 @min-[960px]:grid-cols-3 gap-3 overflow-y-auto max-h-[calc(100vh-280px)]">
         {[1, 2, 3, 4, 5, 6].map((i) => (
           <div key={i} className="bg-slate-900 border border-slate-800 rounded-xl p-3 animate-pulse h-44"></div>
         ))}
@@ -55,7 +55,7 @@ export const PosProductCatalog = ({ products = [], onSelectProduct, onViewSpec, 
   }
 
   return (
-    <div className="p-3 grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-3 overflow-y-auto max-h-[calc(100vh-270px)] pr-1">
+    <div className="p-3 grid grid-cols-1 @min-[640px]:grid-cols-2 @min-[960px]:grid-cols-3 gap-3 overflow-y-auto max-h-[calc(100vh-270px)] pr-1">
       {groupedProducts.map((product) => {
         const isOutOfStock = product.totalStock <= 0;
         const isLowStock = product.totalStock > 0 && product.totalStock <= 5;
@@ -137,7 +137,7 @@ export const PosProductCatalog = ({ products = [], onSelectProduct, onViewSpec, 
               </div>
 
               <div className="min-w-0 flex-1">
-                <h4 className="font-semibold text-xs text-slate-200 line-clamp-2 leading-snug group-hover:text-blue-400 transition-colors">
+                <h4 title={product.baseName || product.name} className="font-semibold text-xs text-slate-200 truncate leading-snug group-hover:text-blue-400 transition-colors">
                   {product.baseName || product.name}
                 </h4>
                 <p className="text-[11px] font-mono text-slate-400 truncate mt-0.5">

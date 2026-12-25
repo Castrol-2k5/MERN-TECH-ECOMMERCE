@@ -6,8 +6,8 @@ export const auditLogService = {
     return res?.data || { logs: [], pagination: {} };
   },
 
-  getStats: async () => {
-    const res = await apiClient.get('/audit-logs/stats');
+  getStats: async (params = {}) => {
+    const res = await apiClient.get('/audit-logs/stats', { params });
     return res?.data || {};
   },
 

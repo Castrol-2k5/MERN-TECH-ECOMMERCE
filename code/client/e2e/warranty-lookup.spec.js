@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test';
+import { login } from './login.js';
 
 const API_BASE = process.env.E2E_API_URL || 'http://localhost:5000/api/v1';
 
@@ -46,10 +47,7 @@ test.describe('E2E Sơ đồ 6: Tra cứu Bảo hành điện tử & Tiếp nh�
   });
 
   test('STAFF mở cổng Tiếp Nhận Bảo Hành RMA tại quầy và tải dữ liệu phiếu bảo hành', async ({ page }) => {
-    await page.goto('/login');
-    await page.getByPlaceholder(/admin@techstore\.com/i).fill('staff.q1@techstore.com');
-    await page.getByPlaceholder(/Nhập mật khẩu/i).fill('123456');
-    await page.getByRole('button', { name: /ĐĂNG NHẬP/i }).click();
+    await login(page, 'staff.q1@techstore.com');
     await expect(page).toHaveURL(/\/portal\/pos/);
 
     await page.goto('/portal/warranty-reception');

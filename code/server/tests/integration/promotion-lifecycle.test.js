@@ -9,6 +9,7 @@ import { MongoMemoryReplSet } from 'mongodb-memory-server';
 import request from 'supertest';
 import app from '../../src/app.js';
 import { Branch } from '../../src/modules/branches/branch.model.js';
+import { Category } from '../../src/modules/categories/category.model.js';
 import { BranchInventory } from '../../src/modules/inventory/inventory.model.js';
 import { Order } from '../../src/modules/orders/order.model.js';
 import { OrderService } from '../../src/modules/orders/order.service.js';
@@ -174,6 +175,33 @@ describe('Discount codes and automatic campaigns', () => {
     expect((await quote({ items: [items[1]] })).discountAmount).toBe(0);
   });
 
+  it('uses active descendants for online, POS, codes and storefront without changing the saved scope', async () => {
+    const root = id(), child = id(), inactive = id();
+    await Category.create([
+      { _id: root, name: 'Laptop', slug: 'laptop' },
+      { _id: child, name: 'Gaming', slug: 'gaming', parentId: root },
+      { _id: categoryId, name: 'Gaming Pro', slug: 'gaming-pro', parentId: child },
+      { _id: inactive, name: 'Old', slug: 'old', parentId: root, isActive: false }
+    ]);
+    const offer = await makePromotion({
+      trigger: 'AUTOMATIC', code: undefined, categoryIds: [root], skuIds: [skuA],
+      minOrderAmount: 15_000_000, discountType: 'PERCENT', discountValue: 3, maxDiscountAmount: 1_500_000
+    });
+    const laptop = { ...items[0], unitPrice: 21_990_000 };
+    for (const channel of ['ONLINE', 'POS']) {
+      expect(await quote({ items: [laptop], channel })).toMatchObject({ discountAmount: 659_700, totalAmount: 21_330_300 });
+    }
+    expect((await quote({ items: [{ ...laptop, unitPrice: 58_990_000 }] })).discountAmount).toBe(1_500_000);
+    for (const change of [{ categoryId: inactive }, { categoryId: id() }, { productSkuId: skuB }, { unitPrice: 14_999_999 }]) {
+      expect((await quote({ items: [{ ...laptop, ...change }] })).discountAmount).toBe(0);
+    }
+    await makePromotion({ categoryIds: [child], discountValue: 700_000 });
+    expect((await quote({ items: [laptop], couponCode: 'TECH10' })).discountAmount).toBe(700_000);
+    const [publicOffer] = await PromotionService.activeCampaigns();
+    expect(publicOffer.categoryIds.map(String)).toEqual([root, child, categoryId].map(String));
+    expect((await Promotion.findById(offer._id)).categoryIds.map(String)).toEqual([String(root)]);
+  });
+
   it('limits quota atomically and releases one pending usage exactly once', async () => {
     const promotion = await makePromotion({ maxUses: 1 });
     const priced = await quote({ couponCode: 'TECH10' });
@@ -203,6 +231,33 @@ describe('Discount codes and automatic campaigns', () => {
     await expect(quote({ couponCode: 'PRIVATE', customerId: id() })).rejects.toMatchObject({ errorCode: 'COUPON_NOT_APPLICABLE' });
     await expect(quote({ couponCode: 'PRIVATE', customerId, channel: 'POS' })).rejects.toMatchObject({ errorCode: 'COUPON_NOT_APPLICABLE' });
     expect((await quote({ couponCode: 'PRIVATE', customerId })).discountAmount).toBe(10_000);
+  });
+
+  it('stacks a reward on remaining line amounts only and releases both quotas once', async () => {
+    const customerId = id();
+    const automatic = await makePromotion({ trigger: 'AUTOMATIC', code: undefined, skuIds: [skuA], discountValue: 100_000 });
+    await makePromotion({ trigger: 'AUTOMATIC', code: undefined, discountValue: 30_000 });
+    const reward = await makePromotion({ ownerCustomerId: customerId, maxUsesPerCustomer: 1, discountValue: 250_000 });
+    const request = { couponCode: reward.code, customerId };
+    const priced = await quote(request);
+    expect(priced).toMatchObject({ discountAmount: 300_000, totalAmount: 0, lineDiscounts: [100_000, 200_000],
+      applied: { promotionId: automatic._id, reward: { amount: 200_000 } } });
+    const free = await quote({ ...request, items: [items[0]] });
+    expect(free.applied.reward).toBeUndefined();
+    expect(free.couponMessage).toContain('vẫn còn lượt');
+    const orderId = id();
+    await PromotionService.reserve({ quote: priced, orderId, customerId });
+    await PromotionService.reserve({ quote: priced, orderId, customerId });
+    await PromotionService.commit(orderId);
+    await PromotionService.release(orderId);
+    await expect(quote(request)).rejects.toMatchObject({ errorCode: 'COUPON_NOT_APPLICABLE' });
+    for (const offer of [automatic, reward]) expect((await Promotion.findById(offer._id)).usedCount).toBe(1);
+    await PromotionService.releaseVoided(orderId);
+    await PromotionService.releaseVoided(orderId);
+    for (const offer of [automatic, reward]) expect((await Promotion.findById(offer._id)).usedCount).toBe(0);
+    await Promotion.updateOne({ _id: reward._id }, { $inc: { revision: 1 } });
+    await expect(PromotionService.reserve({ quote: priced, orderId: id(), customerId })).rejects.toMatchObject({ errorCode: 'PROMOTION_CHANGED' });
+    expect((await Promotion.findById(automatic._id)).usedCount).toBe(0);
   });
 
   it('checks the revision and time again when reserving', async () => {

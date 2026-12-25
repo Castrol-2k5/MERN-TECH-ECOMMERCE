@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test';
+import { login } from './login.js';
 
 test.describe('E2E: Xác thực & Phân quyền RBAC trên giao diện', () => {
   test('chưa đăng nhập truy cập /portal/pos phải chuyển hướng về /login (ca âm)', async ({ page }) => {
@@ -8,10 +9,7 @@ test.describe('E2E: Xác thực & Phân quyền RBAC trên giao diện', () => {
   });
 
   test('tài khoản CUSTOMER đăng nhập thành công và bị chặn khi vào trang HQ Admin (ca âm RBAC)', async ({ page }) => {
-    await page.goto('/login');
-    await page.getByPlaceholder(/admin@techstore\.com/i).fill('customer@gmail.com');
-    await page.getByPlaceholder(/Nhập mật khẩu/i).fill('123456');
-    await page.getByRole('button', { name: /ĐĂNG NHẬP/i }).click();
+    await login(page, 'customer@gmail.com');
 
     await expect(page).toHaveURL('/');
     await page.goto('/portal/hq/command-center');
@@ -19,10 +17,7 @@ test.describe('E2E: Xác thực & Phân quyền RBAC trên giao diện', () => {
   });
 
   test('tài khoản SUPER_ADMIN đăng nhập và truy cập được HQ Command Center (ca dương)', async ({ page }) => {
-    await page.goto('/login');
-    await page.getByPlaceholder(/admin@techstore\.com/i).fill('admin@techstore.com');
-    await page.getByPlaceholder(/Nhập mật khẩu/i).fill('123456');
-    await page.getByRole('button', { name: /ĐĂNG NHẬP/i }).click();
+    await login(page, 'admin@techstore.com');
 
     await expect(page).toHaveURL(/\/portal\/hq\/command-center/);
   });
