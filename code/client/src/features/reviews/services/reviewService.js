@@ -11,8 +11,11 @@ export const reviewService = {
     return res?.data?.review || null;
   },
 
-  getProductReviews: async (productId) => {
-    const res = await axiosClient.get(`/reviews/product/${productId}`);
+  saveProductReview: (productId, payload, edit) =>
+    axiosClient[edit ? 'patch' : 'post'](`/reviews/product/${productId}`, payload),
+
+  getProductReviews: async (productId, params) => {
+    const res = await axiosClient.get(`/reviews/product/${productId}`, { params });
     return res?.data || { reviews: [], summary: { totalReviews: 0, avgRating: 0 } };
   },
 

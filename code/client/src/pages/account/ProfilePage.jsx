@@ -568,15 +568,8 @@ export const ProfilePage = () => {
           >
             <div className="flex items-center gap-3">
               <Shield className="w-4 h-4" />
-              <span>Thiết bị &amp; Bảo hành</span>
+              <span className="whitespace-nowrap">Thiết bị &amp; Bảo hành</span>
             </div>
-            <span
-              className={`text-[10px] px-2 py-0.5 rounded-full font-bold ${
-                activeTab === 'WARRANTY' ? 'bg-white/20 text-white' : 'bg-slate-100 text-slate-600'
-              }`}
-            >
-              E-Warranty
-            </span>
           </button>
         </div>
 

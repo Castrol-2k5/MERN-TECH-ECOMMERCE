@@ -1,3 +1,4 @@
+import { demoProgram, demoRewards } from './loyaltyDefaults.js';
 import mongoose from 'mongoose';
 import { Branch, BRANCH_REGIONS } from '../../modules/branches/branch.model.js';
 import { User, USER_ROLES } from '../../modules/users/user.model.js';
@@ -9,7 +10,7 @@ import { additionalLaptopSkus } from './laptopVariants.js';
 import { addStorageVariants } from './storageVariants.js';
 import { buildStorefrontProducts } from './storefrontCatalog.js';
 import { Promotion } from '../../modules/promotions/promotion.model.js';
-import { LOYALTY_PROGRAM_ID, LoyaltyProgram, LoyaltyReward } from '../../modules/loyalty/loyalty.model.js';
+import { LoyaltyProgram, LoyaltyReward } from '../../modules/loyalty/loyalty.model.js';
 
 export async function seedMasterData() {
   console.log('📦 [Tầng 1] Seeding Master Data (Branches, Users, Categories, Products, Vendors)...');
@@ -625,52 +626,8 @@ export async function seedMasterData() {
 
   // 6. Loyalty Program & Rewards
   const now = new Date();
-  const loyaltyStartedAt = new Date(now.getTime() - 45 * 86400000);
-  const loyaltyProgram = await LoyaltyProgram.create({
-    _id: LOYALTY_PROGRAM_ID,
-    enabled: true,
-    spendPerPoint: 10000,
-    minOrderAmount: 500000,
-    startedAt: loyaltyStartedAt,
-    policies: [
-      {
-        startedAt: loyaltyStartedAt,
-        endedAt: null,
-        spendPerPoint: 10000,
-        minOrderAmount: 500000
-      }
-    ]
-  });
-
-  const loyaltyRewards = await LoyaltyReward.create([
-    {
-      name: 'Voucher giảm 200.000 ₫ đơn từ 2 triệu',
-      description: 'Áp dụng cho mọi đơn hàng Online & POS từ 2.000.000 ₫.',
-      pointsCost: 200,
-      discountAmount: 200000,
-      minOrderAmount: 2000000,
-      validityDays: 30,
-      enabled: true
-    },
-    {
-      name: 'Voucher giảm 500.000 ₫ đơn từ 10 triệu',
-      description: 'Ưu đãi đặc quyền thành viên khi mua Laptop, Điện thoại hoặc Màn hình.',
-      pointsCost: 500,
-      discountAmount: 500000,
-      minOrderAmount: 10000000,
-      validityDays: 45,
-      enabled: true
-    },
-    {
-      name: 'Voucher giảm 1.000.000 ₫ đơn từ 25 triệu',
-      description: 'Áp dụng cho đơn hàng Flagship từ 25.000.000 ₫.',
-      pointsCost: 1000,
-      discountAmount: 1000000,
-      minOrderAmount: 25000000,
-      validityDays: 60,
-      enabled: true
-    }
-  ]);
+  const loyaltyProgram = await LoyaltyProgram.create(demoProgram());
+  const loyaltyRewards = await LoyaltyReward.create(demoRewards);
 
   // 7. Promotions & Coupons (Active Automatic, Active Codes, Draft, Expired)
   const promoStart = new Date(now.getTime() - 10 * 86400000);

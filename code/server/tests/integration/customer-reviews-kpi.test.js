@@ -1,3 +1,5 @@
+import { ProductReview } from '../../src/modules/reviews/productReview.model.js';
+import { seedProductReviews } from '../../src/scripts/seed/productReviews.js';
 import request from 'supertest';
 
 import app from '../../src/app.js';
@@ -267,12 +269,78 @@ describe('Customer Omnichannel Wave 3: Order Reviews & Staff KPI Sync', () => {
     expect(myPerfRes.body.data.kpis.totalReviewsCount).toBe(2);
     expect(myPerfRes.body.data.kpis.avgCustomerRating).toBe(4.5);
 
-    // 10. Public product reviews endpoint returns real reviews & summary for ProductDetailPage
-    const prodId = completedOnlineOrder.items[0].productId;
-    const pubRes = await request(app).get(`/api/v1/reviews/product/${prodId}`);
+    // Staff feedback must never be displayed as a product review.
+    const pubRes = await request(app).get(`/api/v1/reviews/product/${completedOnlineOrder.items[0].productId}`);
     expect(pubRes.statusCode).toBe(200);
-    expect(pubRes.body.data.summary.totalReviews).toBe(2);
-    expect(pubRes.body.data.summary.avgRating).toBe(4.5);
-    expect(pubRes.body.data.reviews.length).toBe(2);
+    expect(pubRes.body.data.summary.totalReviews).toBe(0);
+  });
+
+  it('isolates sample ratings, verifies purchases, edits once per customer and filters stars', async () => {
+    const id = completedOnlineOrder.items[0].productId;
+    const path = '/api/v1/reviews/product/' + id;
+    const auth = 'Bearer ' + customerToken;
+    const payload = { rating: 4, comment: 'Màn hình sáng, dễ đọc.' };
+    const demo = [{ _id: id, name: 'Điện thoại' }];
+    await seedProductReviews(demo);
+    const samples = (await request(app).get(path)).body.data.summary;
+    expect(samples.isDemo).toBe(true);
+    await seedProductReviews(demo);
+    expect((await request(app).get(path)).body.data.summary).toEqual(samples);
+    await request(app).post(path).send(payload).expect(401);
+    await request(app).post(path).set('Authorization', 'Bearer ' + staffToken).send(payload).expect(403);
+    await request(app).post(path).set('Authorization', 'Bearer ' + otherCustomerToken).send(payload).expect(403);
+    await request(app).post(path).set('Authorization', auth).send({ ...payload, rating: 6 }).expect(400);
+    await request(app).post(path).set('Authorization', auth).send({ ...payload, comment: '   ' }).expect(400);
+    await request(app).post(path).set('Authorization', auth).send(payload).expect(201);
+    await request(app).post(path).set('Authorization', auth).send(payload).expect(409);
+    await request(app).patch(path).set('Authorization', auth).send({ ...payload, rating: 5 }).expect(200);
+    const own = (await request(app).get(path).set('Authorization', auth)).body.data;
+    expect(own.canReview).toBe(true);
+    expect(own.mine.rating).toBe(5);
+    const pub = (await request(app).get(path)).body.data;
+    expect(pub.summary).toEqual({ totalReviews: 1, avgRating: 5, counts: [0,0,0,0,1], isDemo: false });
+    expect(pub.mine).toBeNull();
+    expect(pub.reviews[0].customerName).toBe(customerUser.fullName);
+    expect(pub.reviews[0]).not.toHaveProperty('customerId');
+    expect(pub.reviews[0]).not.toHaveProperty('orderId');
+    expect((await request(app).get(path + '?rating=4')).body.data.reviews).toHaveLength(0);
+  });
+
+  it('publishes only for the chosen item and verifies the specific order even when another order qualifies', async () => {
+    const first = completedOnlineOrder.items[0];
+    const second = await Product.create({
+      name: 'Phone B', slug: 'phone-b', categoryId: (await Category.findOne())._id,
+      brand: 'Test', isActive: true, skus: [{ sku: 'TEST-B', price: 100000, isActive: true }]
+    });
+    const path = '/api/v1/reviews/product/' + second._id;
+    const auth = 'Bearer ' + customerToken;
+    const post = (orderId) => request(app).post(path).set('Authorization', auth)
+      .send({ orderId: String(orderId), rating: 4, comment: 'Màn hình rõ nét, pin tốt.' });
+    await Order.updateOne({ _id: completedOnlineOrder._id }, { $push: { items: {
+      productId: second._id, productSkuId: second.skus[0]._id, productName: second.name,
+      sku: 'TEST-B', quantity: 1, unitPrice: 100000, subtotal: 100000
+    } } });
+    await post(completedPosOrder._id).expect(403);
+    await post(pendingOrder._id).expect(403);
+    await post(completedOnlineOrder._id).expect(201);
+    const saved = await ProductReview.findOne({ productId: second._id });
+    expect(String(saved.orderId)).toBe(String(completedOnlineOrder._id));
+    const pub = (await request(app).get(path).expect(200)).body.data;
+    expect(pub.reviews[0]).toMatchObject({ customerName: customerUser.fullName, rating: 4, comment: 'Màn hình rõ nét, pin tốt.' });
+    expect((await request(app).get('/api/v1/reviews/product/' + first.productId)).body.data.summary.totalReviews).toBe(0);
+    expect((await request(app).get('/api/v1/reviews/my-reviews').set('Authorization', auth)).body.data.reviews).toHaveLength(0);
+  });
+
+  it('denies pending and fully returned lines, permits a retained POS purchase', async () => {
+    const path = '/api/v1/reviews/product/' + completedOnlineOrder.items[0].productId;
+    const post = () => request(app).post(path).set('Authorization', 'Bearer ' + customerToken)
+      .send({ rating: 3, comment: 'Máy chạy khá ổn.' });
+    await Order.updateOne({ _id: completedOnlineOrder._id }, {
+      orderStatus: ORDER_STATUS.PARTIALLY_RETURNED, 'items.0.returnedQuantity': 1
+    });
+    await Order.updateOne({ _id: completedPosOrder._id }, { orderStatus: ORDER_STATUS.PENDING });
+    await post().expect(403);
+    await Order.updateOne({ _id: completedPosOrder._id }, { orderStatus: ORDER_STATUS.COMPLETED });
+    await post().expect(201);
   });
 });

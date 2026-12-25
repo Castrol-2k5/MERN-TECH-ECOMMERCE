@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useId, useState } from 'react';
 import { useNavigate, useLocation, Link } from 'react-router-dom';
 import { useDispatch } from 'react-redux';
 import {
@@ -17,6 +17,8 @@ import { setCartItems } from '../../../store/slices/cartSlice.js';
 import { cartService } from '../../cart/services/cartService.js';
 
 export const LoginForm = () => {
+  const identifierId = useId();
+  const passwordId = useId();
   const navigate = useNavigate();
   const location = useLocation();
   const dispatch = useDispatch();
@@ -127,7 +129,7 @@ export const LoginForm = () => {
 
         <form onSubmit={handleSubmit} className="space-y-4">
           <div>
-            <label className="block text-xs font-bold text-slate-700 mb-1.5">
+            <label htmlFor={identifierId} className="block text-xs font-bold text-slate-700 mb-1.5">
               Email hoặc Số điện thoại
             </label>
             <div className="relative">
@@ -135,6 +137,7 @@ export const LoginForm = () => {
                 <Mail className="w-4 h-4" />
               </div>
               <input
+                id={identifierId}
                 type="text"
                 value={identifier}
                 onChange={(e) => setIdentifier(e.target.value)}
@@ -147,7 +150,7 @@ export const LoginForm = () => {
 
           <div>
             <div className="flex items-center justify-between mb-1.5">
-              <label className="block text-xs font-bold text-slate-700">Mật khẩu</label>
+              <label htmlFor={passwordId} className="block text-xs font-bold text-slate-700">Mật khẩu</label>
               <Link
                 to="/forgot-password"
                 className="text-xs font-semibold text-blue-600 hover:text-blue-700 hover:underline"
@@ -160,6 +163,7 @@ export const LoginForm = () => {
                 <Lock className="w-4 h-4" />
               </div>
               <input
+                id={passwordId}
                 type={showPassword ? 'text' : 'password'}
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}

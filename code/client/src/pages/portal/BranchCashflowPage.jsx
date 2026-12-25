@@ -1,3 +1,4 @@
+import MoneyInput from '../../components/common/MoneyInput.jsx';
 import { useEffect, useState } from 'react';
 import { useSelector } from 'react-redux';
 import { Link } from 'react-router-dom';
@@ -463,14 +464,13 @@ export default function BranchCashflowPage() {
 
               <label className="block text-xs font-medium text-slate-300">
                 Số tiền nộp (₫)
-                <input
-                  type="number"
+                <MoneyInput
                   min={1}
                   step={1}
                   required
                   value={depositForm.amount}
-                  onChange={(e) => setDepositForm({ ...depositForm, amount: e.target.value })}
-                  placeholder="VD: 15000000"
+                  onValueChange={(raw) => setDepositForm({ ...depositForm, amount: raw })}
+                  placeholder="VD: 15.000.000"
                   className={filterClass}
                 />
               </label>

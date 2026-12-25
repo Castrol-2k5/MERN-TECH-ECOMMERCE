@@ -1,3 +1,4 @@
+import MoneyInput from '../../../components/common/MoneyInput.jsx';
 import { formatVND } from '../../../utils/formatters.js';
 import { useState, useMemo } from 'react';
 import { countBanknotes } from '../utils/cash.js';
@@ -63,9 +64,8 @@ export const ShiftControlModal = ({
   const [voucherReason, setVoucherReason] = useState('');
 
   // Mảng đếm tiền theo mệnh giá
-  const [denomCounts, setDenomCounts] = useState(
-    DENOMINATIONS.reduce((acc, d) => ({ ...acc, [d]: 0 }), {})
-  );
+  const [denomCounts, setDenomCounts] = useState({});
+  const hasCount = Object.values(denomCounts).some(count => count !== '');
   const [discrepancyNote, setDiscrepancyNote] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
@@ -81,6 +81,8 @@ export const ShiftControlModal = ({
       setErrorMsg('');
       setSuccessMsg('');
       setActiveTab(currentShift ? 'close' : 'open');
+      setDenomCounts({});
+      setDiscrepancyNote('');
     }
   }
 
@@ -109,7 +111,7 @@ export const ShiftControlModal = ({
   const cashOutTotal = Number(currentShift?.cashOutTotal) || 0;
 
   const handleDenomChange = (denom, count) => {
-    const val = Math.max(0, parseInt(count, 10) || 0);
+    const val = count === '' ? '' : Math.max(0, parseInt(count, 10) || 0);
     setDenomCounts((prev) => ({ ...prev, [denom]: val }));
   };
 
@@ -139,7 +141,7 @@ export const ShiftControlModal = ({
 
   const handleCashDrop = async (e) => {
     e.preventDefault();
-    if (!currentShift) return;
+    if (!currentShift || isSubmitting) return;
     setIsSubmitting(true);
     setErrorMsg('');
     try {
@@ -147,11 +149,10 @@ export const ShiftControlModal = ({
         amount: Number(dropAmount),
         reason: dropReason
       });
-      setSuccessMsg('Đã ghi nhận rút tiền nộp két an toàn!');
-      if (onShiftUpdated) onShiftUpdated(shift);
-      setTimeout(() => {
-        setSuccessMsg('');
-      }, 1500);
+      onShiftUpdated?.(shift, `Đã nộp ${formatVND(Number(dropAmount))} vào két chi nhánh.`);
+      setDropAmount('');
+      setDropReason('Nộp két an toàn');
+      onClose();
     } catch (err) {
       setErrorMsg(err?.response?.data?.error?.message || err?.message || 'Không thể rút tiền');
     } finally {
@@ -211,7 +212,7 @@ export const ShiftControlModal = ({
 
   const handleCloseShift = async (e) => {
     e.preventDefault();
-    if (!currentShift) return;
+    if (!currentShift || !hasCount) return;
 
     if (discrepancy !== 0 && !discrepancyNote.trim()) {
       setErrorMsg('Két tiền có chênh lệch. Vui lòng nhập lý do giải trình trước khi chốt ca.');
@@ -363,12 +364,11 @@ export const ShiftControlModal = ({
                     Tiền mặt đầu ca (Tiền thối trong két)
                   </label>
                   <div className="relative">
-                    <input
-                      type="number"
+                    <MoneyInput
                       step="10000"
                       min="0"
                       value={openingBalance}
-                      onChange={(e) => setOpeningBalance(e.target.value)}
+                      onValueChange={(raw) => setOpeningBalance(raw)}
                       className="w-full px-4 py-2.5 bg-slate-950 border border-slate-700 rounded-xl text-white font-mono font-bold text-base focus:border-blue-500 focus:outline-none"
                       required
                     />
@@ -460,12 +460,11 @@ export const ShiftControlModal = ({
                     </div>
                     <div>
                       <label className="block text-[11px] font-bold text-slate-300 mb-1">Số tiền (Tối thiểu 1.000 ₫)</label>
-                      <input
-                        type="number"
+                      <MoneyInput
                         step="1000"
                         min="1000"
                         value={voucherAmount}
-                        onChange={(e) => setVoucherAmount(e.target.value)}
+                        onValueChange={(raw) => setVoucherAmount(raw)}
                         className="w-full px-3 py-2 bg-slate-900 border border-slate-700 rounded-xl text-white font-mono font-bold focus:border-blue-500 focus:outline-none"
                         required
                       />
@@ -575,13 +574,12 @@ export const ShiftControlModal = ({
                   <label className="block text-[11px] font-bold text-slate-300 mb-1">
                     Số tiền rút nộp két sắt
                   </label>
-                  <input
-                    type="number"
-                    step="50000"
+                  <MoneyInput
+                    step="1"
                     min="1000"
                     max={expectedEndingBalance}
                     value={dropAmount}
-                    onChange={(e) => setDropAmount(e.target.value)}
+                    onValueChange={(raw) => setDropAmount(raw)}
                     className="w-full px-3 py-2 bg-slate-950 border border-slate-700 rounded-xl text-white font-mono font-bold focus:border-blue-500 focus:outline-none"
                     required
                   />
@@ -681,7 +679,7 @@ export const ShiftControlModal = ({
                         <input
                           type="number"
                           min="0"
-                          value={denomCounts[d] || ''}
+                          value={denomCounts[d] ?? ''}
                           placeholder="0"
                           onChange={(e) => handleDenomChange(d, e.target.value)}
                           className="w-12 px-1.5 py-0.5 bg-slate-950 border border-slate-700 rounded text-center text-white font-mono text-xs focus:border-blue-500 focus:outline-none"
@@ -692,6 +690,11 @@ export const ShiftControlModal = ({
                 </div>
 
                 {/* Khối hiển thị Chênh lệch quỹ (Discrepancy) */}
+                {!hasCount ? (
+                  <p className="rounded-xl bg-slate-950 p-3 text-xs text-slate-300">
+                    Chưa kiểm đếm. Nhập số tờ theo mệnh giá để đối chiếu quỹ. Nếu két trống, nhập 0.
+                  </p>
+                ) : (
                 <div
                   className={`p-3.5 rounded-2xl border flex items-center justify-between text-xs transition-colors ${
                     discrepancy === 0
@@ -718,8 +721,10 @@ export const ShiftControlModal = ({
                   </span>
                 </div>
 
+                )}
+
                 {/* Ô nhập giải trình nếu lệch */}
-                {discrepancy !== 0 && (
+                {hasCount && discrepancy !== 0 && (
                   <div>
                     <label className="block text-[11px] font-bold text-rose-300 mb-1">
                       Lý do giải trình chênh lệch quỹ (Bắt buộc):
@@ -737,7 +742,7 @@ export const ShiftControlModal = ({
 
                 <button
                   type="submit"
-                  disabled={isSubmitting}
+                  disabled={isSubmitting || !hasCount}
                   className="w-full py-3 bg-rose-600 hover:bg-rose-500 text-white font-bold rounded-2xl text-xs flex items-center justify-center gap-2 transition-all cursor-pointer shadow-lg shadow-rose-600/30 disabled:opacity-50"
                 >
                   <Lock className="w-4 h-4" />

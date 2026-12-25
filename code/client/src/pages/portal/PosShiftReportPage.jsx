@@ -1,3 +1,4 @@
+import MoneyInput from '../../components/common/MoneyInput.jsx';
 import { formatVND } from '../../utils/formatters.js';
 import React, { useState, useEffect, useCallback } from 'react';
 import { useSelector } from 'react-redux';
@@ -1340,12 +1341,11 @@ export const PosShiftReportPage = () => {
                 <label className="block text-[11px] font-semibold text-slate-400 mb-1">
                   Số tiền thực tế kiểm đếm (VNĐ)
                 </label>
-                <input
-                  type="number"
+                <MoneyInput
                   min={0}
                   required
                   value={closeActualBalance}
-                  onChange={(e) => setCloseActualBalance(e.target.value)}
+                  onValueChange={(raw) => setCloseActualBalance(raw)}
                   className="w-full px-3 py-2 bg-slate-950 border border-slate-700 rounded-xl text-xs font-mono text-white"
                 />
               </div>

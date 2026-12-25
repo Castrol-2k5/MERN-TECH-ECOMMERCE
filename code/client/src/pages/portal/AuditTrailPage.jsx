@@ -1,3 +1,4 @@
+import { changeRows, LEVELS, roleName, targetName, targetCode, note } from '../../features/audit/auditDisplay.js';
 import { Fragment, useState, useEffect, useCallback } from 'react';
 import { useSelector } from 'react-redux';
 import {
@@ -24,8 +25,31 @@ import auditLogService from '../../features/audit/services/auditLogService.js';
 import branchService from '../../features/branches/services/branchService.js';
 import DataTablePagination from '../../components/common/DataTablePagination.jsx';
 
+function ChangeTable({ before, after, diff }) {
+  const rows = changeRows(before, after, diff);
+  const showDiff = rows.some(row => row[3] !== '—');
+  if (!rows.length) return <p className="text-slate-400">Không có thay đổi cần đối chiếu.</p>;
+  return (
+    <div className="overflow-x-auto rounded-xl border border-slate-800 bg-slate-950/60">
+      <table className="w-full text-left text-xs">
+        <thead className="bg-slate-800/60 text-slate-300">
+          <tr>{['Nội dung', 'Trước', 'Sau', ...(showDiff ? ['Biến động'] : [])].map(label =>
+            <th key={label} className="px-4 py-2">{label}</th>)}</tr>
+        </thead>
+        <tbody>{rows.map(row => (
+          <tr key={row[0]} className="border-t border-slate-800 tabular-nums">
+            {row.slice(0, showDiff ? 4 : 3).map((cell, i) =>
+              <td key={i} className={`px-4 py-3 break-words ${i === 2 ? 'text-emerald-300' : 'text-slate-200'}`}>{cell}</td>)}
+          </tr>
+        ))}</tbody>
+      </table>
+    </div>
+  );
+}
+
 const ACTION_LABELS = {
-  ALL: 'Tất cả hành vi',
+  ALL: 'Hoạt động và cảnh báo',
+  SERIAL_IMPORT: 'Nhập số sê-ri',
   STOCK_ADJUST: 'Điều chỉnh tồn kho',
   TRANSFER_CREATE: 'Tạo phiếu chuyển kho',
   TRANSFER_RECEIVE: 'Nhập hàng chuyển kho',
@@ -70,25 +94,17 @@ const ACTION_LABELS = {
   LOYALTY_REWARD_UPSERT: 'Cập nhật phần thưởng',
   LOYALTY_MANUAL_ADJUST: 'Điều chỉnh điểm thủ công',
   LOYALTY_VOUCHER_SUSPEND: 'Thu hồi / Mở khóa mã đổi điểm',
-  APPROVAL_APPROVE: 'Phê duyệt yêu cầu',
-  APPROVAL_REJECT: 'Từ chối yêu cầu',
-  STOCKTAKE_APPLY: 'Cân bằng kiểm kho',
-  RMA_CREATE: 'Tạo phiếu RMA',
-  RMA_UPDATE: 'Cập nhật phiếu RMA',
   COMPLAINT_CREATE: 'Tạo khiếu nại',
-  COMPLAINT_UPDATE: 'Xử lý khiếu nại',
   ROSTER_ASSIGN: 'Phân công lịch ca',
   PO_CREATE: 'Tạo phiếu đặt hàng nhà cung cấp',
   PO_RECEIVE: 'Nhận hàng từ nhà cung cấp',
-  PO_PAYMENT: 'Thanh toán nhà cung cấp',
-  VENDOR_CREATE: 'Tạo nhà cung cấp',
   EXPENSE_CREATE: 'Tạo phiếu OPEX',
   EXPENSE_REVIEW: 'Duyệt phiếu OPEX',
   COMMISSION_RULE_CHANGE: 'Thay đổi quy tắc hoa hồng',
   USER_ROLE_CHANGE: 'Thay đổi quyền nhân sự',
   USER_STATUS_TOGGLE: 'Khóa / Mở tài khoản',
   AUTH_LOGIN_FAILED: 'Đăng nhập thất bại',
-  API_MUTATION: 'Thao tác cập nhật qua API',
+  API_MUTATION: 'Yêu cầu hệ thống',
   ORDER_ALLOCATE: 'Phân bổ đơn hàng',
   SETTLEMENT_DISCREPANCY_REPORT: 'Báo cáo lệch đối soát',
   SETTLEMENT_DISCREPANCY_RESOLVE: 'Xử lý lệch đối soát',
@@ -105,7 +121,7 @@ const ACTION_LABELS = {
   VENDOR_PAYMENT: 'Thanh toán nhà cung cấp',
   INVENTORY_THRESHOLD_UPDATE: 'Cập nhật ngưỡng tồn kho',
   DEAD_STOCK_REBALANCE: 'Điều phối hàng tồn lâu',
-  AUTH_LOGIN_SUCCESS: 'Đăng nhập thành công (nhân sự)'
+  AUTH_LOGIN_SUCCESS: 'Đăng nhập thành công'
 };
 
 export const AuditTrailPage = () => {
@@ -151,7 +167,7 @@ export const AuditTrailPage = () => {
   // Fetch stats
   const fetchStats = useCallback(async () => {
     try {
-      const data = await auditLogService.getStats();
+      const data = await auditLogService.getStats({ view: 'activity' });
       if (data) setStats(data);
       setStatsError('');
     } catch (err) {
@@ -165,6 +181,7 @@ export const AuditTrailPage = () => {
     setLogsError('');
     try {
       const params = {
+        view: selectedAction === 'ALL' ? 'activity' : undefined,
         page: currentPage,
         limit: pageSize
       };
@@ -237,7 +254,7 @@ export const AuditTrailPage = () => {
     setExporting(true);
     try {
       const pageLimit = 100;
-      const filters = {};
+      const filters = selectedAction === 'ALL' ? { view: 'activity' } : {};
       if (selectedAction !== 'ALL') filters.action = selectedAction;
       if (selectedSeverity !== 'ALL') filters.severity = selectedSeverity;
       if (isSuperAdmin && selectedBranchId !== 'ALL') filters.branchId = selectedBranchId;
@@ -257,7 +274,7 @@ export const AuditTrailPage = () => {
         results.forEach((result) => exportLogs.push(...(result?.logs || [])));
       }
 
-      const headers = ['Thời gian', 'Nhân sự', 'Email', 'Vai trò', 'Chi nhánh', 'Hành động', 'Mức độ', 'Đối tượng', 'Lý do / Ghi chú', 'IP'];
+      const headers = ['Thời gian', 'Nhân sự', 'Email', 'Vai trò', 'Chi nhánh', 'Hành động', 'Mức độ', 'Đối tượng', 'Mã tham chiếu', 'Lý do / Ghi chú'];
       const csvCell = (value) => {
         const text = String(value ?? '').replace(/\r?\n/g, ' ');
         const safeText = /^[\s]*[=+@-]/.test(text) ? `'${text}` : text;
@@ -267,13 +284,13 @@ export const AuditTrailPage = () => {
         new Date(l.timestamp).toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' }),
         l.actor?.fullName,
         l.actor?.email,
-        l.actor?.role,
+        roleName(l.actor?.role),
         l.actor?.branchCode,
-        l.action,
-        l.severity,
-        l.target?.name || l.target?.code,
-        l.context?.reason || l.context?.notes,
-        l.context?.ipAddress
+        ACTION_LABELS[l.action] || 'Hoạt động khác',
+        LEVELS[l.severity],
+        targetName(l),
+        targetCode(l),
+        note(l)
       ].map(csvCell));
       const csvContent = '\uFEFF' + [headers.map(csvCell).join(','), ...rows.map((row) => row.join(','))].join('\n');
       const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
@@ -293,24 +310,24 @@ export const AuditTrailPage = () => {
   const getSeverityBadge = (sev) => {
     if (sev === 'CRITICAL') {
       return (
-        <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-rose-500/20 text-rose-400 border border-rose-500/30 flex items-center gap-1 w-fit">
+        <span className="px-2 py-0.5 rounded-full whitespace-nowrap text-[10px] font-bold bg-rose-500/20 text-rose-400 border border-rose-500/30 flex items-center gap-1 w-fit">
           <AlertOctagon className="w-3 h-3" />
-          <span>CRITICAL</span>
+          <span>Nghiêm trọng</span>
         </span>
       );
     }
     if (sev === 'WARNING') {
       return (
-        <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-500/20 text-amber-300 border border-amber-500/30 flex items-center gap-1 w-fit">
+        <span className="px-2 py-0.5 rounded-full whitespace-nowrap text-[10px] font-bold bg-amber-500/20 text-amber-300 border border-amber-500/30 flex items-center gap-1 w-fit">
           <AlertTriangle className="w-3 h-3" />
-          <span>WARNING</span>
+          <span>Cảnh báo</span>
         </span>
       );
     }
     return (
-      <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-blue-500/20 text-blue-300 border border-blue-500/30 flex items-center gap-1 w-fit">
+      <span className="px-2 py-0.5 rounded-full whitespace-nowrap text-[10px] font-bold bg-blue-500/20 text-blue-300 border border-blue-500/30 flex items-center gap-1 w-fit">
         <CheckCircle2 className="w-3 h-3" />
-        <span>INFO</span>
+        <span>Thông thường</span>
       </span>
     );
   };
@@ -439,7 +456,7 @@ export const AuditTrailPage = () => {
                 type="text"
                 value={search}
                 onChange={handleSearchChange}
-                placeholder="Tìm theo Tên nhân sự, Mã phiếu, SKU, IP..."
+                placeholder="Tìm nhân viên, mã phiếu, SKU…"
                 className="w-full pl-10 pr-8 py-2 bg-slate-950 border border-slate-700 rounded-xl text-xs text-slate-200 placeholder-slate-500 focus:outline-none focus:border-rose-500 font-medium"
               />
               {search && (
@@ -481,7 +498,7 @@ export const AuditTrailPage = () => {
               {/* Action Filter */}
               <div className="flex items-center gap-1.5 bg-slate-950 px-3 py-1.5 rounded-xl border border-slate-700 text-xs">
                 <Filter className="w-3.5 h-3.5 text-amber-400" />
-                <span className="text-slate-400">Hành vi:</span>
+                <span className="text-slate-400">Hoạt động:</span>
                 <select
                   value={selectedAction}
                   onChange={(e) => handleFilterAction(e.target.value)}
@@ -505,9 +522,9 @@ export const AuditTrailPage = () => {
                   className="bg-transparent text-slate-200 text-xs focus:outline-none cursor-pointer font-semibold"
                 >
                   <option value="ALL" className="bg-slate-900">Tất cả mức độ</option>
-                  <option value="CRITICAL" className="bg-slate-900 text-rose-400">CRITICAL (Nghiêm trọng)</option>
-                  <option value="WARNING" className="bg-slate-900 text-amber-300">WARNING (Cảnh báo)</option>
-                  <option value="INFO" className="bg-slate-900 text-blue-300">INFO (Thông thường)</option>
+                  <option value="CRITICAL" className="bg-slate-900 text-rose-400">Nghiêm trọng</option>
+                  <option value="WARNING" className="bg-slate-900 text-amber-300">Cảnh báo</option>
+                  <option value="INFO" className="bg-slate-900 text-blue-300">Thông thường</option>
                 </select>
               </div>
 
@@ -558,14 +575,14 @@ export const AuditTrailPage = () => {
         <div className="overflow-x-auto">
           <table className="w-full text-left border-collapse text-xs text-slate-300">
             <thead>
-              <tr className="border-b border-slate-800 bg-slate-950/90 text-[11px] font-bold text-slate-400 uppercase tracking-wider">
+              <tr className="border-b border-slate-800 bg-slate-950/90 text-[11px] font-bold text-slate-400 uppercase tracking-wider whitespace-nowrap">
                 <th className="py-3 px-4">Thời gian</th>
-                <th className="py-3 px-4">Nhân sự thực hiện</th>
-                <th className="py-3 px-3">Hành vi (Action)</th>
+                <th className="py-3 px-4">Người thực hiện</th>
+                <th className="py-3 px-3">Hoạt động</th>
                 <th className="py-3 px-3">Mức độ</th>
-                <th className="py-3 px-4">Đối tượng tác động</th>
+                <th className="py-3 px-4">Đối tượng</th>
                 <th className="py-3 px-4">Giải trình / Ghi chú</th>
-                <th className="py-3 px-4 text-center">Biến động (Diff)</th>
+                <th className="py-3 px-4 text-center">Chi tiết</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-800/60 font-medium">
@@ -615,10 +632,10 @@ export const AuditTrailPage = () => {
                           <div className="font-bold text-slate-100 text-xs">
                             {log.actor?.fullName || 'Hệ thống'}
                           </div>
-                          <div className="text-[11px] text-slate-400 flex items-center gap-1.5 mt-0.5">
-                            <span className="font-mono">{log.actor?.email || 'N/A'}</span>
+                          <div className="text-[11px] text-slate-400 flex flex-wrap items-center gap-1.5 mt-0.5">
+                            <span className="break-all">{log.actor?.email || ''}</span>
                             {log.actor?.branchCode && (
-                              <span className="px-1.5 py-0.2 rounded bg-slate-800 text-cyan-300 text-[10px] font-mono">
+                              <span className="shrink-0 whitespace-nowrap px-1.5 py-0.2 rounded bg-slate-800 text-cyan-300 text-[10px] font-mono">
                                 {log.actor.branchCode}
                               </span>
                             )}
@@ -627,8 +644,8 @@ export const AuditTrailPage = () => {
 
                         {/* Action */}
                         <td className="py-3 px-3">
-                          <span className="font-mono font-bold text-[11px] text-slate-200">
-                            {log.action}
+                          <span className="font-semibold text-xs text-slate-200">
+                            {ACTION_LABELS[log.action] || 'Hoạt động khác'}
                           </span>
                         </td>
 
@@ -639,22 +656,20 @@ export const AuditTrailPage = () => {
 
                         {/* Target */}
                         <td className="py-3 px-4">
-                          <div className="font-semibold text-slate-200 truncate max-w-[200px]" title={log.target?.name || log.target?.code}>
-                            {log.target?.name || log.target?.code || log.target?.model}
+                          <div className="font-semibold text-slate-200 truncate max-w-[200px]" title={targetName(log)}>
+                            {targetName(log)}
                           </div>
                           <div className="text-[10px] text-slate-400 font-mono">
-                            {log.target?.model} {log.target?.code ? `• ${log.target.code}` : ''}
+                            {targetCode(log)}
                           </div>
                         </td>
 
                         {/* Context / Notes */}
                         <td className="py-3 px-4 text-slate-300 max-w-[240px]">
-                          <p className="truncate text-xs" title={log.context?.reason || log.context?.notes || '—'}>
-                            {log.context?.reason || log.context?.notes || '—'}
+                          <p className="truncate text-xs" title={note(log)}>
+                            {note(log)}
                           </p>
-                          <span className="text-[10px] text-slate-500 font-mono">
-                            IP: {log.context?.ipAddress || '127.0.0.1'}
-                          </span>
+
                         </td>
 
                         {/* Expand indicator */}
@@ -673,13 +688,13 @@ export const AuditTrailPage = () => {
                                 <div className="p-3.5 rounded-2xl bg-slate-900/70 border border-slate-800 space-y-1.5">
                                   <div className="flex items-center gap-1.5 text-slate-400 font-semibold text-[11px] uppercase tracking-wider">
                                     <User className="w-3.5 h-3.5 text-blue-400" />
-                                    <span>Nhân sự thực hiện</span>
+                                    <span>Người thực hiện</span>
                                   </div>
                                   <div className="font-bold text-slate-100 text-sm">{log.actor?.fullName || 'Hệ thống'}</div>
-                                  <div className="text-slate-400 font-mono text-[11px]">{log.actor?.email || 'N/A'}</div>
+                                  <div className="text-slate-400 text-[11px]">{log.actor?.email || ''}</div>
                                   <div className="flex items-center gap-2 pt-1 text-[11px]">
                                     <span className="px-2 py-0.5 rounded-md bg-slate-800 text-slate-300 font-bold">
-                                      {log.actor?.role || 'SYSTEM'}
+                                      {roleName(log.actor?.role)}
                                     </span>
                                     {log.actor?.branchCode && (
                                       <span className="px-2 py-0.5 rounded-md bg-blue-950 border border-blue-800 text-blue-300 font-mono">
@@ -692,19 +707,24 @@ export const AuditTrailPage = () => {
                                 <div className="p-3.5 rounded-2xl bg-slate-900/70 border border-slate-800 space-y-1.5">
                                   <div className="flex items-center gap-1.5 text-slate-400 font-semibold text-[11px] uppercase tracking-wider">
                                     <Globe className="w-3.5 h-3.5 text-emerald-400" />
-                                    <span>Đối tượng tác động &amp; Thiết bị</span>
+                                    <span>Đối tượng liên quan</span>
                                   </div>
                                   <div className="font-bold text-slate-100 truncate">
-                                    {log.target?.name || log.target?.code || log.target?.model}
+                                    {targetName(log)}
                                   </div>
                                   <div className="text-slate-400 font-mono text-[11px]">
-                                    Model: <strong className="text-slate-200">{log.target?.model}</strong> • Code:{' '}
-                                    <strong className="text-cyan-300">{log.target?.code || '—'}</strong>
+                                    {targetCode(log)}
                                   </div>
-                                  <div className="text-slate-400 text-[11px] pt-1 truncate">
-                                    IP: <strong className="text-slate-300 font-mono">{log.context?.ipAddress || '127.0.0.1'}</strong>
-                                    {log.context?.userAgent && ` • ${log.context.userAgent}`}
-                                  </div>
+                                  <details className="text-xs text-slate-400">
+                                    <summary className="cursor-pointer text-blue-300">Thông tin kỹ thuật</summary>
+                                    <div className="mt-2 break-all">Mã nhật ký: {log._id}</div>
+                                    {log.context?.ipAddress && <div>Địa chỉ IP: {log.context.ipAddress}</div>}
+                                    {log.context?.userAgent && <p className="break-words">{log.context.userAgent}</p>}
+                                    {log.action === 'API_MUTATION' && <p>{log.target?.code} · {log.changes?.after?.statusCode}</p>}
+                                    {log.action !== 'API_MUTATION' && (before || after || diff) && (
+                                      <pre className="max-h-48 overflow-auto whitespace-pre-wrap break-all">{JSON.stringify(log.changes, null, 2)}</pre>
+                                    )}
+                                  </details>
                                 </div>
                               </div>
 
@@ -735,38 +755,12 @@ export const AuditTrailPage = () => {
                               <div className="space-y-2">
                                 <div className="flex items-center justify-between">
                                   <h4 className="text-xs font-bold text-slate-200 uppercase tracking-wider">
-                                    Biến động dữ liệu (Trước &amp; Sau)
+                                    Đối chiếu thay đổi
                                   </h4>
-                                  <span className="text-[11px] text-slate-500 font-mono">ID: {log._id}</span>
+
                                 </div>
 
-                                {diff || before || after ? (
-                                  <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
-                                    <div className="p-3.5 rounded-2xl bg-rose-950/20 border border-rose-500/30 space-y-2">
-                                      <div className="flex items-center justify-between text-[11px] font-bold text-rose-300 uppercase">
-                                        <span>Trước khi thay đổi</span>
-                                        <span className="w-2 h-2 rounded-full bg-rose-500"></span>
-                                      </div>
-                                      <pre className="font-mono text-[11px] text-rose-200 whitespace-pre-wrap overflow-x-auto bg-slate-950/60 p-3 rounded-xl border border-rose-500/20 max-h-48">
-                                        {before ? JSON.stringify(before, null, 2) : '(Không có trạng thái trước)'}
-                                      </pre>
-                                    </div>
-
-                                    <div className="p-3.5 rounded-2xl bg-emerald-950/20 border border-emerald-500/30 space-y-2">
-                                      <div className="flex items-center justify-between text-[11px] font-bold text-emerald-300 uppercase">
-                                        <span>Sau khi thay đổi</span>
-                                        <span className="w-2 h-2 rounded-full bg-emerald-500"></span>
-                                      </div>
-                                      <pre className="font-mono text-[11px] text-emerald-200 whitespace-pre-wrap overflow-x-auto bg-slate-950/60 p-3 rounded-xl border border-emerald-500/20 max-h-48">
-                                        {after ? JSON.stringify(after, null, 2) : '(Không có trạng thái sau)'}
-                                      </pre>
-                                    </div>
-                                  </div>
-                                ) : (
-                                  <div className="p-4 text-center text-slate-500 bg-slate-900/70 rounded-2xl border border-slate-800">
-                                    Không ghi nhận thay đổi dữ liệu chi tiết
-                                  </div>
-                                )}
+                                <ChangeTable before={before} after={after} diff={diff} />
                               </div>
                             </div>
                           </td>

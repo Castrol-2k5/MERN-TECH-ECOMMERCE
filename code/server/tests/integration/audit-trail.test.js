@@ -90,6 +90,27 @@ describe('Audit Trail & Activity Tracking Integration Tests', () => {
     });
   });
 
+  it('lọc yêu cầu thành công trước khi phân trang, vẫn giữ cảnh báo và nhật ký gốc', async () => {
+    const requestLog = {
+      actor: { fullName: 'Quản lý' }, action: AUDIT_ACTIONS.API_MUTATION,
+      target: { model: 'ApiRequest', code: 'POST /api/v1/auth/login' }
+    };
+    await AuditLog.create([
+      requestLog,
+      { ...requestLog, status: 'FAILURE', severity: AUDIT_SEVERITY.CRITICAL },
+      { ...requestLog, action: AUDIT_ACTIONS.AUTH_LOGIN_SUCCESS, target: { model: 'User' } }
+    ]);
+    const get = url => request(app).get('/api/v1/audit-logs' + url)
+      .set('Authorization', `Bearer ${superAdminToken}`).expect(200);
+    const page = await get('?view=activity&limit=1');
+    expect(page.body.data.pagination).toMatchObject({ total: 2, totalPages: 2 });
+    const alerts = await get('?view=activity&severity=CRITICAL');
+    expect(alerts.body.data.logs).toHaveLength(1);
+    expect(alerts.body.data.logs[0].status).toBe('FAILURE');
+    expect((await get('/stats?view=activity')).body.data.totalToday).toBe(2);
+    expect((await get('?action=API_MUTATION')).body.data.pagination.total).toBe(2);
+  });
+
   describe('1. Security & RBAC Access Control', () => {
     it('Chặn nhân viên STAFF truy cập API nhật ký kiểm toán với HTTP 403', async () => {
       const res = await request(app)

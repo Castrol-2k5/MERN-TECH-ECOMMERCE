@@ -18,6 +18,12 @@
 
 html {
   scroll-behavior: smooth;
+  /* Hide the browsing caret on static text without disabling text selection. */
+  caret-color: transparent;
+}
+
+:read-write {
+  caret-color: auto;
 }
 
 body {

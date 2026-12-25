@@ -3,7 +3,6 @@ import request from 'supertest';
 import app from '../../src/app.js';
 import { setupTestDB } from '../setup.js';
 import { seedDatabase } from '../../src/scripts/seed.js';
-import { verifySeedIntegrity } from '../../src/scripts/seed/verifySeedIntegrity.js';
 import { PosShift, VOUCHER_TYPES } from '../../src/modules/shifts/posShift.model.js';
 import { WarrantyTicket, WARRANTY_STATUS } from '../../src/modules/warranty/warranty.model.js';
 import { Serial, SERIAL_STATUS } from '../../src/modules/serials/serial.model.js';
@@ -12,9 +11,7 @@ setupTestDB();
 
 describe('Seed Script Smoke Test: 6-Layer Normalized Seed & 16 Invariants', () => {
   test('seedDatabase() chạy không lỗi, đạt chuẩn 16 bất biến và đổ đủ dữ liệu cho POS, Branch Manager, Shipper, Customer & HQ Hub', async () => {
-    await seedDatabase({ connect: false, disconnect: false });
-
-    const integrity = await verifySeedIntegrity();
+    const integrity = await seedDatabase({ connect: false, disconnect: false });
     expect(integrity.passed).toBe(true);
     expect(integrity.checks.length).toBe(16);
 
@@ -65,7 +62,9 @@ describe('Seed Script Smoke Test: 6-Layer Normalized Seed & 16 Invariants', () =
     expect(campaignsRes.status).toBe(200);
     expect(campaignsRes.body.data.campaigns.length).toBeGreaterThanOrEqual(1);
     expect(walletRes.status).toBe(200);
-    expect(walletRes.body.data.balance).toBeGreaterThan(0);
+    expect(walletRes.body.data.balance).toBeGreaterThanOrEqual(650);
+    expect(walletRes.body.data.balance).toBeLessThanOrEqual(800);
+    expect(walletRes.body.data.rewards.map(r => r.pointsCost)).toEqual([100, 200, 500, 1000, 2000]);
     expect(cashflowRes.status).toBe(200);
 
     const [
@@ -226,5 +225,5 @@ describe('Seed Script Smoke Test: 6-Layer Normalized Seed & 16 Invariants', () =
     for (const tk of openTickets) {
       expect(serialStatusMap.get(tk.serialNumber)).toBe(SERIAL_STATUS.WARRANTY);
     }
-  }, 30000);
+  }, 120_000); // Allow for the full catalog, serials and inventory under CI coverage.
 });

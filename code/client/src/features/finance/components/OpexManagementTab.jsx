@@ -1,3 +1,4 @@
+import MoneyInput from '../../../components/common/MoneyInput.jsx';
 import { formatVND } from '../../../utils/formatters.js';
 import { useState, useEffect, useCallback } from 'react';
 import { Receipt, Plus, Trash2, CheckCircle2, Clock, XCircle, RefreshCw } from 'lucide-react';
@@ -171,12 +172,11 @@ export const OpexManagementTab = ({ branches = [], authUser }) => {
                 <option value="MAINTENANCE">Sửa chữa &amp; Bảo trì</option>
                 <option value="OTHER">Chi phí khác</option>
               </select>
-              <input
-                type="number"
+              <MoneyInput
                 min="1000"
                 required
                 value={item.amount}
-                onChange={(e) => updateItem(idx, 'amount', e.target.value)}
+                onValueChange={(raw) => updateItem(idx, 'amount', raw)}
                 placeholder="Số tiền (₫)"
                 className="rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-2 text-xs text-white"
               />

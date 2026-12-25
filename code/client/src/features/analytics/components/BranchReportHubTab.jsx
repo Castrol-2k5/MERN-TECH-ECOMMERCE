@@ -1,3 +1,4 @@
+import MoneyInput from '../../../components/common/MoneyInput.jsx';
 import { useState, useEffect, useCallback } from 'react';
 import { useSelector } from 'react-redux';
 import {
@@ -381,7 +382,7 @@ export const BranchReportHubTab = ({ branchId = '', branchLabel = 'Chi nhánh' }
                 <select required value={item.category} onChange={(e) => updateOpexItem(index, 'category', e.target.value)} className="rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-2 text-xs text-white">
                   <option value="RENT">Thuê mặt bằng</option><option value="UTILITIES">Điện / Nước / Internet</option><option value="PAYROLL">Quỹ lương cố định</option><option value="MARKETING">Marketing chi nhánh</option><option value="MAINTENANCE">Sửa chữa &amp; Bảo trì</option><option value="OTHER">Chi phí khác</option>
                 </select>
-                <input type="number" min="1000" required value={item.amount} onChange={(e) => updateOpexItem(index, 'amount', e.target.value)} placeholder="Số tiền (₫)" className="rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-2 text-xs text-white" />
+                <MoneyInput min="1000" required value={item.amount} onValueChange={(raw) => updateOpexItem(index, 'amount', raw)} placeholder="Số tiền (₫)" className="rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-2 text-xs text-white" />
                 <input required minLength="2" maxLength="400" value={item.description} onChange={(e) => updateOpexItem(index, 'description', e.target.value)} placeholder="Diễn giải / chứng từ khoản chi" className="rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-2 text-xs text-white" />
                 <button type="button" disabled={opexForm.items.length === 1} onClick={() => removeOpexItem(index)} className="rounded-lg border border-slate-700 px-3 py-2 text-xs text-slate-300 disabled:opacity-40">Xóa dòng</button>
               </div>

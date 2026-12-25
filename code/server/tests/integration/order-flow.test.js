@@ -1171,7 +1171,7 @@ describe('Order & POS Checkout Module Integration Tests', () => {
       expect(res.body.errorCode).toBe('SHIFT_NOT_OPEN');
     });
 
-    test('Hoàn tiền ròng > 5.000.000đ trên POS bởi STAFF -> 202 approvalPending, Manager duyệt -> tự thực thi RETURNED', async () => {
+    test.each([['CASH', 'CASH'], ['BANK_TRANSFER', 'TRANSFER']])('Hoàn tiền ròng > 5.000.000đ trên POS qua %s giữ đúng phương thức sau khi duyệt', async (paymentMethod, refundMethod) => {
       const highRetSerial = await Serial.create({
         serialNumber: 'SR-HIGH-RET-001',
         productId: productIpad._id,
@@ -1213,7 +1213,7 @@ describe('Order & POS Checkout Module Integration Tests', () => {
             }
           ],
           newItems: [],
-          paymentMethod: PAYMENT_METHODS.CASH,
+          paymentMethod,
           reason: 'Khách trả lại toàn bộ máy > 5tr tại POS'
         });
 
@@ -1231,6 +1231,7 @@ describe('Order & POS Checkout Module Integration Tests', () => {
 
       const updatedOrig = await Order.findById(origOrd._id);
       expect(updatedOrig.orderStatus).toBe(ORDER_STATUS.RETURNED);
+      expect(updatedOrig.returnHistory.at(-1).refundMethod).toBe(refundMethod);
       const serialAfter = await Serial.findOne({ serialNumber: highRetSerial.serialNumber });
       expect(serialAfter.status).toBe(SERIAL_STATUS.IN_STOCK);
     });

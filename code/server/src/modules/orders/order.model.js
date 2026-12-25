@@ -180,6 +180,17 @@ const orderSchema = new Schema(
         code: String,
         trigger: String,
         revision: Number,
+        // amount includes the reward so line refunds never count it as a manual discount.
+        reward: {
+          type: new Schema({
+            promotionId: { type: Schema.Types.ObjectId, required: true },
+            name: String,
+            code: String,
+            trigger: String,
+            revision: Number,
+            amount: { type: Number, required: true, min: 1 }
+          }, { _id: false })
+        },
         amount: { type: Number, required: true, min: 0 }
       }, { _id: false }),
       default: null

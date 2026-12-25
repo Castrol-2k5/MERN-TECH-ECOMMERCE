@@ -1,3 +1,4 @@
+import MoneyInput from '../../components/common/MoneyInput.jsx';
 import OnlineWarrantyRequests from '../../features/warranty/components/OnlineWarrantyRequests.jsx';
 import SendToTechnicianModal from '../../features/warranty/components/SendToTechnicianModal.jsx';
 import ApproveQuoteModal from '../../features/warranty/components/ApproveQuoteModal.jsx';
@@ -1235,12 +1236,11 @@ export const WarrantyReceptionPage = () => {
                     <label className="text-xs font-semibold text-slate-300 block mb-1">
                       Giá linh kiện (₫):
                     </label>
-                    <input
-                      type="number"
+                    <MoneyInput
                       min="0"
                       step="10000"
                       value={partsCost}
-                      onChange={(e) => setPartsCost(Number(e.target.value))}
+                      onValueChange={(raw) => setPartsCost(Number(raw))}
                       className="w-full px-3 py-1.5 bg-slate-900 border border-slate-700 rounded-xl text-xs font-mono text-slate-200 focus:outline-none"
                     />
                   </div>
@@ -1248,12 +1248,11 @@ export const WarrantyReceptionPage = () => {
                     <label className="text-xs font-semibold text-slate-300 block mb-1">
                       Tiền công dịch vụ (₫):
                     </label>
-                    <input
-                      type="number"
+                    <MoneyInput
                       min="0"
                       step="10000"
                       value={laborCost}
-                      onChange={(e) => setLaborCost(Number(e.target.value))}
+                      onValueChange={(raw) => setLaborCost(Number(raw))}
                       className="w-full px-3 py-1.5 bg-slate-900 border border-slate-700 rounded-xl text-xs font-mono text-slate-200 focus:outline-none"
                     />
                   </div>
