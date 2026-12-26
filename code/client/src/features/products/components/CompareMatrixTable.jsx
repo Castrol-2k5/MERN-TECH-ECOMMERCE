@@ -150,16 +150,16 @@ export const CompareMatrixTable = ({ onAddProductClick }) => {
           </label>
         </div>
 
-        <div className="text-xs text-slate-500 font-medium">
+        <div className="text-xs text-slate-500 font-medium tabular-nums">
           Đang so sánh <strong className="text-blue-600">{products.length}</strong> / 4 thiết bị
         </div>
       </div>
 
-      <div className="overflow-x-auto rounded-3xl border border-slate-200 bg-white shadow-xs">
+      <div className="overflow-x-auto scrollbar-thin rounded-3xl border border-slate-200 bg-white shadow-xs">
         <table className="w-full border-collapse text-left text-xs min-w-[750px]">
           <thead>
             <tr className="border-b border-slate-200 divide-x divide-slate-100 bg-slate-50/50">
-              <th className="p-4 w-48 font-black text-slate-400 uppercase tracking-wider text-[11px] align-top">
+              <th className="sticky left-0 z-10 bg-slate-50 p-4 w-48 font-black text-slate-500 uppercase tracking-wider text-xs align-top">
                 Thông số so sánh
               </th>
 
@@ -168,7 +168,7 @@ export const CompareMatrixTable = ({ onAddProductClick }) => {
                   <div className="flex flex-col gap-3 relative group">
                     <button
                       onClick={() => dispatch(removeFromCompare(product._id || product.id))}
-                      className="absolute -top-1 -right-1 p-1 rounded-lg bg-slate-100 hover:bg-red-50 text-slate-400 hover:text-red-600 transition-colors"
+                      className="absolute -top-1 -right-1 p-1 rounded-lg bg-slate-100 hover:bg-rose-50 text-slate-400 hover:text-rose-600 transition-colors cursor-pointer"
                       title="Bỏ so sánh"
                     >
                       <X className="w-3.5 h-3.5" />
@@ -187,7 +187,7 @@ export const CompareMatrixTable = ({ onAddProductClick }) => {
                       </h4>
                     </Link>
 
-                    <div className="text-base font-extrabold text-blue-600">
+                    <div className="text-base font-extrabold text-blue-600 tabular-nums">
                       {formatPrice(product.price)}
                     </div>
 
@@ -237,11 +237,11 @@ export const CompareMatrixTable = ({ onAddProductClick }) => {
                       rowHighlight ? 'bg-amber-50/50' : 'hover:bg-slate-50/50'
                     }`}
                   >
-                    <td className="p-4 font-bold text-slate-700 bg-slate-50/30">
-                      <div className="flex items-center justify-between">
+                    <td className="sticky left-0 z-10 p-4 font-bold text-slate-700 bg-slate-50">
+                      <div className="flex items-center justify-between gap-2">
                         <span>{attr.label}</span>
                         {rowHighlight && (
-                          <span className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-amber-200 text-amber-900">
+                          <span className="px-1.5 py-0.5 rounded text-xs font-bold bg-amber-200 text-amber-900 whitespace-nowrap shrink-0">
                             Khác biệt
                           </span>
                         )}

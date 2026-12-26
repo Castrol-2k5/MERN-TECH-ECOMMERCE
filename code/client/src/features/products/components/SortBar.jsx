@@ -35,8 +35,8 @@ export const SortBar = ({
       </div>
 
       <div className="flex items-center gap-3">
-        <span className="text-xs text-slate-400 font-medium">
-          <strong className="text-slate-700 font-bold">{totalResults}</strong> kết quả phù hợp
+        <span className="text-xs text-slate-500 font-medium">
+          <strong className="text-slate-700 font-bold tabular-nums">{totalResults}</strong> kết quả phù hợp
         </span>
 
         <div className="flex items-center gap-1 bg-slate-100 p-1 rounded-xl">

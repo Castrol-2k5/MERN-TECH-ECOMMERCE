@@ -36,7 +36,7 @@ export const ResetPasswordPage = () => {
     if (/[A-Z]/.test(newPassword) || /[a-z]/.test(newPassword)) score += 1;
     if (/[0-9]/.test(newPassword)) score += 1;
 
-    if (score <= 2) return { score: 1, label: 'Yếu', color: 'bg-red-500' };
+    if (score <= 2) return { score: 1, label: 'Yếu', color: 'bg-rose-500' };
     if (score <= 3) return { score: 2, label: 'Trung bình', color: 'bg-amber-500' };
     return { score: 3, label: 'Mạnh', color: 'bg-emerald-500' };
   }, [newPassword]);
@@ -120,7 +120,7 @@ export const ResetPasswordPage = () => {
           ) : (
             <form onSubmit={handleSubmit} className="space-y-4">
               {error && (
-                <div className="p-4 rounded-2xl bg-red-50 border border-red-200/80 text-red-700 text-xs flex items-start gap-3 animate-fade-in">
+                <div className="p-4 rounded-2xl bg-rose-50 border border-rose-200 text-rose-700 text-xs flex items-start gap-3 animate-fade-in">
                   <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
                   <div className="leading-relaxed">{error}</div>
                 </div>
@@ -166,6 +166,7 @@ export const ResetPasswordPage = () => {
                   <button
                     type="button"
                     onClick={() => setShowPassword(!showPassword)}
+                    aria-label={showPassword ? 'Ẩn mật khẩu' : 'Hiện mật khẩu'}
                     className="absolute inset-y-0 right-0 pr-3 flex items-center text-slate-400 hover:text-slate-600 cursor-pointer"
                   >
                     {showPassword ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
@@ -193,6 +194,7 @@ export const ResetPasswordPage = () => {
                   <button
                     type="button"
                     onClick={() => setShowConfirmPassword(!showConfirmPassword)}
+                    aria-label={showConfirmPassword ? 'Ẩn mật khẩu xác nhận' : 'Hiện mật khẩu xác nhận'}
                     className="absolute inset-y-0 right-0 pr-3 flex items-center text-slate-400 hover:text-slate-600 cursor-pointer"
                   >
                     {showConfirmPassword ? (
@@ -207,7 +209,7 @@ export const ResetPasswordPage = () => {
               {/* Strength Meter */}
               {newPassword && (
                 <div className="space-y-1 pt-0.5">
-                  <div className="flex items-center justify-between text-[11px]">
+                  <div className="flex items-center justify-between text-xs">
                     <span className="text-slate-500">Độ mạnh mật khẩu:</span>
                     <span className="font-bold text-slate-700">{passwordStrength.label}</span>
                   </div>

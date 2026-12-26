@@ -31,6 +31,10 @@ import { orderService } from '../../features/orders/services/orderService.js';
 import complaintService from '../../features/complaints/services/complaintService.js';
 import CustomerSupportModal from '../../features/complaints/components/CustomerSupportModal.jsx';
 import Toast from '../../components/common/Toast.jsx';
+import Modal from '../../components/common/Modal.jsx';
+import StatusBadge from '../../components/common/StatusBadge.jsx';
+import EmptyState from '../../components/common/EmptyState.jsx';
+import DataTablePagination from '../../components/common/DataTablePagination.jsx';
 import axiosClient from '../../services/axiosClient.js';
 import { setCredentials, logout } from '../../store/slices/authSlice.js';
 import { clearCart } from '../../store/slices/cartSlice.js';
@@ -48,11 +52,12 @@ export const ProfilePage = () => {
   const [deviceSearch, setDeviceSearch] = useState('');
   const [deviceStatusFilter, setDeviceStatusFilter] = useState('ALL');
   const [devicePage, setDevicePage] = useState(1);
+  const [devicePageSize, setDevicePageSize] = useState(5);
   const [reqSearch, setReqSearch] = useState('');
   const [reqStatusFilter, setReqStatusFilter] = useState('ALL');
   const [reqTypeFilter, setReqTypeFilter] = useState('ALL');
   const [reqPage, setReqPage] = useState(1);
-  const ITEMS_PER_PAGE = 5;
+  const [reqPageSize, setReqPageSize] = useState(5);
   const accessToken = useSelector((state) => state.auth?.accessToken);
 
   const [activeTab, setActiveTab] = useState('PROFILE'); // 'PROFILE' | 'ADDRESSES' | 'WARRANTY'
@@ -106,12 +111,12 @@ export const ProfilePage = () => {
     });
   }, [devices, deviceSearch, deviceStatusFilter]);
 
-  const deviceTotalPages = Math.max(1, Math.ceil(filteredDevices.length / ITEMS_PER_PAGE));
+  const deviceTotalPages = Math.max(1, Math.ceil(filteredDevices.length / devicePageSize));
   const pagedDevices = useMemo(() => {
     const safePage = Math.min(devicePage, deviceTotalPages);
-    const start = (safePage - 1) * ITEMS_PER_PAGE;
-    return filteredDevices.slice(start, start + ITEMS_PER_PAGE);
-  }, [filteredDevices, devicePage, deviceTotalPages]);
+    const start = (safePage - 1) * devicePageSize;
+    return filteredDevices.slice(start, start + devicePageSize);
+  }, [filteredDevices, devicePage, devicePageSize, deviceTotalPages]);
 
   const filteredSupportRequests = useMemo(() => {
     const q = reqSearch.trim().toLowerCase();
@@ -128,12 +133,12 @@ export const ProfilePage = () => {
     });
   }, [supportRequests, reqSearch, reqStatusFilter, reqTypeFilter]);
 
-  const reqTotalPages = Math.max(1, Math.ceil(filteredSupportRequests.length / ITEMS_PER_PAGE));
+  const reqTotalPages = Math.max(1, Math.ceil(filteredSupportRequests.length / reqPageSize));
   const pagedSupportRequests = useMemo(() => {
     const safePage = Math.min(reqPage, reqTotalPages);
-    const start = (safePage - 1) * ITEMS_PER_PAGE;
-    return filteredSupportRequests.slice(start, start + ITEMS_PER_PAGE);
-  }, [filteredSupportRequests, reqPage, reqTotalPages]);
+    const start = (safePage - 1) * reqPageSize;
+    return filteredSupportRequests.slice(start, start + reqPageSize);
+  }, [filteredSupportRequests, reqPage, reqPageSize, reqTotalPages]);
   const [supportModal, setSupportModal] = useState({
     open: false,
     orderCode: '',
@@ -451,7 +456,7 @@ export const ProfilePage = () => {
   return (
     <div className="container mx-auto px-4 py-8 max-w-6xl">
       {/* Breadcrumb Navigation */}
-      <nav className="text-xs text-slate-400 mb-6 flex items-center gap-2">
+      <nav className="text-xs text-slate-500 mb-6 flex items-center gap-2">
         <Link to="/" className="hover:text-blue-600 transition-colors">
           Trang chủ
         </Link>
@@ -460,7 +465,7 @@ export const ProfilePage = () => {
       </nav>
 
       {/* Top Banner & User Profile Hero */}
-      <div className="bg-gradient-to-r from-slate-900 via-blue-950 to-slate-900 rounded-3xl p-6 sm:p-8 text-white shadow-xl mb-8 flex flex-col sm:flex-row sm:items-center justify-between gap-6 border border-slate-800">
+      <div className="bg-gradient-to-r from-slate-950 via-blue-950 to-slate-900 rounded-3xl p-6 sm:p-8 text-white shadow-xl mb-8 flex flex-col sm:flex-row sm:items-center justify-between gap-6 border border-slate-800">
         <div className="flex items-center gap-4">
           <div className="w-16 h-16 sm:w-20 sm:h-20 rounded-2xl bg-gradient-to-br from-blue-500 to-indigo-600 flex items-center justify-center text-white text-2xl font-black shadow-lg shadow-blue-500/25 border-2 border-white/20 shrink-0">
             {fullName
@@ -473,20 +478,20 @@ export const ProfilePage = () => {
               : 'KH'}
           </div>
           <div>
-            <div className="flex items-center gap-2.5">
+            <div className="flex flex-wrap items-center gap-2.5">
               <h1 className="text-xl sm:text-2xl font-black tracking-tight">{fullName || 'Khách hàng'}</h1>
-              <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-amber-400/20 text-amber-300 border border-amber-400/30">
+              <span className="px-2.5 py-0.5 rounded-full text-xs font-bold bg-amber-400/20 text-amber-300 border border-amber-400/30 whitespace-nowrap">
                 Thành viên TechOne VIP
               </span>
             </div>
-            <p className="text-xs text-slate-300 mt-1 flex items-center gap-2">
+            <p className="text-xs text-slate-300 mt-1 flex flex-wrap items-center gap-2">
               <Mail className="w-3.5 h-3.5 text-blue-400" />
               <span>{email}</span>
               {phone && (
                 <>
                   <span>•</span>
                   <Phone className="w-3.5 h-3.5 text-emerald-400" />
-                  <span>{phone}</span>
+                  <span className="tabular-nums">{phone}</span>
                 </>
               )}
             </p>
@@ -549,7 +554,7 @@ export const ProfilePage = () => {
               <span>Sổ địa chỉ giao hàng</span>
             </div>
             <span
-              className={`text-[10px] px-2 py-0.5 rounded-full font-bold ${
+              className={`text-xs px-2 py-0.5 rounded-full font-bold tabular-nums whitespace-nowrap ${
                 activeTab === 'ADDRESSES' ? 'bg-white/20 text-white' : 'bg-slate-100 text-slate-600'
               }`}
             >
@@ -668,7 +673,7 @@ export const ProfilePage = () => {
 
                 <form onSubmit={handleChangePassword} className="space-y-4 max-w-lg">
                   <div>
-                    <label className="block text-xs font-bold text-slate-700 mb-1.5 flex items-center gap-1.5">
+                    <label className="flex items-center gap-1.5 text-xs font-bold text-slate-700 mb-1.5">
                       <Lock className="w-3.5 h-3.5 text-slate-400" />
                       <span>Mật khẩu hiện tại <span className="text-rose-500">*</span></span>
                     </label>
@@ -733,60 +738,55 @@ export const ProfilePage = () => {
                 </form>
               </div>
 
-              {logoutAllOpen && (
-                <div
-                  className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4"
-                  onClick={() => !logoutAllLoading && setLogoutAllOpen(false)}
-                >
-                  <div
-                    onClick={(e) => e.stopPropagation()}
-                    className="w-full max-w-md bg-white rounded-3xl border border-slate-200 p-6 shadow-2xl space-y-4"
-                  >
-                    <div className="flex items-start gap-3">
-                      <div className="w-10 h-10 rounded-2xl bg-rose-50 text-rose-600 flex items-center justify-center shrink-0">
-                        <LogOut className="w-5 h-5" />
-                      </div>
-                      <div>
-                        <h3 className="text-sm font-bold text-slate-900">Đăng xuất khỏi tất cả thiết bị?</h3>
-                        <p className="text-xs text-slate-500 mt-1 leading-relaxed">
-                          Toàn bộ phiên đăng nhập trên các trình duyệt và thiết bị khác sẽ bị thu hồi ngay lập tức. Bạn sẽ cần đăng nhập lại.
-                        </p>
-                      </div>
-                    </div>
-                    <div className="flex justify-end gap-2 pt-1">
-                      <button
-                        type="button"
-                        disabled={logoutAllLoading}
-                        onClick={() => setLogoutAllOpen(false)}
-                        className="px-4 py-2 rounded-xl border border-slate-200 text-xs font-bold text-slate-600 hover:bg-slate-50 cursor-pointer"
-                      >
-                        Hủy
-                      </button>
-                      <button
-                        type="button"
-                        disabled={logoutAllLoading}
-                        onClick={async () => {
-                          setLogoutAllLoading(true);
-                          try {
-                            await axiosClient.post('/auth/logout-all');
-                          } catch {
-                            // still clear local state
-                          } finally {
-                            dispatch(clearCart());
-                            dispatch(logout());
-                            setLogoutAllLoading(false);
-                            setLogoutAllOpen(false);
-                            navigate('/login', { replace: true });
-                          }
-                        }}
-                        className="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs font-bold cursor-pointer disabled:opacity-50"
-                      >
-                        {logoutAllLoading ? 'Đang xử lý...' : 'Xác nhận đăng xuất'}
-                      </button>
-                    </div>
+              <Modal
+                isOpen={logoutAllOpen}
+                onClose={() => !logoutAllLoading && setLogoutAllOpen(false)}
+                theme="light"
+                size="sm"
+                title="Đăng xuất khỏi tất cả thiết bị?"
+                footer={
+                  <div className="flex justify-end gap-2 w-full">
+                    <button
+                      type="button"
+                      disabled={logoutAllLoading}
+                      onClick={() => setLogoutAllOpen(false)}
+                      className="px-4 py-2 rounded-xl border border-slate-200 text-xs font-bold text-slate-600 hover:bg-slate-100 cursor-pointer"
+                    >
+                      Hủy
+                    </button>
+                    <button
+                      type="button"
+                      disabled={logoutAllLoading}
+                      onClick={async () => {
+                        setLogoutAllLoading(true);
+                        try {
+                          await axiosClient.post('/auth/logout-all');
+                        } catch {
+                          // still clear local state
+                        } finally {
+                          dispatch(clearCart());
+                          dispatch(logout());
+                          setLogoutAllLoading(false);
+                          setLogoutAllOpen(false);
+                          navigate('/login', { replace: true });
+                        }
+                      }}
+                      className="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs font-bold cursor-pointer disabled:opacity-50"
+                    >
+                      {logoutAllLoading ? 'Đang xử lý...' : 'Xác nhận đăng xuất'}
+                    </button>
                   </div>
+                }
+              >
+                <div className="flex items-start gap-3">
+                  <div className="w-10 h-10 rounded-2xl bg-rose-50 text-rose-600 flex items-center justify-center shrink-0">
+                    <LogOut className="w-5 h-5" />
+                  </div>
+                  <p className="text-xs text-slate-600 leading-relaxed">
+                    Toàn bộ phiên đăng nhập trên các trình duyệt và thiết bị khác sẽ bị thu hồi ngay lập tức. Bạn sẽ cần đăng nhập lại.
+                  </p>
                 </div>
-              )}
+              </Modal>
             </div>
           )}
 
@@ -811,22 +811,14 @@ export const ProfilePage = () => {
               </div>
 
               {addresses.length === 0 ? (
-                <div className="py-12 text-center space-y-3">
-                  <div className="w-12 h-12 rounded-2xl bg-blue-50 text-blue-600 flex items-center justify-center mx-auto">
-                    <MapPin className="w-6 h-6" />
-                  </div>
-                  <h4 className="font-bold text-sm text-slate-800">Chưa có địa chỉ nào được lưu</h4>
-                  <p className="text-xs text-slate-400 max-w-sm mx-auto">
-                    Hãy lưu địa chỉ nhà riêng hoặc nơi làm việc để thanh toán nhanh hơn và tự động gợi ý chi nhánh gần bạn.
-                  </p>
-                  <button
-                    type="button"
-                    onClick={openAddAddressModal}
-                    className="px-4 py-2 bg-blue-600 text-white text-xs font-bold rounded-xl cursor-pointer"
-                  >
-                    Thêm địa chỉ ngay
-                  </button>
-                </div>
+                <EmptyState
+                  theme="light"
+                  icon={MapPin}
+                  title="Chưa có địa chỉ nào được lưu"
+                  description="Hãy lưu địa chỉ nhà riêng hoặc nơi làm việc để thanh toán nhanh hơn và tự động gợi ý chi nhánh gần bạn."
+                  actionLabel="Thêm địa chỉ ngay"
+                  onAction={openAddAddressModal}
+                />
               ) : (
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                   {addresses.map((addr, index) => (
@@ -851,14 +843,14 @@ export const ProfilePage = () => {
                             </span>
                           </div>
                           {addr.isDefault ? (
-                            <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-blue-100 text-blue-700 border border-blue-200 flex items-center gap-1">
+                            <span className="text-xs font-bold px-2 py-0.5 rounded-full bg-blue-100 text-blue-700 border border-blue-200 flex items-center gap-1 whitespace-nowrap">
                               <Check className="w-3 h-3" /> Mặc định
                             </span>
                           ) : (
                             <button
                               type="button"
                               onClick={() => handleSetDefaultAddress(index)}
-                              className="text-[11px] text-blue-600 hover:text-blue-700 font-semibold cursor-pointer"
+                              className="text-xs text-blue-600 hover:text-blue-700 font-semibold cursor-pointer whitespace-nowrap"
                             >
                               Đặt làm mặc định
                             </button>
@@ -866,7 +858,7 @@ export const ProfilePage = () => {
                         </div>
 
                         <div className="text-xs text-slate-800 font-semibold">
-                          {addr.recipientName || fullName} • <span className="text-slate-500 font-normal">{addr.phone || phone}</span>
+                          {addr.recipientName || fullName} • <span className="text-slate-500 font-normal tabular-nums">{addr.phone || phone}</span>
                         </div>
 
                         <p className="text-xs text-slate-600 leading-relaxed font-normal">
@@ -942,20 +934,17 @@ export const ProfilePage = () => {
               </div>
 
               {devicesLoading ? (
-                <div className="py-12 text-center text-xs text-slate-400 flex items-center justify-center gap-2">
+                <div className="py-12 text-center text-xs text-slate-500 flex items-center justify-center gap-2">
                   <Loader2 className="w-4 h-4 animate-spin text-blue-600" />
                   <span>Đang tải thông tin thiết bị và bảo hành...</span>
                 </div>
               ) : devices.length === 0 ? (
-                <div className="py-12 text-center space-y-3">
-                  <div className="w-12 h-12 rounded-2xl bg-slate-100 text-slate-400 flex items-center justify-center mx-auto">
-                    <Laptop className="w-6 h-6" />
-                  </div>
-                  <h4 className="font-bold text-sm text-slate-800">Chưa ghi nhận thiết bị nào</h4>
-                  <p className="text-xs text-slate-400 max-w-sm mx-auto">
-                    Khi bạn hoàn tất đơn hàng mua máy (online hoặc tại showroom), mã Serial/IMEI và phiếu bảo hành điện tử sẽ tự động xuất hiện tại đây.
-                  </p>
-                </div>
+                <EmptyState
+                  theme="light"
+                  icon={Laptop}
+                  title="Chưa ghi nhận thiết bị nào"
+                  description="Khi bạn hoàn tất đơn hàng mua máy (online hoặc tại showroom), mã Serial/IMEI và phiếu bảo hành điện tử sẽ tự động xuất hiện tại đây."
+                />
               ) : (
                 <div className="space-y-3.5">
                   <div className="flex flex-col sm:flex-row gap-2.5 pb-1">
@@ -1005,7 +994,7 @@ export const ProfilePage = () => {
                           <div className="flex flex-wrap items-center gap-2">
                             <h4 className="font-bold text-xs text-slate-900">{device.productName}</h4>
                             <span
-                              className={`text-[10px] font-bold px-2 py-0.5 rounded-full border ${
+                              className={`text-xs font-bold px-2 py-0.5 rounded-full border whitespace-nowrap ${
                                 !device.isActivated
                                   ? 'bg-amber-50 text-amber-700 border-amber-200'
                                   : device.isExpired
@@ -1021,7 +1010,7 @@ export const ProfilePage = () => {
                             </span>
                           </div>
 
-                          <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] text-slate-500">
+                          <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-slate-500">
                             <span>
                               Số Serial/IMEI: <strong className="font-mono text-slate-800 select-all">{device.serialNumber}</strong>
                             </span>
@@ -1031,7 +1020,7 @@ export const ProfilePage = () => {
                             <span>Điểm mua: {device.branchName}</span>
                           </div>
 
-                          <div className="flex items-center gap-1.5 text-[11px] text-slate-400 pt-0.5">
+                          <div className="flex items-center gap-1.5 text-xs text-slate-500 pt-0.5 tabular-nums">
                             <Calendar className="w-3.5 h-3.5 text-slate-400" />
                             {device.isActivated ? (
                               <span>
@@ -1076,32 +1065,21 @@ export const ProfilePage = () => {
                     ))
                   )}
 
-                  {filteredDevices.length > ITEMS_PER_PAGE && (
-                    <div className="flex items-center justify-between pt-2 text-xs text-slate-500">
-                      <span>
-                        Hiển thị {pagedDevices.length} / {filteredDevices.length} thiết bị
-                      </span>
-                      <div className="flex items-center gap-1.5">
-                        <button
-                          type="button"
-                          disabled={devicePage <= 1}
-                          onClick={() => setDevicePage((p) => Math.max(1, p - 1))}
-                          className="px-3 py-1 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 disabled:opacity-40 font-semibold cursor-pointer"
-                        >
-                          Trước
-                        </button>
-                        <span className="px-2 font-bold text-slate-700">
-                          Trang {Math.min(devicePage, deviceTotalPages)}/{deviceTotalPages}
-                        </span>
-                        <button
-                          type="button"
-                          disabled={devicePage >= deviceTotalPages}
-                          onClick={() => setDevicePage((p) => Math.min(deviceTotalPages, p + 1))}
-                          className="px-3 py-1 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 disabled:opacity-40 font-semibold cursor-pointer"
-                        >
-                          Sau
-                        </button>
-                      </div>
+                  {filteredDevices.length > devicePageSize && (
+                    <div className="rounded-2xl border border-slate-200 overflow-hidden">
+                      <DataTablePagination
+                        variant="light"
+                        currentPage={Math.min(devicePage, deviceTotalPages)}
+                        pageSize={devicePageSize}
+                        totalItems={filteredDevices.length}
+                        onPageChange={setDevicePage}
+                        onPageSizeChange={(size) => {
+                          setDevicePageSize(size);
+                          setDevicePage(1);
+                        }}
+                        pageSizeOptions={[5, 10, 20]}
+                        itemLabel="thiết bị"
+                      />
                     </div>
                   )}
                 </div>
@@ -1182,7 +1160,7 @@ export const ProfilePage = () => {
                             <span className="font-mono font-bold text-blue-600">
                               {reqItem.complaintCode}
                             </span>
-                            <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-200/80 text-slate-700">
+                            <span className="px-2 py-0.5 rounded-full text-xs font-bold bg-slate-200/80 text-slate-700 whitespace-nowrap">
                               {reqItem.requestType === 'WARRANTY_REQUEST'
                                 ? 'Bảo hành thiết bị'
                                 : reqItem.requestType === 'RETURN_REQUEST'
@@ -1190,39 +1168,21 @@ export const ProfilePage = () => {
                                 : 'Khiếu nại dịch vụ'}
                             </span>
                             {reqItem.serialNumber && (
-                              <span className="font-mono text-[11px] text-purple-700 bg-purple-50 border border-purple-200 px-2 py-0.5 rounded-md">
+                              <span className="font-mono text-xs text-purple-700 bg-purple-50 border border-purple-200 px-2 py-0.5 rounded-md whitespace-nowrap">
                                 SN: {reqItem.serialNumber}
                               </span>
                             )}
                             {reqItem.orderCode && (
-                              <span className="font-mono text-[11px] text-slate-500">
+                              <span className="font-mono text-xs text-slate-500">
                                 Đơn: {reqItem.orderCode}
                               </span>
                             )}
                           </div>
-                          <span
-                            className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold ${
-                              reqItem.status === 'RESOLVED' || reqItem.status === 'CLOSED'
-                                ? 'bg-emerald-100 text-emerald-800'
-                                : reqItem.status === 'INVESTIGATING'
-                                ? 'bg-blue-100 text-blue-800'
-                                : 'bg-amber-100 text-amber-800'
-                            }`}
-                          >
-                            {reqItem.status === 'OPEN'
-                              ? 'Chờ tiếp nhận'
-                              : reqItem.status === 'INVESTIGATING'
-                              ? 'Đang xử lý'
-                              : reqItem.status === 'RESOLVED'
-                              ? 'Đã giải quyết'
-                              : reqItem.status === 'CLOSED'
-                              ? 'Đã đóng'
-                              : reqItem.status}
-                          </span>
+                          <StatusBadge domain="complaint" status={reqItem.status} theme="light" />
                         </div>
                         <p className="text-slate-700">{reqItem.description}</p>
                         {reqItem.branchId?.name && (
-                          <p className="text-[11px] text-slate-500">
+                          <p className="text-xs text-slate-500">
                             Chi nhánh tiếp nhận: <strong>{reqItem.branchId.name}</strong>
                           </p>
                         )}
@@ -1236,32 +1196,21 @@ export const ProfilePage = () => {
                       ))
                     )}
 
-                    {filteredSupportRequests.length > ITEMS_PER_PAGE && (
-                      <div className="flex items-center justify-between pt-2 text-xs text-slate-500">
-                        <span>
-                          Hiển thị {pagedSupportRequests.length} / {filteredSupportRequests.length} yêu cầu
-                        </span>
-                        <div className="flex items-center gap-1.5">
-                          <button
-                            type="button"
-                            disabled={reqPage <= 1}
-                            onClick={() => setReqPage((p) => Math.max(1, p - 1))}
-                            className="px-3 py-1 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 disabled:opacity-40 font-semibold cursor-pointer"
-                          >
-                            Trước
-                          </button>
-                          <span className="px-2 font-bold text-slate-700">
-                            Trang {Math.min(reqPage, reqTotalPages)}/{reqTotalPages}
-                          </span>
-                          <button
-                            type="button"
-                            disabled={reqPage >= reqTotalPages}
-                            onClick={() => setReqPage((p) => Math.min(reqTotalPages, p + 1))}
-                            className="px-3 py-1 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 disabled:opacity-40 font-semibold cursor-pointer"
-                          >
-                            Sau
-                          </button>
-                        </div>
+                    {filteredSupportRequests.length > reqPageSize && (
+                      <div className="rounded-2xl border border-slate-200 overflow-hidden">
+                        <DataTablePagination
+                          variant="light"
+                          currentPage={Math.min(reqPage, reqTotalPages)}
+                          pageSize={reqPageSize}
+                          totalItems={filteredSupportRequests.length}
+                          onPageChange={setReqPage}
+                          onPageSizeChange={(size) => {
+                            setReqPageSize(size);
+                            setReqPage(1);
+                          }}
+                          pageSizeOptions={[5, 10, 20]}
+                          itemLabel="yêu cầu"
+                        />
                       </div>
                     )}
                   </div>
@@ -1273,120 +1222,109 @@ export const ProfilePage = () => {
       </div>
 
       {/* Address Form Modal */}
-      {isAddressModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/60 backdrop-blur-xs animate-in fade-in duration-200">
-          <div className="bg-white rounded-3xl shadow-2xl border border-slate-200 w-full max-w-lg p-6 space-y-5">
-            <div className="flex items-center justify-between pb-3 border-b border-slate-100">
-              <h3 className="font-bold text-slate-900 text-sm sm:text-base">
-                {editingAddressIndex !== null ? 'Chỉnh sửa địa chỉ nhận hàng' : 'Thêm địa chỉ nhận hàng mới'}
-              </h3>
-              <button
-                type="button"
-                onClick={() => setIsAddressModalOpen(false)}
-                className="text-slate-400 hover:text-slate-700 text-sm font-bold cursor-pointer"
-              >
-                ✕
-              </button>
-            </div>
-
-            <form onSubmit={handleSaveAddress} className="space-y-4">
-              <div>
-                <label className="block text-xs font-bold text-slate-700 mb-1.5">
-                  Tên gợi nhớ (Nhãn địa chỉ)
-                </label>
-                <div className="grid grid-cols-3 gap-2">
-                  {['Nhà riêng', 'Văn phòng', 'Khác'].map((lbl) => (
-                    <button
-                      key={lbl}
-                      type="button"
-                      onClick={() => setAddressForm({ ...addressForm, label: lbl })}
-                      className={`py-2 px-3 rounded-xl border text-xs font-bold transition-colors cursor-pointer ${
-                        addressForm.label === lbl
-                          ? 'border-blue-600 bg-blue-50 text-blue-700'
-                          : 'border-slate-200 text-slate-600 hover:border-slate-300'
-                      }`}
-                    >
-                      {lbl}
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-                <div>
-                  <label className="block text-xs font-bold text-slate-700 mb-1">
-                    Tên người nhận
-                  </label>
-                  <input
-                    type="text"
-                    value={addressForm.recipientName}
-                    onChange={(e) => setAddressForm({ ...addressForm, recipientName: e.target.value })}
-                    required
-                    placeholder="Nguyễn Văn A"
-                    className="w-full px-3.5 py-2 rounded-xl border border-slate-200 text-xs text-slate-800 font-medium focus:outline-none focus:border-blue-600"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-bold text-slate-700 mb-1">
-                    Số điện thoại
-                  </label>
-                  <input
-                    type="tel"
-                    value={addressForm.phone}
-                    onChange={(e) => setAddressForm({ ...addressForm, phone: e.target.value })}
-                    required
-                    placeholder="0912345678"
-                    className="w-full px-3.5 py-2 rounded-xl border border-slate-200 text-xs text-slate-800 font-medium focus:outline-none focus:border-blue-600"
-                  />
-                </div>
-              </div>
-
-              <div>
-                <label className="block text-xs font-bold text-slate-700 mb-1">
-                  Địa chỉ chi tiết (Số nhà, đường, phường, quận, TP) <span className="text-rose-500">*</span>
-                </label>
-                <textarea
-                  rows={3}
-                  value={addressForm.address}
-                  onChange={(e) => setAddressForm({ ...addressForm, address: e.target.value })}
-                  required
-                  placeholder="Ví dụ: 123 Nguyễn Thị Minh Khai, Phường Bến Thành, Quận 1, TP. Hồ Chí Minh"
-                  className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-xs text-slate-800 font-medium focus:outline-none focus:border-blue-600 leading-relaxed"
-                />
-              </div>
-
-              <label className="flex items-center gap-2 cursor-pointer pt-1">
-                <input
-                  type="checkbox"
-                  checked={addressForm.isDefault}
-                  onChange={(e) => setAddressForm({ ...addressForm, isDefault: e.target.checked })}
-                  className="rounded text-blue-600 focus:ring-blue-500 cursor-pointer"
-                />
-                <span className="text-xs font-semibold text-slate-700">
-                  Đặt làm địa chỉ nhận hàng mặc định
-                </span>
-              </label>
-
-              <div className="pt-3 border-t border-slate-100 flex items-center justify-end gap-2.5">
+      <Modal
+        isOpen={isAddressModalOpen}
+        onClose={() => setIsAddressModalOpen(false)}
+        theme="light"
+        size="md"
+        title={editingAddressIndex !== null ? 'Chỉnh sửa địa chỉ nhận hàng' : 'Thêm địa chỉ nhận hàng mới'}
+      >
+        <form onSubmit={handleSaveAddress} className="space-y-4">
+          <div>
+            <label className="block text-xs font-bold text-slate-700 mb-1.5">
+              Tên gợi nhớ (Nhãn địa chỉ)
+            </label>
+            <div className="grid grid-cols-3 gap-2">
+              {['Nhà riêng', 'Văn phòng', 'Khác'].map((lbl) => (
                 <button
+                  key={lbl}
                   type="button"
-                  onClick={() => setIsAddressModalOpen(false)}
-                  className="px-4 py-2 rounded-xl border border-slate-200 hover:bg-slate-50 text-slate-700 text-xs font-bold cursor-pointer"
+                  onClick={() => setAddressForm({ ...addressForm, label: lbl })}
+                  className={`py-2 px-3 rounded-xl border text-xs font-bold transition-colors cursor-pointer ${
+                    addressForm.label === lbl
+                      ? 'border-blue-600 bg-blue-50 text-blue-700'
+                      : 'border-slate-200 text-slate-600 hover:border-slate-300'
+                  }`}
                 >
-                  Hủy bỏ
+                  {lbl}
                 </button>
-                <button
-                  type="submit"
-                  disabled={saving}
-                  className="px-5 py-2 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-xs font-bold transition-all shadow-md shadow-blue-600/20 cursor-pointer disabled:opacity-50"
-                >
-                  {saving ? 'Đang lưu...' : 'Lưu Địa Chỉ'}
-                </button>
-              </div>
-            </form>
+              ))}
+            </div>
           </div>
-        </div>
-      )}
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+            <div>
+              <label className="block text-xs font-bold text-slate-700 mb-1">
+                Tên người nhận
+              </label>
+              <input
+                type="text"
+                value={addressForm.recipientName}
+                onChange={(e) => setAddressForm({ ...addressForm, recipientName: e.target.value })}
+                required
+                placeholder="Nguyễn Văn A"
+                className="w-full px-3.5 py-2 rounded-xl border border-slate-200 text-xs text-slate-800 font-medium focus:outline-none focus:border-blue-600"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-bold text-slate-700 mb-1">
+                Số điện thoại
+              </label>
+              <input
+                type="tel"
+                value={addressForm.phone}
+                onChange={(e) => setAddressForm({ ...addressForm, phone: e.target.value })}
+                required
+                placeholder="0912345678"
+                className="w-full px-3.5 py-2 rounded-xl border border-slate-200 text-xs text-slate-800 font-medium tabular-nums focus:outline-none focus:border-blue-600"
+              />
+            </div>
+          </div>
+
+          <div>
+            <label className="block text-xs font-bold text-slate-700 mb-1">
+              Địa chỉ chi tiết (Số nhà, đường, phường, quận, TP) <span className="text-rose-500">*</span>
+            </label>
+            <textarea
+              rows={3}
+              value={addressForm.address}
+              onChange={(e) => setAddressForm({ ...addressForm, address: e.target.value })}
+              required
+              placeholder="Ví dụ: 123 Nguyễn Thị Minh Khai, Phường Bến Thành, Quận 1, TP. Hồ Chí Minh"
+              className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-xs text-slate-800 font-medium focus:outline-none focus:border-blue-600 leading-relaxed"
+            />
+          </div>
+
+          <label className="flex items-center gap-2 cursor-pointer pt-1">
+            <input
+              type="checkbox"
+              checked={addressForm.isDefault}
+              onChange={(e) => setAddressForm({ ...addressForm, isDefault: e.target.checked })}
+              className="rounded text-blue-600 focus:ring-blue-500 cursor-pointer"
+            />
+            <span className="text-xs font-semibold text-slate-700">
+              Đặt làm địa chỉ nhận hàng mặc định
+            </span>
+          </label>
+
+          <div className="pt-3 border-t border-slate-100 flex items-center justify-end gap-2.5">
+            <button
+              type="button"
+              onClick={() => setIsAddressModalOpen(false)}
+              className="px-4 py-2 rounded-xl border border-slate-200 hover:bg-slate-50 text-slate-700 text-xs font-bold cursor-pointer"
+            >
+              Hủy bỏ
+            </button>
+            <button
+              type="submit"
+              disabled={saving}
+              className="px-5 py-2 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-xs font-bold transition-all shadow-md shadow-blue-600/20 cursor-pointer disabled:opacity-50"
+            >
+              {saving ? 'Đang lưu...' : 'Lưu Địa Chỉ'}
+            </button>
+          </div>
+        </form>
+      </Modal>
 
       <CustomerSupportModal
         key={`${supportModal.orderCode}-${supportModal.serialNumber}-${supportModal.requestType}-${supportModal.open}`}

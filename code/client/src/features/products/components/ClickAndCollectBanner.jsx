@@ -82,7 +82,7 @@ export const ClickAndCollectBanner = () => {
               <div className="mt-1 space-y-1.5">
                 <div className="flex items-center gap-2 text-xs font-semibold text-amber-200">
                   <CheckCircle2 className="w-4 h-4 shrink-0" />
-                  <span>Tìm thấy {matchedBranches.length} showroom sẵn sàng phục vụ Click &amp; Collect:</span>
+                  <span className="tabular-nums">Tìm thấy {matchedBranches.length} showroom sẵn sàng phục vụ Click &amp; Collect:</span>
                 </div>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                   {matchedBranches.map((b) => (
@@ -103,7 +103,7 @@ export const ClickAndCollectBanner = () => {
                         <MapPin className="w-3.5 h-3.5 text-amber-300 shrink-0" />
                         <span className="truncate">{b.name}</span>
                       </p>
-                      <p className="text-[11px] text-blue-100 truncate mt-0.5">{b.address}</p>
+                      <p className="text-xs text-blue-100 truncate mt-0.5">{b.address}</p>
                     </Link>
                   ))}
                 </div>

@@ -10,7 +10,6 @@ import {
   ShieldCheck,
   Gift,
   Star,
-  CheckCircle2,
   Scale,
   ShoppingCart,
   AlertCircle,
@@ -52,7 +51,6 @@ const ProductContent = ({ slug }) => {
     new URLSearchParams(search).get('tab') === 'reviews' ? 'reviews' : 'specs'
   );
   const [branchChoice, setSelectedBranch] = useState(null);
-  const [toastInfo, setToastInfo] = useState(null);
   const [relatedProducts, setRelatedProducts] = useState([]);
   const [stock, setStockSummary] = useState(null);
   const feedback = useProductReviews(product?._id || product?.id);
@@ -99,11 +97,6 @@ const ProductContent = ({ slug }) => {
       stockSummary.branches.length > 0 &&
       stockSummary.totalStock <= 0);
 
-  const showToast = (title, subtitle) => {
-    setToastInfo({ title, subtitle });
-    setTimeout(() => setToastInfo(null), 3500);
-  };
-
   const handleAddToCartOnly = () => {
     if (!product || !isVariantAvailable || isOutOfStockAllBranches) return;
     const item = createCartItem({
@@ -113,10 +106,6 @@ const ProductContent = ({ slug }) => {
       options: selectedOptions,
     });
     dispatch(addToCart(item));
-    showToast(
-      'Đã thêm sản phẩm vào giỏ hàng!',
-      `${product.name} (${currentSkuCode})`
-    );
   };
 
   const handleBuyNow = () => {
@@ -128,7 +117,7 @@ const ProductContent = ({ slug }) => {
       options: selectedOptions,
       fulfillmentType: 'DELIVERY',
     });
-    dispatch(addToCart(item));
+    dispatch(addToCart({ ...item, silent: true }));
     navigate('/checkout?mode=DELIVERY', { state: { selectedSkuIds: [item.productSkuId] } });
   };
 
@@ -149,7 +138,7 @@ const ProductContent = ({ slug }) => {
       pickupBranch: branchName,
       pickupBranchId: branchId,
     });
-    dispatch(addToCart(item));
+    dispatch(addToCart({ ...item, silent: true }));
     if (effectiveBranch && branchId) {
       try {
         localStorage.setItem(
@@ -224,17 +213,7 @@ const ProductContent = ({ slug }) => {
 
   return (
     <div className="max-w-7xl mx-auto px-4 md:px-12 py-6">
-      {toastInfo && (
-        <div className="fixed bottom-6 right-6 z-50 bg-slate-900 text-white px-5 py-3.5 rounded-2xl shadow-2xl flex items-center gap-3 border border-slate-700 animate-slide-up">
-          <CheckCircle2 className="w-5 h-5 text-emerald-400 shrink-0" />
-          <div className="text-xs">
-            <p className="font-bold">{toastInfo.title}</p>
-            <p className="text-slate-300">{toastInfo.subtitle}</p>
-          </div>
-        </div>
-      )}
-
-      <nav className="text-xs text-slate-400 mb-6 flex items-center gap-1.5">
+      <nav className="text-xs text-slate-500 mb-6 flex items-center gap-1.5">
         <Link to="/" className="hover:text-blue-600 transition-colors">
           Trang chủ
         </Link>
@@ -273,7 +252,7 @@ const ProductContent = ({ slug }) => {
                 setActiveTab('reviews');
                 document.getElementById('product-tabs')?.scrollIntoView();
               }}
-              className="flex items-center gap-1 font-bold text-amber-500 hover:text-amber-600 cursor-pointer"
+              className="flex items-center gap-1 font-bold text-amber-600 hover:text-amber-700 cursor-pointer tabular-nums"
             >
               <Star className="w-4 h-4 fill-amber-400 text-amber-400" />
               <span>
@@ -287,16 +266,16 @@ const ProductContent = ({ slug }) => {
           </div>
 
           <div className="flex flex-wrap items-baseline gap-3 pt-2">
-            <span className="text-3xl sm:text-4xl font-black text-blue-600">
+            <span className="text-3xl sm:text-4xl font-black text-blue-600 tabular-nums">
               {formatPrice(currentPrice)}
             </span>
             {currentOriginalPrice > currentPrice && (
-              <span className="text-base text-slate-400 line-through">
+              <span className="text-base text-slate-400 line-through tabular-nums">
                 {formatPrice(currentOriginalPrice)}
               </span>
             )}
             {currentOriginalPrice > currentPrice && (
-              <span className="px-2.5 py-1 bg-emerald-50 text-emerald-700 text-xs font-bold rounded-lg border border-emerald-200">
+              <span className="px-2.5 py-1 bg-emerald-50 text-emerald-700 text-xs font-bold rounded-lg border border-emerald-200 whitespace-nowrap tabular-nums">
                 Tiết kiệm {formatPrice(currentOriginalPrice - currentPrice)}
               </span>
             )}
@@ -344,21 +323,17 @@ const ProductContent = ({ slug }) => {
 
           {/* Low-stock urgency warning banner */}
           {selectedBranch && selectedBranch.quantity > 0 && selectedBranch.quantity <= 3 ? (
-            <div className="flex items-center gap-2.5 px-4 py-2.5 bg-gradient-to-r from-amber-50 to-orange-50 border border-amber-300/80 rounded-2xl text-amber-950 text-xs font-semibold shadow-xs">
-              <span className="flex h-2.5 w-2.5 relative">
-                <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-amber-400 opacity-75"></span>
-                <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-amber-500"></span>
-              </span>
+            <div className="flex items-center gap-2.5 px-4 py-2.5 bg-amber-50 border border-amber-300 rounded-2xl text-amber-950 text-xs font-semibold shadow-xs">
               <Flame className="w-4 h-4 text-amber-600 shrink-0" />
               <span>
-                Chỉ còn <strong className="text-amber-700">{selectedBranch.quantity} sản phẩm</strong> tại showroom <strong className="text-slate-900">{selectedBranch.branchName || 'được chọn'}</strong> — Đặt giữ ngay trước khi hết!
+                Chỉ còn <strong className="text-amber-700 tabular-nums">{selectedBranch.quantity} sản phẩm</strong> tại showroom <strong className="text-slate-900">{selectedBranch.branchName || 'được chọn'}</strong> — Đặt giữ ngay trước khi hết!
               </span>
             </div>
           ) : stockSummary.totalStock !== null && stockSummary.totalStock > 0 && stockSummary.totalStock <= 5 ? (
-            <div className="flex items-center gap-2.5 px-4 py-2.5 bg-gradient-to-r from-rose-50 to-orange-50 border border-rose-300/80 rounded-2xl text-rose-950 text-xs font-semibold shadow-xs">
+            <div className="flex items-center gap-2.5 px-4 py-2.5 bg-rose-50 border border-rose-300 rounded-2xl text-rose-950 text-xs font-semibold shadow-xs">
               <Flame className="w-4 h-4 text-rose-600 shrink-0" />
               <span>
-                ⚡ Toàn hệ thống chỉ còn <strong className="text-rose-700">{stockSummary.totalStock} sản phẩm</strong> — Nhanh tay đặt hàng!
+                Toàn hệ thống chỉ còn <strong className="text-rose-700 tabular-nums">{stockSummary.totalStock} sản phẩm</strong> — Nhanh tay đặt hàng!
               </span>
             </div>
           ) : null}
@@ -376,7 +351,7 @@ const ProductContent = ({ slug }) => {
                   ? 'TẠM HẾT HÀNG'
                   : 'MUA NGAY'}
               </span>
-              <span className="text-[11px] font-normal text-blue-100">
+              <span className="text-xs font-normal text-blue-100">
                 {!isVariantAvailable
                   ? 'Vui lòng chọn kết hợp tùy chọn khác'
                   : isOutOfStockAllBranches
@@ -391,7 +366,7 @@ const ProductContent = ({ slug }) => {
               className="py-3.5 px-6 rounded-2xl bg-white hover:bg-blue-50 text-blue-600 border-2 border-blue-600 font-black text-sm flex flex-col items-center justify-center transition-all cursor-pointer shadow-xs disabled:opacity-50 disabled:cursor-not-allowed"
             >
               <span>ĐẶT GIỮ HÀNG (CLICK & COLLECT)</span>
-              <span className="text-[11px] font-normal text-slate-500">
+              <span className="text-xs font-normal text-slate-500">
                 {!isVariantAvailable
                   ? 'Không khả dụng cho phiên bản này'
                   : selectedBranch?.branchName
@@ -473,10 +448,10 @@ const ProductContent = ({ slug }) => {
       </div>
 
       <div id="product-tabs" className="scroll-mt-40 bg-white rounded-3xl border border-slate-200/80 p-4 sm:p-8 mb-16 shadow-xs">
-        <div className="flex items-center gap-3 sm:gap-6 border-b border-slate-200 pb-4 mb-6">
+        <div className="flex items-center gap-4 sm:gap-6 border-b border-slate-200 pb-4 mb-6 overflow-x-auto whitespace-nowrap">
           <button
             onClick={() => setActiveTab('specs')}
-            className={`text-sm font-bold pb-2 transition-colors cursor-pointer border-b-2 -mb-4.5 ${
+            className={`text-sm font-bold pb-2 transition-colors cursor-pointer border-b-2 -mb-4.5 shrink-0 ${
               activeTab === 'specs'
                 ? 'border-blue-600 text-blue-600'
                 : 'border-transparent text-slate-500 hover:text-slate-900'
@@ -486,7 +461,7 @@ const ProductContent = ({ slug }) => {
           </button>
           <button
             onClick={() => setActiveTab('desc')}
-            className={`text-sm font-bold pb-2 transition-colors cursor-pointer border-b-2 -mb-4.5 ${
+            className={`text-sm font-bold pb-2 transition-colors cursor-pointer border-b-2 -mb-4.5 shrink-0 ${
               activeTab === 'desc'
                 ? 'border-blue-600 text-blue-600'
                 : 'border-transparent text-slate-500 hover:text-slate-900'
@@ -496,7 +471,7 @@ const ProductContent = ({ slug }) => {
           </button>
           <button
             onClick={() => setActiveTab('reviews')}
-            className={`text-sm font-bold pb-2 transition-colors cursor-pointer border-b-2 -mb-4.5 ${
+            className={`text-sm font-bold pb-2 transition-colors cursor-pointer border-b-2 -mb-4.5 shrink-0 tabular-nums ${
               activeTab === 'reviews'
                 ? 'border-blue-600 text-blue-600'
                 : 'border-transparent text-slate-500 hover:text-slate-900'

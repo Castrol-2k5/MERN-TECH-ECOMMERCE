@@ -1,5 +1,5 @@
 import { formatVND as formatPrice } from '../utils/formatters.js';
-import { useState, useEffect, useRef, useMemo } from 'react';
+import { useState, useEffect, useRef, useMemo, lazy, Suspense } from 'react';
 import { Outlet, Link, useNavigate, useLocation } from 'react-router-dom';
 import { useSelector, useDispatch } from 'react-redux';
 import {
@@ -40,6 +40,15 @@ import categoryService from '../features/categories/services/categoryService.js'
 import productService from '../features/products/services/productService.js';
 import ErrorBoundary from '../components/common/ErrorBoundary.jsx';
 import { getSelectedBranchId, saveSelectedBranch } from '../utils/selectedBranch.js';
+
+const CartAddedToast = lazy(() => import('../features/cart/components/CartAddedToast.jsx'));
+
+const FOOTER_PILLARS = [
+  { Icon: Truck, title: 'Giao nhanh 2 giờ', desc: 'Áp dụng đơn nội thành TP.HCM' },
+  { Icon: RotateCcw, title: 'Đổi trả 30 ngày', desc: 'Miễn phí đổi sản phẩm lỗi' },
+  { Icon: ShieldCheck, title: 'Bảo hành chính hãng', desc: 'Tra cứu trực tuyến theo Serial' },
+  { Icon: MapPin, title: '48 cửa hàng toàn quốc', desc: 'Hỗ trợ trải nghiệm & tại chỗ' },
+];
 
 const lookupLinkStyle = 'focus-visible:outline-2 focus-visible:outline-blue-600 focus-visible:outline-offset-2';
 
@@ -100,6 +109,7 @@ export const StorefrontLayout = () => {
     return 0;
   });
   const [isUserDropdownOpen, setIsUserDropdownOpen] = useState(false);
+  const [cartNotice, setCartNotice] = useState(null);
   const [searchQuery, setSearchQuery] = useState('');
   const [suggestions, setSuggestions] = useState([]);
   const [isSuggestOpen, setIsSuggestOpen] = useState(false);
@@ -300,6 +310,14 @@ export const StorefrontLayout = () => {
   }, []);
 
   useEffect(() => {
+    const onCartAdded = (e) => {
+      if (e?.detail) setCartNotice({ ...e.detail, _ts: Date.now() });
+    };
+    window.addEventListener('techone-cart-added', onCartAdded);
+    return () => window.removeEventListener('techone-cart-added', onCartAdded);
+  }, []);
+
+  useEffect(() => {
     const onBranchChanged = (e) => {
       if (e?.detail?._id) {
         setSelectedBranch(e.detail);
@@ -320,7 +338,7 @@ export const StorefrontLayout = () => {
       if (cancelled) return;
       setSelectedBranch(nearest);
       try {
-        localStorage.setItem('techone_selected_branch', JSON.stringify(nearest));
+        saveSelectedBranch(nearest);
         window.dispatchEvent(new CustomEvent('techone-branch-changed', { detail: nearest }));
       } catch {
         // ignore
@@ -445,7 +463,7 @@ export const StorefrontLayout = () => {
                   </div>
                 ) : (
                   <div className="divide-y divide-slate-100">
-                    <div className="px-3.5 py-2 bg-slate-50 text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                    <div className="px-3.5 py-2 bg-slate-50 text-xs font-bold uppercase tracking-wider text-slate-500 tabular-nums">
                       Sản phẩm gợi ý ({suggestions.length})
                     </div>
                     {suggestions.map((item) => (
@@ -469,7 +487,7 @@ export const StorefrontLayout = () => {
                             {[item.brand, item.specsSummary].filter(Boolean).join(' • ')}
                           </p>
                         </div>
-                        <span className="text-sm font-bold text-blue-600 whitespace-nowrap">
+                        <span className="text-sm font-bold text-blue-600 whitespace-nowrap tabular-nums">
                           {formatPrice(item.price)}
                         </span>
                       </button>
@@ -500,7 +518,7 @@ export const StorefrontLayout = () => {
                   <MapPin className="w-4 h-4" />
                 </div>
                 <div className="flex flex-col text-xs leading-tight">
-                  <span className="text-slate-400 font-medium">Chi nhánh:</span>
+                  <span className="text-slate-500 font-medium">Chi nhánh:</span>
                   <span className="text-slate-800 font-bold max-w-[130px] truncate">
                     {selectedBranch ? selectedBranch.name.replace('TechOne ', '') : 'Chọn cửa hàng'}
                   </span>
@@ -517,8 +535,8 @@ export const StorefrontLayout = () => {
                     </div>
 
                     {userCoords ? (
-                      <span className="text-[10px] font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-full flex items-center gap-1">
-                        <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
+                      <span className="text-xs font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-full flex items-center gap-1 whitespace-nowrap">
+                        <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 shrink-0" />
                         Đã định vị
                       </span>
                     ) : (
@@ -526,10 +544,10 @@ export const StorefrontLayout = () => {
                         type="button"
                         onClick={requestLocation}
                         disabled={geoLoading}
-                        className="text-[10px] font-bold text-blue-700 bg-blue-50 hover:bg-blue-100 border border-blue-200 px-2.5 py-1 rounded-full flex items-center gap-1 transition-colors cursor-pointer"
+                        className="text-xs font-bold text-blue-700 bg-blue-50 hover:bg-blue-100 border border-blue-200 px-2.5 py-1 rounded-full flex items-center gap-1 whitespace-nowrap transition-colors cursor-pointer"
                       >
                         <Compass className="w-3 h-3 text-blue-600" />
-                        <span>📍 Tìm gần tôi</span>
+                        <span>Tìm gần tôi</span>
                       </button>
                     )}
                   </div>
@@ -552,23 +570,23 @@ export const StorefrontLayout = () => {
                               <span className="font-bold text-slate-900">{b.name}</span>
                             </div>
                             {isSelected && (
-                              <span className="text-[10px] font-bold text-blue-600 bg-blue-100 px-2 py-0.5 rounded-full">
+                              <span className="text-xs font-bold text-blue-600 bg-blue-100 px-2 py-0.5 rounded-full whitespace-nowrap">
                                 Đang chọn
                               </span>
                             )}
                           </div>
 
                           {/* Full address - completely visible without line-clamp */}
-                          <div className="text-slate-600 text-[11px] leading-relaxed flex items-start gap-1.5 font-normal">
+                          <div className="text-slate-600 text-xs leading-relaxed flex items-start gap-1.5 font-normal">
                             <MapPin className="w-3.5 h-3.5 text-rose-500 shrink-0 mt-0.5" />
                             <span>{b.address}</span>
                           </div>
 
                           {/* Action row: Bản đồ + Chỉ đường */}
-                          <div className="pt-1.5 border-t border-slate-100/80 flex items-center justify-between text-[11px] gap-2">
+                          <div className="pt-1.5 border-t border-slate-100/80 flex items-center justify-between text-xs gap-2">
                             {b.phone ? (
-                              <span className="text-slate-400">
-                                Hotline: <strong className="text-slate-600">{b.phone}</strong>
+                              <span className="text-slate-500">
+                                Hotline: <strong className="text-slate-700 tabular-nums">{b.phone}</strong>
                               </span>
                             ) : <span />}
 
@@ -619,7 +637,7 @@ export const StorefrontLayout = () => {
             >
               <Scale className="w-5 h-5 text-slate-600" />
               {compareCount > 0 && (
-                <span className="absolute -top-1 -right-1 w-5 h-5 bg-blue-600 text-white text-[10px] font-bold rounded-full flex items-center justify-center shadow-xs">
+                <span className="absolute -top-1 -right-1 w-5 h-5 bg-blue-600 text-white text-xs font-bold tabular-nums rounded-full flex items-center justify-center shadow-xs">
                   {compareCount}
                 </span>
               )}
@@ -634,7 +652,7 @@ export const StorefrontLayout = () => {
                 <ShieldCheck className="w-4 h-4" />
               </div>
               <div className="flex flex-col text-xs leading-tight">
-                <span className="text-slate-400 font-medium">Bảo hành</span>
+                <span className="text-slate-500 font-medium">Bảo hành</span>
                 <span className="text-slate-800 font-bold">Tra cứu e-Warranty</span>
               </div>
             </Link>
@@ -650,7 +668,7 @@ export const StorefrontLayout = () => {
                     {authUser.fullName?.charAt(0)?.toUpperCase() || 'U'}
                   </div>
                   <div className="hidden xl:flex flex-col text-xs leading-tight text-left">
-                    <span className="text-slate-400 font-medium">{authUser.role}</span>
+                    <span className="text-slate-500 font-medium">{authUser.role}</span>
                     <span className="text-slate-800 font-bold max-w-[120px] truncate">
                       {authUser.fullName}
                     </span>
@@ -662,8 +680,8 @@ export const StorefrontLayout = () => {
                   <div className="absolute right-0 mt-2 w-56 bg-white rounded-2xl shadow-xl border border-slate-100 p-2 z-50 animate-fade-in text-xs">
                     <div className="px-3 py-2 border-b border-slate-100">
                       <p className="font-bold text-slate-900 truncate">{authUser.fullName}</p>
-                      <p className="text-[11px] text-slate-400 truncate">{authUser.email}</p>
-                      <span className="inline-block mt-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-blue-50 text-blue-700">
+                      <p className="text-xs text-slate-500 truncate">{authUser.email}</p>
+                      <span className="inline-block mt-1 px-2 py-0.5 rounded-full text-xs font-bold whitespace-nowrap bg-blue-50 text-blue-700">
                         {authUser.role}
                       </span>
                     </div>
@@ -722,7 +740,7 @@ export const StorefrontLayout = () => {
                           setIsUserDropdownOpen(false);
                           navigate('/');
                         }}
-                        className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl hover:bg-red-50 text-red-600 font-semibold transition-colors text-left cursor-pointer"
+                        className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl hover:bg-rose-50 text-rose-600 font-semibold transition-colors text-left cursor-pointer"
                       >
                         <LogOut className="w-4 h-4" />
                         <span>Đăng xuất</span>
@@ -740,7 +758,7 @@ export const StorefrontLayout = () => {
                   <User className="w-4 h-4" />
                 </div>
                 <div className="hidden xl:flex flex-col text-xs leading-tight text-left">
-                  <span className="text-slate-400 font-medium">Tài khoản</span>
+                  <span className="text-slate-500 font-medium">Tài khoản</span>
                   <span className="text-slate-800 font-bold">Đăng nhập</span>
                 </div>
               </Link>
@@ -753,7 +771,7 @@ export const StorefrontLayout = () => {
             >
               <ShoppingBag className="w-5 h-5" />
               {totalCartQuantity > 0 && (
-                <span className="absolute -top-1.5 -right-1.5 min-w-[20px] h-5 px-1 bg-red-600 text-white text-[10px] font-black rounded-full flex items-center justify-center shadow-md animate-scale">
+                <span className="absolute -top-1.5 -right-1.5 min-w-[20px] h-5 px-1 bg-rose-600 text-white text-xs font-black tabular-nums rounded-full flex items-center justify-center shadow-md">
                   {totalCartQuantity}
                 </span>
               )}
@@ -828,7 +846,7 @@ export const StorefrontLayout = () => {
                             <Link
                               to={`/category/${activeMegaRoot.slug}`}
                               onClick={() => setIsMegaMenuOpen(false)}
-                              className="text-[11px] font-bold text-blue-600 hover:underline flex items-center gap-0.5"
+                              className="text-xs font-bold text-blue-600 hover:underline flex items-center gap-0.5 whitespace-nowrap"
                             >
                               <span>Xem tất cả</span>
                               <ArrowRight className="w-3 h-3" />
@@ -952,45 +970,17 @@ export const StorefrontLayout = () => {
       <footer className="bg-slate-900 text-slate-300 mt-20">
         <div className="border-b border-slate-800 py-10 px-4 md:px-12 bg-slate-900/50">
           <div className="max-w-7xl mx-auto grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
-            <div className="flex items-center gap-4 p-4 rounded-2xl bg-slate-800/40 border border-slate-800">
-              <div className="w-12 h-12 rounded-xl bg-blue-500/10 text-blue-400 flex items-center justify-center shrink-0">
-                <Truck className="w-6 h-6" />
+            {FOOTER_PILLARS.map(({ Icon, title, desc }) => (
+              <div key={title} className="flex items-center gap-4 p-4 rounded-2xl bg-slate-800/40 border border-slate-800">
+                <div className="w-12 h-12 rounded-xl bg-blue-500/10 text-blue-400 flex items-center justify-center shrink-0">
+                  <Icon className="w-6 h-6" />
+                </div>
+                <div>
+                  <h4 className="text-white font-bold text-sm">{title}</h4>
+                  <p className="text-slate-400 text-xs mt-0.5">{desc}</p>
+                </div>
               </div>
-              <div>
-                <h4 className="text-white font-bold text-sm">Giao nhanh 2 giờ</h4>
-                <p className="text-slate-400 text-xs mt-0.5">Áp dụng đơn nội thành TP.HCM</p>
-              </div>
-            </div>
-
-            <div className="flex items-center gap-4 p-4 rounded-2xl bg-slate-800/40 border border-slate-800">
-              <div className="w-12 h-12 rounded-xl bg-blue-500/10 text-blue-400 flex items-center justify-center shrink-0">
-                <RotateCcw className="w-6 h-6" />
-              </div>
-              <div>
-                <h4 className="text-white font-bold text-sm">Đổi trả 30 ngày</h4>
-                <p className="text-slate-400 text-xs mt-0.5">Miễn phí đổi sản phẩm lỗi</p>
-              </div>
-            </div>
-
-            <div className="flex items-center gap-4 p-4 rounded-2xl bg-slate-800/40 border border-slate-800">
-              <div className="w-12 h-12 rounded-xl bg-blue-500/10 text-blue-400 flex items-center justify-center shrink-0">
-                <ShieldCheck className="w-6 h-6" />
-              </div>
-              <div>
-                <h4 className="text-white font-bold text-sm">Bảo hành chính hãng</h4>
-                <p className="text-slate-400 text-xs mt-0.5">Tra cứu trực tuyến theo Serial</p>
-              </div>
-            </div>
-
-            <div className="flex items-center gap-4 p-4 rounded-2xl bg-slate-800/40 border border-slate-800">
-              <div className="w-12 h-12 rounded-xl bg-blue-500/10 text-blue-400 flex items-center justify-center shrink-0">
-                <MapPin className="w-6 h-6" />
-              </div>
-              <div>
-                <h4 className="text-white font-bold text-sm">48 cửa hàng toàn quốc</h4>
-                <p className="text-slate-400 text-xs mt-0.5">Hỗ trợ trải nghiệm & tại chỗ</p>
-              </div>
-            </div>
+            ))}
           </div>
         </div>
 
@@ -1005,7 +995,7 @@ export const StorefrontLayout = () => {
             <p className="text-slate-400 text-sm leading-relaxed max-w-sm">
               Chuỗi bán lẻ thiết bị công nghệ chính hãng hàng đầu. Đồng hành cùng bạn trong mọi trải nghiệm số với cam kết chất lượng chuẩn quốc tế.
             </p>
-            <div className="flex items-center gap-3 text-xs text-slate-500 mt-2">
+            <div className="flex items-center gap-3 text-xs text-slate-400 mt-2">
               <span className="px-2 py-1 bg-slate-800 rounded text-slate-300 font-semibold">
                 ✓ Bộ Công Thương
               </span>
@@ -1040,14 +1030,14 @@ export const StorefrontLayout = () => {
           <div>
             <h5 className="text-white font-bold text-sm mb-4">Tổng đài hỗ trợ</h5>
             <div className="space-y-2 text-sm">
-              <div className="text-2xl font-black text-blue-400">1800 6868</div>
+              <div className="text-2xl font-black text-blue-400 tabular-nums">1800 6868</div>
               <p className="text-slate-400 text-xs">08:00 – 22:00 (Tất cả các ngày trong tuần)</p>
               <p className="text-slate-400 text-xs">Email: <span className="text-white">hotro@techone.vn</span></p>
             </div>
           </div>
         </div>
 
-        <div className="border-t border-slate-800 py-6 px-4 md:px-12 text-center text-xs text-slate-500">
+        <div className="border-t border-slate-800 py-6 px-4 md:px-12 text-center text-xs text-slate-400">
           <div className="max-w-7xl mx-auto flex flex-col sm:flex-row justify-between items-center gap-2">
             <span>© 2026 TechOne Retail Omnichannel Platform. Bảo lưu mọi quyền.</span>
             <div className="flex gap-4 text-slate-400">
@@ -1071,6 +1061,16 @@ export const StorefrontLayout = () => {
           handleSelectBranch(b);
         }}
       />
+
+      {cartNotice && !location.pathname.startsWith('/checkout') && location.pathname !== '/cart' && (
+        <Suspense fallback={null}>
+          <CartAddedToast
+            notice={cartNotice}
+            totalQuantity={totalCartQuantity}
+            onClose={() => setCartNotice(null)}
+          />
+        </Suspense>
+      )}
     </div>
   );
 };

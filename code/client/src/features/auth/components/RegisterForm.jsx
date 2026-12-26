@@ -64,7 +64,7 @@ export const RegisterForm = () => {
     if (/[0-9]/.test(pwd)) score += 1;
     if (/[^A-Za-z0-9]/.test(pwd)) score += 1;
 
-    if (score <= 2) return { score: 1, label: 'Yếu', color: 'bg-red-500' };
+    if (score <= 2) return { score: 1, label: 'Yếu', color: 'bg-rose-500' };
     if (score <= 3) return { score: 2, label: 'Trung bình', color: 'bg-amber-500' };
     return { score: 3, label: 'Mạnh', color: 'bg-emerald-500' };
   }, [formData.password]);
@@ -222,7 +222,7 @@ export const RegisterForm = () => {
             <CheckCircle2 className="w-5 h-5 text-emerald-600 shrink-0" />
             <div>
               <p className="font-bold">Đăng ký tài khoản thành công!</p>
-              <p className="text-[11px] text-emerald-600">
+              <p className="text-xs text-emerald-700">
                 Đã tự động đăng nhập • Đang chuyển hướng về Trang chủ...
               </p>
             </div>
@@ -230,7 +230,7 @@ export const RegisterForm = () => {
         )}
 
         {error && (
-          <div className="mb-6 p-4 rounded-2xl bg-red-50 border border-red-200/80 text-red-700 text-xs flex items-start gap-3 animate-fade-in">
+          <div className="mb-6 p-4 rounded-2xl bg-rose-50 border border-rose-200 text-rose-700 text-xs flex items-start gap-3 animate-fade-in">
             <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
             <div className="leading-relaxed">{error}</div>
           </div>
@@ -262,7 +262,7 @@ export const RegisterForm = () => {
                   }}
                   placeholder="• • • • • •"
                   disabled={loading || success}
-                  className="w-full py-3.5 px-4 text-center text-2xl font-mono font-black tracking-[0.6em] rounded-2xl border border-slate-200 text-slate-900 placeholder:text-slate-300 focus:outline-hidden focus:border-blue-600 focus:ring-2 focus:ring-blue-100 transition-all"
+                  className="w-full py-3.5 px-4 text-center text-2xl font-mono font-black tracking-[0.6em] tabular-nums rounded-2xl border border-slate-200 text-slate-900 placeholder:text-slate-300 focus:outline-hidden focus:border-blue-600 focus:ring-2 focus:ring-blue-100 transition-all"
                 />
               </div>
 
@@ -294,7 +294,7 @@ export const RegisterForm = () => {
                       setLoading(false);
                     }
                   }}
-                  className="font-bold text-blue-600 hover:text-blue-700 disabled:text-slate-400 cursor-pointer disabled:cursor-not-allowed"
+                  className="font-bold text-blue-600 hover:text-blue-700 disabled:text-slate-400 cursor-pointer disabled:cursor-not-allowed tabular-nums"
                 >
                   {resendCooldown > 0 ? `Gửi lại mã (${resendCooldown}s)` : 'Gửi lại mã OTP'}
                 </button>
@@ -398,6 +398,7 @@ export const RegisterForm = () => {
                 <button
                   type="button"
                   onClick={() => setShowPassword(!showPassword)}
+                  aria-label={showPassword ? 'Ẩn mật khẩu' : 'Hiện mật khẩu'}
                   className="absolute inset-y-0 right-0 pr-3 flex items-center text-slate-400 hover:text-slate-600 cursor-pointer"
                 >
                   {showPassword ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
@@ -425,6 +426,7 @@ export const RegisterForm = () => {
                 <button
                   type="button"
                   onClick={() => setShowConfirmPassword(!showConfirmPassword)}
+                  aria-label={showConfirmPassword ? 'Ẩn mật khẩu xác nhận' : 'Hiện mật khẩu xác nhận'}
                   className="absolute inset-y-0 right-0 pr-3 flex items-center text-slate-400 hover:text-slate-600 cursor-pointer"
                 >
                   {showConfirmPassword ? (
@@ -440,7 +442,7 @@ export const RegisterForm = () => {
           {/* Password Strength Meter */}
           {formData.password && (
             <div className="space-y-1 pt-0.5">
-              <div className="flex items-center justify-between text-[11px]">
+              <div className="flex items-center justify-between text-xs">
                 <span className="text-slate-500">Độ mạnh mật khẩu:</span>
                 <span className="font-bold text-slate-700">{passwordStrength.label}</span>
               </div>

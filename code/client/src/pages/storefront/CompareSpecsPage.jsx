@@ -2,7 +2,8 @@ import { formatVND as formatPrice } from '../../utils/formatters.js';
 import { useState, useEffect, useMemo } from 'react';
 import { Link } from 'react-router-dom';
 import { useDispatch, useSelector } from 'react-redux';
-import { Scale, Plus, X, Search, RotateCcw, Layers, Filter } from 'lucide-react';
+import { Scale, Plus, Search, RotateCcw, Layers, Filter } from 'lucide-react';
+import Modal from '../../components/common/Modal.jsx';
 import CompareMatrixTable from '../../features/products/components/CompareMatrixTable.jsx';
 import {
   addToCompare,
@@ -200,7 +201,7 @@ export const CompareSpecsPage = () => {
   return (
     <div className="max-w-7xl mx-auto px-4 md:px-12 py-6">
       {/* Breadcrumb */}
-      <nav className="text-xs text-slate-400 mb-4 flex items-center gap-1.5">
+      <nav className="text-xs text-slate-500 mb-4 flex items-center gap-1.5">
         <Link to="/" className="hover:text-blue-600 transition-colors">
           Trang chủ
         </Link>
@@ -221,7 +222,7 @@ export const CompareSpecsPage = () => {
             <Scale className="w-3.5 h-3.5" />
             <span>Ma trận so sánh thông số</span>
             {rootCategory && (
-              <span className="bg-blue-600 text-white px-2 py-0.5 rounded-full text-[10px] uppercase tracking-wide">
+              <span className="bg-blue-600 text-white px-2 py-0.5 rounded-full text-xs uppercase tracking-wide whitespace-nowrap">
                 Ngành hàng: {rootCategoryName}
               </span>
             )}
@@ -275,8 +276,8 @@ export const CompareSpecsPage = () => {
               <span>+ Chọn sản phẩm cần so sánh</span>
             </button>
 
-            <div className="mt-8 pt-6 border-t border-slate-100 w-full flex items-center justify-center gap-4 text-xs text-slate-400">
-              <span>💡 Mẹo: Bạn cũng có thể bấm nút "So sánh" trực tiếp từ trang chi tiết sản phẩm hoặc card sản phẩm.</span>
+            <div className="mt-8 pt-6 border-t border-slate-100 w-full flex items-center justify-center gap-4 text-xs text-slate-500">
+              <span>Mẹo: Bạn cũng có thể bấm nút &ldquo;So sánh&rdquo; trực tiếp từ trang chi tiết sản phẩm hoặc thẻ sản phẩm.</span>
             </div>
           </div>
         </div>
@@ -286,191 +287,181 @@ export const CompareSpecsPage = () => {
       )}
 
       {/* Modal tìm kiếm và thêm sản phẩm kèm bộ lọc danh mục & thương hiệu */}
-      {isAddModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs animate-fade-in">
-          <div className="bg-white rounded-3xl p-6 max-w-2xl w-full shadow-2xl border border-slate-200 flex flex-col max-h-[90vh]">
-            {/* Modal Header */}
-            <div className="flex items-start justify-between pb-3 border-b border-slate-100">
-              <div>
-                <h3 className="font-bold text-slate-900 text-base">
-                  {anchorProduct
-                    ? `Chọn ${rootCategoryName} khác để so sánh với ${anchorProduct.name}`
-                    : 'Chọn sản phẩm đầu tiên vào bảng so sánh'}
-                </h3>
-                <p className="text-xs text-slate-400 mt-0.5">
-                  {anchorProduct
-                    ? `Giới hạn phạm vi theo ngành hàng cha: "${rootCategoryName}" (bao gồm các danh mục con)`
-                    : 'Tìm kiếm tự do trên toàn bộ hệ thống hoặc lọc theo danh mục bên dưới'}
-                </p>
-              </div>
+      <Modal
+        isOpen={isAddModalOpen}
+        onClose={() => setIsAddModalOpen(false)}
+        theme="light"
+        size="lg"
+        title={
+          anchorProduct
+            ? `Chọn ${rootCategoryName} khác để so sánh với ${anchorProduct.name}`
+            : 'Chọn sản phẩm đầu tiên vào bảng so sánh'
+        }
+        subtitle={
+          anchorProduct
+            ? `Giới hạn phạm vi theo ngành hàng cha: "${rootCategoryName}" (bao gồm các danh mục con)`
+            : 'Tìm kiếm tự do trên toàn bộ hệ thống hoặc lọc theo danh mục bên dưới'
+        }
+        footer={
+          <div className="w-full flex items-center justify-between text-xs text-slate-500">
+            <span>Tối đa so sánh 4 sản phẩm cùng ngành hàng</span>
+            <button
+              type="button"
+              onClick={() => setIsAddModalOpen(false)}
+              className="text-slate-700 hover:text-slate-900 font-semibold cursor-pointer"
+            >
+              Đóng
+            </button>
+          </div>
+        }
+      >
+        {/* Filter Section: Search bar & Filters */}
+        <div className="pb-3 space-y-2.5 border-b border-slate-100">
+          {/* Search Box */}
+          <div className="relative">
+            <Search className="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" />
+            <input
+              type="text"
+              placeholder={
+                anchorProduct
+                  ? `Tìm kiếm trong ngành hàng ${rootCategoryName} theo tên hoặc hãng...`
+                  : 'Tìm kiếm sản phẩm theo tên hoặc hãng...'
+              }
+              value={modalSearchQuery}
+              onChange={(e) => setModalSearchQuery(e.target.value)}
+              className="w-full pl-10 pr-4 py-2 rounded-xl border border-slate-200 text-xs focus:outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100 transition-all"
+            />
+          </div>
+
+          {/* Category Pills Filter */}
+          {availableSubcategories.length > 0 && (
+            <div className="flex items-center gap-1.5 overflow-x-auto pb-1 scrollbar-none text-xs">
+              <span className="text-xs font-bold text-slate-500 shrink-0 flex items-center gap-1 whitespace-nowrap">
+                <Filter className="w-3 h-3 text-blue-600" />
+                <span>Danh mục:</span>
+              </span>
+
               <button
-                onClick={() => setIsAddModalOpen(false)}
-                className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 cursor-pointer"
+                onClick={() => setModalSubcategorySlug('')}
+                className={`px-2.5 py-1 rounded-lg text-xs font-bold whitespace-nowrap transition-all shrink-0 cursor-pointer ${
+                  modalSubcategorySlug === ''
+                    ? 'bg-blue-600 text-white shadow-xs'
+                    : 'bg-slate-100 hover:bg-slate-200 text-slate-600'
+                }`}
               >
-                <X className="w-5 h-5" />
+                {anchorProduct ? `Tất cả (${rootCategoryName})` : 'Tất cả'}
               </button>
-            </div>
 
-            {/* Filter Section: Search bar & Filters */}
-            <div className="py-3 space-y-2.5 border-b border-slate-100">
-              {/* Search Box */}
-              <div className="relative">
-                <Search className="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" />
-                <input
-                  type="text"
-                  placeholder={
-                    anchorProduct
-                      ? `Tìm kiếm trong ngành hàng ${rootCategoryName} theo tên hoặc hãng...`
-                      : 'Tìm kiếm sản phẩm theo tên hoặc hãng...'
-                  }
-                  value={modalSearchQuery}
-                  onChange={(e) => setModalSearchQuery(e.target.value)}
-                  className="w-full pl-10 pr-4 py-2 rounded-xl border border-slate-200 text-xs focus:outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100 transition-all"
-                />
-              </div>
-
-              {/* Category Pills Filter */}
-              {availableSubcategories.length > 0 && (
-                <div className="flex items-center gap-1.5 overflow-x-auto pb-1 scrollbar-none text-xs">
-                  <span className="text-[11px] font-bold text-slate-400 shrink-0 flex items-center gap-1">
-                    <Filter className="w-3 h-3 text-blue-600" />
-                    <span>Danh mục:</span>
-                  </span>
-
+              {availableSubcategories.map((cat) => {
+                const isSelected = modalSubcategorySlug === cat.slug;
+                return (
                   <button
-                    onClick={() => setModalSubcategorySlug('')}
-                    className={`px-2.5 py-1 rounded-lg text-[11px] font-bold transition-all shrink-0 cursor-pointer ${
-                      modalSubcategorySlug === ''
+                    key={`cat-pill-${cat._id || cat.slug}`}
+                    onClick={() => setModalSubcategorySlug(isSelected ? '' : cat.slug)}
+                    className={`px-2.5 py-1 rounded-lg text-xs font-bold whitespace-nowrap transition-all shrink-0 cursor-pointer ${
+                      isSelected
                         ? 'bg-blue-600 text-white shadow-xs'
                         : 'bg-slate-100 hover:bg-slate-200 text-slate-600'
                     }`}
                   >
-                    {anchorProduct ? `Tất cả (${rootCategoryName})` : 'Tất cả'}
+                    {cat.name}
                   </button>
+                );
+              })}
+            </div>
+          )}
 
-                  {availableSubcategories.map((cat) => {
-                    const isSelected = modalSubcategorySlug === cat.slug;
-                    return (
-                      <button
-                        key={`cat-pill-${cat._id || cat.slug}`}
-                        onClick={() => setModalSubcategorySlug(isSelected ? '' : cat.slug)}
-                        className={`px-2.5 py-1 rounded-lg text-[11px] font-bold transition-all shrink-0 cursor-pointer ${
-                          isSelected
-                            ? 'bg-blue-600 text-white shadow-xs'
-                            : 'bg-slate-100 hover:bg-slate-200 text-slate-600'
-                        }`}
-                      >
-                        {cat.name}
-                      </button>
-                    );
-                  })}
-                </div>
-              )}
+          {/* Brand Pills Filter */}
+          {dynamicBrandOptions.length > 0 && (
+            <div className="flex items-center gap-1.5 overflow-x-auto pb-1 scrollbar-none text-xs">
+              <span className="text-xs font-bold text-slate-500 shrink-0 whitespace-nowrap">Hãng:</span>
 
-              {/* Brand Pills Filter */}
-              {dynamicBrandOptions.length > 0 && (
-                <div className="flex items-center gap-1.5 overflow-x-auto pb-1 scrollbar-none text-xs">
-                  <span className="text-[11px] font-bold text-slate-400 shrink-0">Hãng:</span>
+              <button
+                onClick={() => setModalBrandFilter('')}
+                className={`px-2.5 py-0.5 rounded-md text-xs font-bold whitespace-nowrap transition-all shrink-0 cursor-pointer ${
+                  modalBrandFilter === ''
+                    ? 'bg-slate-800 text-white'
+                    : 'bg-slate-100 hover:bg-slate-200 text-slate-600'
+                }`}
+              >
+                Tất cả hãng
+              </button>
 
+              {dynamicBrandOptions.map((brandName) => {
+                const isSelected = modalBrandFilter === brandName;
+                return (
                   <button
-                    onClick={() => setModalBrandFilter('')}
-                    className={`px-2 py-0.5 rounded-md text-[10px] font-bold transition-all shrink-0 cursor-pointer ${
-                      modalBrandFilter === ''
-                        ? 'bg-slate-800 text-white'
+                    key={`brand-pill-${brandName}`}
+                    onClick={() => setModalBrandFilter(isSelected ? '' : brandName)}
+                    className={`px-2.5 py-0.5 rounded-md text-xs font-bold whitespace-nowrap transition-all shrink-0 cursor-pointer ${
+                      isSelected
+                        ? 'bg-blue-600 text-white'
                         : 'bg-slate-100 hover:bg-slate-200 text-slate-600'
                     }`}
                   >
-                    Tất cả hãng
+                    {brandName}
                   </button>
-
-                  {dynamicBrandOptions.map((brandName) => {
-                    const isSelected = modalBrandFilter === brandName;
-                    return (
-                      <button
-                        key={`brand-pill-${brandName}`}
-                        onClick={() => setModalBrandFilter(isSelected ? '' : brandName)}
-                        className={`px-2 py-0.5 rounded-md text-[10px] font-bold transition-all shrink-0 cursor-pointer ${
-                          isSelected
-                            ? 'bg-blue-600 text-white'
-                            : 'bg-slate-100 hover:bg-slate-200 text-slate-600'
-                        }`}
-                      >
-                        {brandName}
-                      </button>
-                    );
-                  })}
-                </div>
-              )}
+                );
+              })}
             </div>
+          )}
+        </div>
 
-            {/* List Products */}
-            <div className="space-y-2.5 overflow-y-auto pr-1 flex-1 min-h-[240px] pt-2">
-              {isLoadingProducts ? (
-                <div className="py-16 text-center text-xs text-slate-400">
-                  <div className="inline-block w-6 h-6 border-2 border-blue-600 border-t-transparent rounded-full animate-spin mb-2" />
-                  <p>Đang tải dữ liệu từ cơ sở dữ liệu...</p>
-                </div>
-              ) : availableToAdd.length === 0 ? (
-                <div className="py-16 text-center">
-                  <p className="text-xs font-bold text-slate-700">Không tìm thấy sản phẩm phù hợp</p>
-                  <p className="text-xs text-slate-400 mt-1">
-                    {anchorProduct
-                      ? `Không có thiết bị nào thuộc ngành hàng "${rootCategoryName}" phù hợp với tiêu chí lọc hoặc tất cả đã được thêm vào bảng so sánh.`
-                      : 'Không có sản phẩm nào trong cơ sở dữ liệu khớp với điều kiện tìm kiếm.'}
+        {/* List Products */}
+        <div className="space-y-2.5 min-h-[240px] pt-3">
+          {isLoadingProducts ? (
+            <div className="py-16 text-center text-xs text-slate-500">
+              <div className="inline-block w-6 h-6 border-2 border-blue-600 border-t-transparent rounded-full animate-spin mb-2" />
+              <p>Đang tải dữ liệu từ cơ sở dữ liệu...</p>
+            </div>
+          ) : availableToAdd.length === 0 ? (
+            <div className="py-16 text-center">
+              <p className="text-xs font-bold text-slate-700">Không tìm thấy sản phẩm phù hợp</p>
+              <p className="text-xs text-slate-500 mt-1">
+                {anchorProduct
+                  ? `Không có thiết bị nào thuộc ngành hàng "${rootCategoryName}" phù hợp với tiêu chí lọc hoặc tất cả đã được thêm vào bảng so sánh.`
+                  : 'Không có sản phẩm nào trong cơ sở dữ liệu khớp với điều kiện tìm kiếm.'}
+              </p>
+            </div>
+          ) : (
+            availableToAdd.map((prod) => (
+              <div
+                key={`modal-prod-${prod._id || prod.id}`}
+                className="p-3 rounded-2xl border border-slate-100 hover:border-blue-200 hover:bg-blue-50/40 flex items-center justify-between gap-3 transition-colors"
+              >
+                <img
+                  src={prod.images?.[0]}
+                  alt={prod.name}
+                  className="w-14 h-14 object-contain rounded-xl bg-slate-50 p-1.5 shrink-0 border border-slate-100"
+                />
+                <div className="flex-1 min-w-0">
+                  <div className="flex items-center gap-1.5 mb-1">
+                    <span className="px-2 py-0.5 rounded-md bg-slate-100 text-slate-600 text-xs font-bold whitespace-nowrap">
+                      {prod.brand}
+                    </span>
+                    {prod.categoryName && (
+                      <span className="text-xs text-slate-500 truncate">
+                        • {prod.categoryName}
+                      </span>
+                    )}
+                  </div>
+                  <p className="text-xs font-bold text-slate-900 truncate">{prod.name}</p>
+                  <p className="text-xs text-blue-600 font-extrabold mt-0.5 tabular-nums">
+                    {formatPrice(prod.price)}
                   </p>
                 </div>
-              ) : (
-                availableToAdd.map((prod) => (
-                  <div
-                    key={`modal-prod-${prod._id || prod.id}`}
-                    className="p-3 rounded-2xl border border-slate-100 hover:border-blue-200 hover:bg-blue-50/40 flex items-center justify-between gap-3 transition-colors"
-                  >
-                    <img
-                      src={prod.images?.[0]}
-                      alt={prod.name}
-                      className="w-14 h-14 object-contain rounded-xl bg-slate-50 p-1.5 shrink-0 border border-slate-100"
-                    />
-                    <div className="flex-1 min-w-0">
-                      <div className="flex items-center gap-1.5 mb-1">
-                        <span className="px-2 py-0.5 rounded-md bg-slate-100 text-slate-600 text-[10px] font-bold">
-                          {prod.brand}
-                        </span>
-                        {prod.categoryName && (
-                          <span className="text-[10px] text-slate-400">
-                            • {prod.categoryName}
-                          </span>
-                        )}
-                      </div>
-                      <p className="text-xs font-bold text-slate-900 truncate">{prod.name}</p>
-                      <p className="text-xs text-blue-600 font-extrabold mt-0.5">
-                        {formatPrice(prod.price)}
-                      </p>
-                    </div>
-                    <button
-                      onClick={() => handleSelectProduct(prod)}
-                      className="px-3.5 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-bold shrink-0 cursor-pointer flex items-center gap-1.5 shadow-xs transition-colors"
-                    >
-                      <Plus className="w-3.5 h-3.5" />
-                      <span>Chọn so sánh</span>
-                    </button>
-                  </div>
-                ))
-              )}
-            </div>
-
-            {/* Modal Footer */}
-            <div className="pt-3 mt-3 border-t border-slate-100 flex items-center justify-between text-[11px] text-slate-400">
-              <span>Tối đa so sánh 4 sản phẩm cùng ngành hàng</span>
-              <button
-                onClick={() => setIsAddModalOpen(false)}
-                className="text-slate-600 hover:text-slate-900 font-semibold cursor-pointer"
-              >
-                Đóng
-              </button>
-            </div>
-          </div>
+                <button
+                  onClick={() => handleSelectProduct(prod)}
+                  className="px-3.5 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-bold whitespace-nowrap shrink-0 cursor-pointer flex items-center gap-1.5 shadow-xs transition-colors"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                  <span>Chọn so sánh</span>
+                </button>
+              </div>
+            ))
+          )}
         </div>
-      )}
+      </Modal>
     </div>
   );
 };

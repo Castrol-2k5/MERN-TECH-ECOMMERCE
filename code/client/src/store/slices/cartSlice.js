@@ -30,23 +30,31 @@ export const cartSlice = createSlice({
   initialState,
   reducers: {
     addToCart: (state, action) => {
-      const newItem = action.payload;
+      const { silent, ...itemData } = action.payload;
       const existingItem = state.items.find(
-        (item) => item.productSkuId === newItem.productSkuId
+        (item) => item.productSkuId === itemData.productSkuId
       );
 
       if (!existingItem) {
         state.items.push({
-          ...newItem,
-          quantity: newItem.quantity || 1,
+          ...itemData,
+          quantity: itemData.quantity || 1,
         });
       } else {
-        existingItem.quantity += newItem.quantity || 1;
+        existingItem.quantity += itemData.quantity || 1;
       }
 
       state.totalQuantity = state.items.reduce((sum, i) => sum + i.quantity, 0);
       state.totalAmount = state.items.reduce((sum, i) => sum + i.price * i.quantity, 0);
       saveCartToStorage(state.items);
+
+      if (!silent && typeof window !== 'undefined') {
+        window.dispatchEvent(
+          new CustomEvent('techone-cart-added', {
+            detail: { ...itemData, quantity: itemData.quantity || 1 },
+          })
+        );
+      }
     },
     removeFromCart: (state, action) => {
       const productSkuId = action.payload;

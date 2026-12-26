@@ -3,7 +3,7 @@ import { ArrowRight, ShieldCheck, Zap, Sparkles } from 'lucide-react';
 
 export const HeroBannerCarousel = () => {
   return (
-    <section className="relative overflow-hidden rounded-3xl bg-slate-900 text-white my-6 shadow-2xl border border-slate-800">
+    <section className="relative overflow-hidden rounded-3xl bg-slate-950 text-white my-6 shadow-2xl border border-slate-800">
       <div className="absolute top-0 right-0 -mr-20 -mt-20 w-96 h-96 bg-blue-600/25 rounded-full blur-3xl pointer-events-none" />
       <div className="absolute bottom-0 left-1/3 w-80 h-80 bg-cyan-500/15 rounded-full blur-3xl pointer-events-none" />
 
@@ -36,7 +36,7 @@ export const HeroBannerCarousel = () => {
             </Link>
 
             <Link
-              to="/category/laptop"
+              to="/category/all"
               className="inline-flex items-center gap-2 px-5 py-3 rounded-xl bg-slate-800/80 hover:bg-slate-700/80 text-slate-200 border border-slate-700 font-semibold text-sm transition-all"
             >
               <span>Xem bảng deal hot</span>
@@ -65,10 +65,10 @@ export const HeroBannerCarousel = () => {
             />
             <div className="absolute bottom-4 left-4 right-4 bg-slate-900/90 backdrop-blur-md p-3.5 rounded-xl border border-slate-700/70 flex items-center justify-between">
               <div>
-                <p className="text-[11px] text-blue-400 font-bold uppercase tracking-wider">Highlight Sản Phẩm</p>
+                <p className="text-xs text-blue-400 font-bold uppercase tracking-wider">Highlight Sản Phẩm</p>
                 <p className="text-sm font-bold text-white">MacBook Air 13 M4 (2026)</p>
               </div>
-              <span className="text-sm font-black text-emerald-400">26.490.000đ</span>
+              <span className="text-sm font-black text-emerald-400 tabular-nums whitespace-nowrap">26.490.000đ</span>
             </div>
           </div>
         </div>
