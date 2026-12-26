@@ -14,7 +14,6 @@ import {
   CheckCircle2,
   User,
   Printer,
-  Activity,
   ChevronDown,
   ChevronUp,
   CreditCard,
@@ -23,13 +22,21 @@ import {
   Search,
   Banknote,
   ShieldAlert,
-  X,
   Clock,
   Receipt
 } from 'lucide-react';
 import posShiftService from '../../features/pos/services/posShiftService.js';
 import { branchService } from '../../features/branches/services/branchService.js';
-import DataTablePagination from '../../components/common/DataTablePagination.jsx';
+import {
+  Badge,
+  Button,
+  DataTablePagination,
+  EmptyState,
+  KpiCard,
+  Modal,
+  PageHeader,
+  StatusBadge
+} from '../../components/common/index.js';
 import ShiftHandoverPrintModal from '../../features/pos/components/ShiftHandoverPrintModal.jsx';
 import OpexManagementTab from '../../features/finance/components/OpexManagementTab.jsx';
 
@@ -281,37 +288,34 @@ export const PosShiftReportPage = () => {
   return (
     <div className="space-y-6">
       {/* Header */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
-        <div>
-          <h1 className="text-xl font-black text-white flex items-center gap-2.5">
-            <Coins className="w-5 h-5 text-amber-400" />
-            {isManagerOrAdmin ? 'Ca, Quỹ & Chi Phí (OPEX)' : 'Ca Thu Ngân & Quỹ Tiền'}
-          </h1>
-          <p className="text-xs text-slate-400 mt-1">
-            {isManagerOrAdmin
-              ? 'Theo dõi dòng tiền mặt tại quầy, đối soát chốt ca thu ngân và quản lý phiếu chi vận hành (OPEX) của chi nhánh'
-              : 'Theo dõi dòng tiền mặt tại từng quầy thu ngân, phát hiện chênh lệch quỹ và đối soát kiểm đếm ca chốt'}
-          </p>
-        </div>
-
-        {/* Top Quick Stats (Tổng toàn bộ theo bộ lọc) */}
-        <div className="flex items-center gap-3">
-          <div className="px-3.5 py-2 rounded-2xl bg-slate-900 border border-slate-800 text-right">
-            <span className="text-[10px] text-slate-400 block font-semibold uppercase">Tiền mặt thu tại quầy</span>
-            <span className="font-mono font-black text-emerald-400 text-sm">
-              {formatVND(summary.totalCashCollected)}
-            </span>
+      <PageHeader
+        title={isManagerOrAdmin ? 'Ca, Quỹ & Chi Phí (OPEX)' : 'Ca Thu Ngân & Quỹ Tiền'}
+        subtitle={
+          isManagerOrAdmin
+            ? 'Theo dõi dòng tiền mặt tại quầy, đối soát chốt ca thu ngân và quản lý phiếu chi vận hành (OPEX) của chi nhánh.'
+            : 'Theo dõi dòng tiền mặt tại từng quầy thu ngân, phát hiện chênh lệch quỹ và đối soát kiểm đếm ca chốt.'
+        }
+        badge="Kiểm soát két ca & OPEX"
+        badgeVariant="warning"
+        actions={
+          <div className="flex flex-wrap items-center gap-3">
+            <div className="px-3.5 py-2 rounded-xl bg-slate-900 border border-slate-800 text-right tabular-nums">
+              <span className="text-xs text-slate-400 block font-semibold">Tiền mặt thu tại quầy</span>
+              <span className="font-mono font-bold text-emerald-400 text-sm">
+                {formatVND(summary.totalCashCollected)}
+              </span>
+            </div>
+            <div className="px-3.5 py-2 rounded-xl bg-slate-900 border border-slate-800 text-right tabular-nums">
+              <span className="text-xs text-slate-400 block font-semibold">Ca có lệch két</span>
+              <span
+                className={`font-mono font-bold text-sm ${summary.discrepancyCount > 0 ? 'text-rose-400' : 'text-emerald-400'}`}
+              >
+                {summary.discrepancyCount} ca
+              </span>
+            </div>
           </div>
-          <div className="px-3.5 py-2 rounded-2xl bg-slate-900 border border-slate-800 text-right">
-            <span className="text-[10px] text-slate-400 block font-semibold uppercase">Ca có lệch két</span>
-            <span
-              className={`font-mono font-black text-sm ${summary.discrepancyCount > 0 ? 'text-rose-400' : 'text-emerald-400'}`}
-            >
-              {summary.discrepancyCount} ca
-            </span>
-          </div>
-        </div>
-      </div>
+        }
+      />
 
       {isManagerOrAdmin && (
         <div className="flex items-center gap-2 border-b border-slate-800 pb-2">
@@ -348,30 +352,22 @@ export const PosShiftReportPage = () => {
         <>
       {/* Live Cash Monitor Banner */}
       {isManagerOrAdmin && monitorData && (
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-          <div className="p-4 rounded-2xl bg-slate-900 border border-emerald-500/30 flex items-center justify-between">
-            <div>
-              <span className="text-[11px] font-semibold text-emerald-300 uppercase flex items-center gap-1.5">
-                <Activity className="w-3.5 h-3.5" />
-                Két tiền đang mở (Live)
-              </span>
-              <p className="text-xl font-black font-mono text-emerald-400 mt-1">
-                {formatVND(monitorData.totalLiveCashInDrawers)}
-              </p>
-              <p className="text-[11px] text-slate-400 mt-0.5">
-                {monitorData.openShiftsCount} ca đang hoạt động tại quầy
-              </p>
-            </div>
-            <Unlock className="w-6 h-6 text-emerald-400/70" />
-          </div>
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+          <KpiCard
+            title="Két tiền đang mở (Live)"
+            value={formatVND(monitorData.totalLiveCashInDrawers)}
+            subtitle={`${monitorData.openShiftsCount} ca đang hoạt động tại quầy`}
+            icon={Unlock}
+            tone="success"
+          />
 
-          <div className="p-4 rounded-2xl bg-slate-900 border border-amber-500/30 md:col-span-2 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="p-4 rounded-2xl bg-slate-900/90 border border-amber-500/30 md:col-span-2 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-xs">
             <div>
-              <span className="text-[11px] font-semibold text-amber-300 uppercase flex items-center gap-1.5">
-                <AlertCircle className="w-3.5 h-3.5" />
+              <span className="text-xs font-semibold text-amber-300 uppercase flex items-center gap-1.5">
+                <AlertCircle className="w-4 h-4" />
                 Ca lệch tiền chưa lập biên bản xử lý
               </span>
-              <p className="text-sm font-bold text-white mt-1">
+              <p className="text-sm font-bold text-white mt-1.5">
                 {monitorData.unresolvedDiscrepancyCount > 0
                   ? `${monitorData.unresolvedDiscrepancyCount} ca đóng quỹ có chênh lệch cần Quản lý xác nhận`
                   : 'Tất cả ca có chênh lệch đều đã được đối soát xong'}
@@ -379,28 +375,33 @@ export const PosShiftReportPage = () => {
             </div>
             {monitorData.unresolvedShifts?.[0] && (
               <div className="flex items-center gap-2 shrink-0">
-                <button
+                <Button
                   type="button"
+                  variant="secondary"
+                  theme="dark"
+                  size="sm"
                   onClick={() => {
                     setDiscrepancyFilter('UNRESOLVED');
                     setStatusFilter('CLOSED');
                   }}
-                  className="px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold cursor-pointer"
                 >
                   Lọc tất cả
-                </button>
-                <button
+                </Button>
+                <Button
                   type="button"
+                  variant="primary"
+                  theme="dark"
+                  size="sm"
                   onClick={() => {
                     setResolveModalShift(monitorData.unresolvedShifts[0]);
                     setResolutionType('CONFIRMED');
                     setResolutionNote('');
                     setResolveError('');
                   }}
-                  className="px-3.5 py-2 rounded-xl bg-amber-600 hover:bg-amber-500 text-white text-xs font-bold shrink-0 cursor-pointer"
+                  className="!bg-amber-600 hover:!bg-amber-500 !border-amber-500"
                 >
                   Xử lý ca {monitorData.unresolvedShifts[0].shiftCode}
-                </button>
+                </Button>
               </div>
             )}
           </div>
@@ -549,7 +550,7 @@ export const PosShiftReportPage = () => {
                   setDateTo(`${ymd}T23:59`);
                   setCurrentPage(1);
                 }}
-                className="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-[11px] font-semibold cursor-pointer"
+                className="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold cursor-pointer whitespace-nowrap"
               >
                 Hôm nay
               </button>
@@ -566,7 +567,7 @@ export const PosShiftReportPage = () => {
                   setDateTo(toLocal(now));
                   setCurrentPage(1);
                 }}
-                className="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-[11px] font-semibold cursor-pointer"
+                className="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold cursor-pointer whitespace-nowrap"
               >
                 7 ngày
               </button>
@@ -578,7 +579,7 @@ export const PosShiftReportPage = () => {
                     setDateTo('');
                     setCurrentPage(1);
                   }}
-                  className="px-2 py-1 rounded-lg text-rose-400 hover:bg-rose-500/10 text-[11px] font-semibold cursor-pointer"
+                  className="px-2 py-1 rounded-lg text-rose-400 hover:bg-rose-500/10 text-xs font-semibold cursor-pointer whitespace-nowrap"
                 >
                   Xóa ngày
                 </button>
@@ -625,21 +626,21 @@ export const PosShiftReportPage = () => {
       )}
 
       {/* Data Table */}
-      <div className="bg-slate-900/70 border border-slate-800 rounded-2xl overflow-hidden">
-        <div className="overflow-x-auto">
-          <table className="w-full text-left text-xs text-slate-300">
-            <thead className="bg-slate-950/90 text-slate-400 uppercase tracking-wider text-[11px] font-bold border-b border-slate-800">
+      <div className="bg-slate-900/80 border border-slate-800 rounded-2xl overflow-hidden shadow-xs">
+        <div className="overflow-x-auto scrollbar-thin">
+          <table className="w-full border-separate border-spacing-0 text-left text-xs text-slate-300">
+            <thead className="sticky top-0 z-10 bg-slate-950/95 backdrop-blur-sm text-slate-400 uppercase tracking-wider text-xs font-bold">
               <tr>
-                <th className="py-3 px-4">Mã Ca Trực</th>
-                <th className="py-3 px-4">Chi Nhánh &amp; Thu Ngân</th>
-                <th className="py-3 px-4">Thời Gian Ca</th>
-                <th className="py-3 px-4 text-right">Tiền Đầu Ca</th>
-                <th className="py-3 px-4 text-right">Thu Tiền Mặt</th>
-                <th className="py-3 px-4 text-right">Đã Rút Nộp</th>
-                <th className="py-3 px-4 text-right">Đếm Thực Tế</th>
-                <th className="py-3 px-4 text-center">Chênh Lệch Quỹ</th>
-                <th className="py-3 px-4 text-center">Trạng Thái</th>
-                <th className="py-3 px-4 text-right">Thao Tác</th>
+                <th className="border-b border-slate-800 py-3.5 px-4 whitespace-nowrap">Mã Ca Trực</th>
+                <th className="border-b border-slate-800 py-3.5 px-4 whitespace-nowrap">Chi Nhánh &amp; Thu Ngân</th>
+                <th className="border-b border-slate-800 py-3.5 px-4 whitespace-nowrap">Thời Gian Ca</th>
+                <th className="border-b border-slate-800 py-3.5 px-4 text-right whitespace-nowrap">Tiền Đầu Ca</th>
+                <th className="border-b border-slate-800 py-3.5 px-4 text-right whitespace-nowrap">Thu Tiền Mặt</th>
+                <th className="border-b border-slate-800 py-3.5 px-4 text-right whitespace-nowrap">Đã Rút Nộp</th>
+                <th className="border-b border-slate-800 py-3.5 px-4 text-right whitespace-nowrap">Đếm Thực Tế</th>
+                <th className="border-b border-slate-800 py-3.5 px-4 text-center whitespace-nowrap">Chênh Lệch Quỹ</th>
+                <th className="border-b border-slate-800 py-3.5 px-4 text-center whitespace-nowrap">Trạng Thái</th>
+                <th className="border-b border-slate-800 py-3.5 px-4 text-right whitespace-nowrap">Thao Tác</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-800/60 font-medium">
@@ -651,8 +652,13 @@ export const PosShiftReportPage = () => {
                 </tr>
               ) : shifts.length === 0 ? (
                 <tr>
-                  <td colSpan={10} className="py-12 text-center text-slate-500 text-xs">
-                    Không có ca làm việc nào phù hợp với bộ lọc.
+                  <td colSpan={10} className="p-4">
+                    <EmptyState
+                      icon={Coins}
+                      title="Không có ca làm việc"
+                      description="Không có ca làm việc nào phù hợp với bộ lọc hiện tại."
+                      theme="dark"
+                    />
                   </td>
                 </tr>
               ) : (
@@ -677,70 +683,68 @@ export const PosShiftReportPage = () => {
                         onClick={() => toggleExpandShift(shift)}
                         className={`cursor-pointer transition-colors ${isExpanded ? 'bg-slate-800/70' : 'hover:bg-slate-800/40'}`}
                       >
-                        <td className="py-3.5 px-4 font-mono font-bold text-blue-400">
+                        <td className="py-3.5 px-4 font-mono font-bold text-blue-400 whitespace-nowrap">
                           <div>{shift.shiftCode}</div>
                           {isOverdueOpen && (
-                            <span className="mt-1 inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-amber-500/15 border border-amber-500/30 text-[10px] font-sans text-amber-300">
-                              <Clock className="w-2.5 h-2.5" />
+                            <Badge variant="warning" theme="dark" size="sm" dot={false} className="mt-1">
+                              <Clock className="w-3 h-3 shrink-0" />
                               Mở {openHours}h
-                            </span>
+                            </Badge>
                           )}
                         </td>
                         <td className="py-3.5 px-4">
-                          <div className="font-bold text-white">{shift.branchId?.name || 'Showroom'}</div>
-                          <div className="text-[11px] text-slate-400 flex items-center gap-1 mt-0.5">
-                            <User className="w-3 h-3 text-slate-500" />
-                            <span>{shift.cashierId?.fullName || 'Thu ngân'}</span>
+                          <div className="font-bold text-white truncate max-w-[180px]" title={shift.branchId?.name || 'Showroom'}>
+                            {shift.branchId?.name || 'Showroom'}
+                          </div>
+                          <div className="text-xs text-slate-400 flex items-center gap-1 mt-0.5 whitespace-nowrap">
+                            <User className="w-3 h-3 text-slate-500 shrink-0" />
+                            <span className="truncate max-w-[150px]" title={shift.cashierId?.fullName || 'Thu ngân'}>
+                              {shift.cashierId?.fullName || 'Thu ngân'}
+                            </span>
                           </div>
                         </td>
-                        <td className="py-3.5 px-4">
-                          <div className="text-[11px] text-slate-300">
+                        <td className="py-3.5 px-4 whitespace-nowrap tabular-nums">
+                          <div className="text-xs text-slate-300">
                             Mở: {new Date(shift.openedAt).toLocaleString('vi-VN')}
                           </div>
                           {shift.closedAt && (
-                            <div className="text-[10px] text-slate-400 mt-0.5">
+                            <div className="text-xs text-slate-400 mt-0.5">
                               Đóng: {new Date(shift.closedAt).toLocaleString('vi-VN')}
                             </div>
                           )}
                         </td>
-                        <td className="py-3.5 px-4 text-right font-mono text-slate-300">
+                        <td className="py-3.5 px-4 text-right font-mono text-slate-300 whitespace-nowrap tabular-nums">
                           {formatVND(shift.openingBalance)}
                         </td>
-                        <td className="py-3.5 px-4 text-right font-mono font-bold text-emerald-400">
+                        <td className="py-3.5 px-4 text-right font-mono font-bold text-emerald-400 whitespace-nowrap tabular-nums">
                           +{formatVND(shift.cashSales)}
                         </td>
-                        <td className="py-3.5 px-4 text-right font-mono text-amber-400">
+                        <td className="py-3.5 px-4 text-right font-mono text-amber-400 whitespace-nowrap tabular-nums">
                           {totalDrops > 0 ? `-${formatVND(totalDrops)}` : '0 ₫'}
                         </td>
-                        <td className="py-3.5 px-4 text-right font-mono font-bold text-white">
+                        <td className="py-3.5 px-4 text-right font-mono font-bold text-white whitespace-nowrap tabular-nums">
                           {isOpen ? (
                             <span className="text-slate-400 font-normal italic">Đang hoạt động</span>
                           ) : (
                             formatVND(shift.actualEndingBalance)
                           )}
                         </td>
-                        <td className="py-3.5 px-4 text-center">
+                        <td className="py-3.5 px-4 text-center whitespace-nowrap tabular-nums">
                           {isOpen ? (
                             <span className="text-slate-400">—</span>
                           ) : discrepancy === 0 ? (
-                            <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-emerald-950/80 text-emerald-400 border border-emerald-500/40">
-                              <CheckCircle2 className="w-3 h-3" />
+                            <Badge variant="success" theme="dark" size="sm" dot={false}>
+                              <CheckCircle2 className="w-3 h-3 shrink-0" />
                               CÂN KHỚP
-                            </span>
+                            </Badge>
                           ) : (
                             <div className="inline-flex flex-col items-center gap-1">
-                              <span
-                                className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold ${
-                                  discrepancy > 0
-                                    ? 'bg-amber-950/80 text-amber-400 border border-amber-500/40'
-                                    : 'bg-rose-950/80 text-rose-400 border border-rose-500/40'
-                                }`}
-                              >
+                              <Badge variant={discrepancy > 0 ? 'warning' : 'danger'} theme="dark" size="sm" dot={false}>
                                 {discrepancy > 0 ? '+' : ''}
                                 {formatVND(discrepancy)}
-                              </span>
+                              </Badge>
                               <span
-                                className={`text-[9px] font-bold uppercase ${
+                                className={`text-xs font-semibold ${
                                   isResolved ? 'text-emerald-400' : 'text-amber-300'
                                 }`}
                               >
@@ -749,26 +753,21 @@ export const PosShiftReportPage = () => {
                             </div>
                           )}
                         </td>
-                        <td className="py-3.5 px-4 text-center">
-                          {isOpen ? (
-                            <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-blue-950/80 text-blue-400 border border-blue-500/40">
-                              <Unlock className="w-3 h-3" />
-                              ĐANG MỞ
-                            </span>
-                          ) : (
-                            <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-slate-800 text-slate-300 border border-slate-700">
-                              <Lock className="w-3 h-3" />
-                              ĐÃ CHỐT
-                            </span>
-                          )}
+                        <td className="py-3.5 px-4 text-center whitespace-nowrap">
+                          <StatusBadge
+                            domain="shift"
+                            status={isOpen ? 'OPEN' : 'CLOSED'}
+                            theme="dark"
+                            size="sm"
+                          />
                         </td>
-                        <td className="py-3.5 px-4 text-right" onClick={(e) => e.stopPropagation()}>
+                        <td className="py-3.5 px-4 text-right whitespace-nowrap" onClick={(e) => e.stopPropagation()}>
                           <div className="inline-flex items-center justify-end gap-1.5">
                             {isOpen && isManagerOrAdmin && (
                               <button
                                 type="button"
                                 onClick={() => openForceCloseModal(shift)}
-                                className="px-2.5 py-1.5 rounded-lg bg-amber-600/20 hover:bg-amber-600/35 text-amber-300 border border-amber-500/30 text-[11px] font-semibold inline-flex items-center gap-1 transition-colors cursor-pointer"
+                                className="px-2.5 py-1.5 rounded-lg bg-amber-600/20 hover:bg-amber-600/35 text-amber-300 border border-amber-500/30 text-xs font-semibold inline-flex items-center gap-1 transition-colors cursor-pointer whitespace-nowrap"
                                 title="Quản lý chốt ca hộ thu ngân"
                               >
                                 <Lock className="w-3 h-3" />
@@ -778,12 +777,12 @@ export const PosShiftReportPage = () => {
                             <button
                               type="button"
                               onClick={() => setPrintShift(shift)}
-                              className="p-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-cyan-300 border border-slate-700/80 inline-flex items-center transition-colors cursor-pointer"
+                              className="p-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-cyan-300 border border-slate-700/80 inline-flex items-center transition-colors cursor-pointer shrink-0"
                               title="In biên bản bàn giao ca"
                             >
                               <Printer className="w-3.5 h-3.5" />
                             </button>
-                            <span className="p-1.5 rounded-lg bg-slate-800/80 text-slate-300 border border-slate-700/80 inline-flex items-center">
+                            <span className="p-1.5 rounded-lg bg-slate-800/80 text-slate-300 border border-slate-700/80 inline-flex items-center shrink-0">
                               {isExpanded ? <ChevronUp className="w-3.5 h-3.5 text-blue-400" /> : <ChevronDown className="w-3.5 h-3.5 text-slate-400" />}
                             </span>
                           </div>
@@ -1190,205 +1189,191 @@ export const PosShiftReportPage = () => {
       </div>
 
       {/* Quick Discrepancy Resolution Modal (from Live Monitor Banner) */}
-      {resolveModalShift && (
-        <div
-          onMouseDown={(e) => {
-            if (e.target === e.currentTarget) setResolveModalShift(null);
-          }}
-          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/80 backdrop-blur-xs p-4"
-        >
-          <div className="w-full max-w-md rounded-2xl bg-slate-900 border border-slate-800 shadow-2xl overflow-hidden">
-            <div className="px-5 py-4 border-b border-slate-800 flex items-center justify-between">
-              <div className="flex items-center gap-2 text-sm font-black text-white">
-                <AlertCircle className="w-4 h-4 text-amber-400" />
-                Xử lý chênh lệch ca {resolveModalShift.shiftCode}
+      <Modal
+        isOpen={Boolean(resolveModalShift)}
+        onClose={() => !resolving && setResolveModalShift(null)}
+        title={resolveModalShift ? `Xử lý chênh lệch ca ${resolveModalShift.shiftCode}` : ''}
+        subtitle={resolveModalShift?.cashierId?.fullName || 'Thu ngân'}
+        size="sm"
+        theme="dark"
+      >
+        {resolveModalShift && (
+          <form onSubmit={(e) => handleResolveDiscrepancy(resolveModalShift._id, e)} className="space-y-3 text-xs">
+            <div className="p-3 rounded-xl bg-slate-950 border border-slate-800 space-y-1 tabular-nums">
+              <div className="flex justify-between">
+                <span className="text-slate-400">Thu ngân:</span>
+                <span className="text-white font-semibold">{resolveModalShift.cashierId?.fullName || 'Thu ngân'}</span>
               </div>
-              <button
-                type="button"
-                onClick={() => setResolveModalShift(null)}
-                className="text-slate-400 hover:text-white cursor-pointer"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-            <form onSubmit={(e) => handleResolveDiscrepancy(resolveModalShift._id, e)} className="p-5 space-y-3 text-xs">
-              <div className="p-3 rounded-xl bg-slate-950 border border-slate-800 space-y-1">
-                <div className="flex justify-between">
-                  <span className="text-slate-400">Thu ngân:</span>
-                  <span className="text-white font-semibold">{resolveModalShift.cashierId?.fullName || 'Thu ngân'}</span>
-                </div>
-                <div className="flex justify-between">
-                  <span className="text-slate-400">Lý thuyết két:</span>
-                  <span className="font-mono text-slate-200">{formatVND(resolveModalShift.expectedEndingBalance)}</span>
-                </div>
-                <div className="flex justify-between">
-                  <span className="text-slate-400">Thực đếm chốt ca:</span>
-                  <span className="font-mono text-white">{formatVND(resolveModalShift.actualEndingBalance)}</span>
-                </div>
-                <div className="flex justify-between pt-1 border-t border-slate-800 font-bold">
-                  <span className="text-slate-300">Chênh lệch:</span>
-                  <span className="font-mono text-rose-400">
-                    {Number(resolveModalShift.discrepancy) > 0 ? '+' : ''}
-                    {formatVND(resolveModalShift.discrepancy)}
-                  </span>
-                </div>
-                {resolveModalShift.discrepancyNote && (
-                  <div className="text-[11px] text-amber-200 pt-1">
-                    Giải trình thu ngân: {resolveModalShift.discrepancyNote}
-                  </div>
-                )}
+              <div className="flex justify-between">
+                <span className="text-slate-400">Lý thuyết két:</span>
+                <span className="font-mono text-slate-200">{formatVND(resolveModalShift.expectedEndingBalance)}</span>
               </div>
-
-              <div>
-                <label className="block text-[11px] font-semibold text-slate-400 mb-1">Hình thức xử lý</label>
-                <select
-                  value={resolutionType}
-                  onChange={(e) => setResolutionType(e.target.value)}
-                  className="w-full px-3 py-2 bg-slate-900 border border-slate-700 rounded-xl text-xs text-slate-100 [color-scheme:dark]"
-                >
-                  <option value="CONFIRMED" className="bg-slate-900 text-slate-100">
-                    Xác nhận khớp / Sai số cho phép sau kiểm tra
-                  </option>
-                  <option value="DEDUCT_STAFF" className="bg-slate-900 text-slate-100">
-                    Quy trách nhiệm / Khấu trừ thu ngân
-                  </option>
-                  <option value="BRANCH_EXPENSE" className="bg-slate-900 text-slate-100">
-                    Hạch toán chi phí / hao hụt chi nhánh
-                  </option>
-                  <option value="FOUND_LATER" className="bg-slate-900 text-slate-100">
-                    Đã tìm lại tiền / Điều chỉnh bổ sung
-                  </option>
-                </select>
+              <div className="flex justify-between">
+                <span className="text-slate-400">Thực đếm chốt ca:</span>
+                <span className="font-mono text-white">{formatVND(resolveModalShift.actualEndingBalance)}</span>
               </div>
-
-              <div>
-                <label className="block text-[11px] font-semibold text-slate-400 mb-1">Biên bản ghi chú</label>
-                <textarea
-                  rows={3}
-                  required
-                  minLength={3}
-                  value={resolutionNote}
-                  onChange={(e) => setResolutionNote(e.target.value)}
-                  placeholder="Nhập lý do xác nhận / đối soát..."
-                  className="w-full px-3 py-2 bg-slate-950 border border-slate-700 rounded-xl text-xs text-slate-100"
-                />
+              <div className="flex justify-between pt-1 border-t border-slate-800 font-bold">
+                <span className="text-slate-300">Chênh lệch:</span>
+                <span className="font-mono text-rose-400">
+                  {Number(resolveModalShift.discrepancy) > 0 ? '+' : ''}
+                  {formatVND(resolveModalShift.discrepancy)}
+                </span>
               </div>
-
-              {resolveError && (
-                <div className="text-[11px] text-rose-400 bg-rose-500/10 border border-rose-500/30 px-3 py-2 rounded-xl">
-                  {resolveError}
+              {resolveModalShift.discrepancyNote && (
+                <div className="text-xs text-amber-200 pt-1">
+                  Giải trình thu ngân: {resolveModalShift.discrepancyNote}
                 </div>
               )}
+            </div>
 
-              <div className="flex justify-end gap-2 pt-2">
-                <button
-                  type="button"
-                  onClick={() => setResolveModalShift(null)}
-                  className="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 font-semibold cursor-pointer"
-                >
-                  Hủy
-                </button>
-                <button
-                  type="submit"
-                  disabled={resolving}
-                  className="px-4 py-2 rounded-xl bg-amber-600 hover:bg-amber-500 text-white font-bold cursor-pointer disabled:opacity-50"
-                >
-                  {resolving ? 'Đang lưu...' : 'Lưu biên bản'}
-                </button>
+            <div>
+              <label className="block text-xs font-semibold text-slate-400 mb-1">Hình thức xử lý</label>
+              <select
+                value={resolutionType}
+                onChange={(e) => setResolutionType(e.target.value)}
+                className="w-full px-3 py-2 bg-slate-900 border border-slate-700 rounded-xl text-xs text-slate-100 [color-scheme:dark]"
+              >
+                <option value="CONFIRMED" className="bg-slate-900 text-slate-100">
+                  Xác nhận khớp / Sai số cho phép sau kiểm tra
+                </option>
+                <option value="DEDUCT_STAFF" className="bg-slate-900 text-slate-100">
+                  Quy trách nhiệm / Khấu trừ thu ngân
+                </option>
+                <option value="BRANCH_EXPENSE" className="bg-slate-900 text-slate-100">
+                  Hạch toán chi phí / hao hụt chi nhánh
+                </option>
+                <option value="FOUND_LATER" className="bg-slate-900 text-slate-100">
+                  Đã tìm lại tiền / Điều chỉnh bổ sung
+                </option>
+              </select>
+            </div>
+
+            <div>
+              <label className="block text-xs font-semibold text-slate-400 mb-1">Biên bản ghi chú</label>
+              <textarea
+                rows={3}
+                required
+                minLength={3}
+                value={resolutionNote}
+                onChange={(e) => setResolutionNote(e.target.value)}
+                placeholder="Nhập lý do xác nhận / đối soát..."
+                className="w-full px-3 py-2 bg-slate-950 border border-slate-700 rounded-xl text-xs text-slate-100"
+              />
+            </div>
+
+            {resolveError && (
+              <div className="text-xs text-rose-400 bg-rose-500/10 border border-rose-500/30 px-3 py-2 rounded-xl">
+                {resolveError}
               </div>
-            </form>
-          </div>
-        </div>
-      )}
+            )}
+
+            <div className="flex justify-end gap-2 pt-2">
+              <Button
+                type="button"
+                variant="secondary"
+                theme="dark"
+                size="sm"
+                onClick={() => setResolveModalShift(null)}
+              >
+                Hủy
+              </Button>
+              <Button
+                type="submit"
+                variant="primary"
+                theme="dark"
+                size="sm"
+                loading={resolving}
+                disabled={resolving}
+                className="!bg-amber-600 hover:!bg-amber-500 !border-amber-500"
+              >
+                Lưu biên bản
+              </Button>
+            </div>
+          </form>
+        )}
+      </Modal>
 
       {/* Manager Force Close Open Shift Modal */}
-      {closeModalShift && (
-        <div
-          onMouseDown={(e) => {
-            if (e.target === e.currentTarget) setCloseModalShift(null);
-          }}
-          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/80 backdrop-blur-xs p-4"
-        >
-          <div className="w-full max-w-md rounded-2xl bg-slate-900 border border-slate-800 shadow-2xl overflow-hidden">
-            <div className="px-5 py-4 border-b border-slate-800 flex items-center justify-between">
-              <div className="flex items-center gap-2 text-sm font-black text-white">
-                <Lock className="w-4 h-4 text-amber-400" />
-                Chốt ca hộ thu ngân — {closeModalShift.shiftCode}
+      <Modal
+        isOpen={Boolean(closeModalShift)}
+        onClose={() => !closingShift && setCloseModalShift(null)}
+        title={closeModalShift ? `Chốt ca hộ thu ngân — ${closeModalShift.shiftCode}` : ''}
+        subtitle={closeModalShift?.cashierId?.fullName || 'Thu ngân'}
+        size="sm"
+        theme="dark"
+      >
+        {closeModalShift && (
+          <form onSubmit={handleForceCloseShift} className="space-y-3 text-xs">
+            <div className="p-3 rounded-xl bg-slate-950 border border-slate-800 space-y-1 tabular-nums">
+              <div className="flex justify-between">
+                <span className="text-slate-400">Thu ngân mở ca:</span>
+                <span className="text-white font-semibold">{closeModalShift.cashierId?.fullName || 'Thu ngân'}</span>
               </div>
-              <button
-                type="button"
-                onClick={() => setCloseModalShift(null)}
-                className="text-slate-400 hover:text-white cursor-pointer"
-              >
-                <X className="w-4 h-4" />
-              </button>
+              <div className="flex justify-between">
+                <span className="text-slate-400">Tiền mặt lý thuyết trong két:</span>
+                <span className="font-mono font-bold text-emerald-400">
+                  {formatVND(closeModalShift.expectedEndingBalance)}
+                </span>
+              </div>
             </div>
-            <form onSubmit={handleForceCloseShift} className="p-5 space-y-3 text-xs">
-              <div className="p-3 rounded-xl bg-slate-950 border border-slate-800 space-y-1">
-                <div className="flex justify-between">
-                  <span className="text-slate-400">Thu ngân mở ca:</span>
-                  <span className="text-white font-semibold">{closeModalShift.cashierId?.fullName || 'Thu ngân'}</span>
-                </div>
-                <div className="flex justify-between">
-                  <span className="text-slate-400">Tiền mặt lý thuyết trong két:</span>
-                  <span className="font-mono font-bold text-emerald-400">
-                    {formatVND(closeModalShift.expectedEndingBalance)}
-                  </span>
-                </div>
-              </div>
 
-              <div>
-                <label className="block text-[11px] font-semibold text-slate-400 mb-1">
-                  Số tiền thực tế kiểm đếm (VNĐ)
-                </label>
-                <MoneyInput
-                  min={0}
-                  required
-                  value={closeActualBalance}
-                  onValueChange={(raw) => setCloseActualBalance(raw)}
-                  className="w-full px-3 py-2 bg-slate-950 border border-slate-700 rounded-xl text-xs font-mono text-white"
-                />
-              </div>
+            <div>
+              <label className="block text-xs font-semibold text-slate-400 mb-1">
+                Số tiền thực tế kiểm đếm (VNĐ)
+              </label>
+              <MoneyInput
+                min={0}
+                required
+                value={closeActualBalance}
+                onValueChange={(raw) => setCloseActualBalance(raw)}
+                className="w-full px-3 py-2 bg-slate-950 border border-slate-700 rounded-xl text-xs font-mono text-white"
+              />
+            </div>
 
-              <div>
-                <label className="block text-[11px] font-semibold text-slate-400 mb-1">
-                  Ghi chú bàn giao / giải trình (bắt buộc nếu có lệch)
-                </label>
-                <textarea
-                  rows={2}
-                  value={closeNote}
-                  onChange={(e) => setCloseNote(e.target.value)}
-                  placeholder="Ví dụ: Thu ngân hết ca về trước, Quản lý kiểm đếm và chốt hộ..."
-                  className="w-full px-3 py-2 bg-slate-950 border border-slate-700 rounded-xl text-xs text-slate-100"
-                />
-              </div>
+            <div>
+              <label className="block text-xs font-semibold text-slate-400 mb-1">
+                Ghi chú bàn giao / giải trình (bắt buộc nếu có lệch)
+              </label>
+              <textarea
+                rows={2}
+                value={closeNote}
+                onChange={(e) => setCloseNote(e.target.value)}
+                placeholder="Ví dụ: Thu ngân hết ca về trước, Quản lý kiểm đếm và chốt hộ..."
+                className="w-full px-3 py-2 bg-slate-950 border border-slate-700 rounded-xl text-xs text-slate-100"
+              />
+            </div>
 
-              {closeError && (
-                <div className="text-[11px] text-rose-400 bg-rose-500/10 border border-rose-500/30 px-3 py-2 rounded-xl">
-                  {closeError}
-                </div>
-              )}
-
-              <div className="flex justify-end gap-2 pt-2">
-                <button
-                  type="button"
-                  onClick={() => setCloseModalShift(null)}
-                  className="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 font-semibold cursor-pointer"
-                >
-                  Hủy
-                </button>
-                <button
-                  type="submit"
-                  disabled={closingShift}
-                  className="px-4 py-2 rounded-xl bg-amber-600 hover:bg-amber-500 text-white font-bold cursor-pointer disabled:opacity-50"
-                >
-                  {closingShift ? 'Đang chốt ca...' : 'Xác nhận chốt ca hộ'}
-                </button>
+            {closeError && (
+              <div className="text-xs text-rose-400 bg-rose-500/10 border border-rose-500/30 px-3 py-2 rounded-xl">
+                {closeError}
               </div>
-            </form>
-          </div>
-        </div>
-      )}
+            )}
+
+            <div className="flex justify-end gap-2 pt-2">
+              <Button
+                type="button"
+                variant="secondary"
+                theme="dark"
+                size="sm"
+                onClick={() => setCloseModalShift(null)}
+              >
+                Hủy
+              </Button>
+              <Button
+                type="submit"
+                variant="primary"
+                theme="dark"
+                size="sm"
+                loading={closingShift}
+                disabled={closingShift}
+                className="!bg-amber-600 hover:!bg-amber-500 !border-amber-500"
+              >
+                Xác nhận chốt ca hộ
+              </Button>
+            </div>
+          </form>
+        )}
+      </Modal>
 
       {/* Handover Print Modal */}
       <ShiftHandoverPrintModal

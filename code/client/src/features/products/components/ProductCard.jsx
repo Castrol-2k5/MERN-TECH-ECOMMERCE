@@ -17,7 +17,7 @@ function OfferHint({ offer }) {
       <TicketPercent size={16} className="shrink-0" aria-hidden="true" />
       <div>
         <p className="font-semibold">Giảm {percent ? `${offer.discountValue}%` : formatPrice(offer.discountValue)} khi thanh toán</p>
-        {conditions.length > 0 && <p className="mt-0.5 text-[11px]">{conditions.join(' · ')}</p>}
+        {conditions.length > 0 && <p className="mt-0.5 text-xs tabular-nums">{conditions.join(' · ')}</p>}
       </div>
     </div>
   );
@@ -64,17 +64,17 @@ export const ProductCard = ({ product, campaigns = [] }) => {
       (typeof product.totalStock === 'number' && product.totalStock > 0 && product.totalStock <= 5));
 
   return (
-    <div className="group relative bg-white rounded-2xl border border-slate-200/80 p-4 transition-all duration-200 hover:shadow-xl hover:border-blue-200 flex flex-col justify-between">
+    <div className="group relative bg-white rounded-2xl border border-slate-200 p-4 transition-all duration-200 hover:shadow-lg hover:border-blue-300 flex flex-col justify-between">
       <div className="relative w-full aspect-4/3 rounded-xl bg-slate-50 overflow-hidden mb-3.5 flex items-center justify-center">
         {product.discountPercentage > 0 && (
-          <span className="absolute top-2.5 left-2.5 z-10 px-2 py-1 bg-red-600 text-white text-[11px] font-bold rounded-lg shadow-xs">
+          <span className="absolute top-2.5 left-2.5 z-10 px-2 py-0.5 bg-rose-600 text-white text-xs font-bold tabular-nums whitespace-nowrap rounded-lg shadow-xs">
             -{product.discountPercentage}%
           </span>
         )}
 
         {isLowStock && (
-          <span className="absolute top-2.5 right-11 z-10 px-2 py-0.5 bg-amber-500 text-white text-[10px] font-bold rounded-md shadow-xs flex items-center gap-1 animate-pulse">
-            🔥 Sắp hết
+          <span className="absolute top-2.5 right-11 z-10 px-2 py-0.5 bg-amber-500 text-white text-xs font-semibold whitespace-nowrap rounded-lg shadow-xs">
+            Sắp hết
           </span>
         )}
 
@@ -116,11 +116,11 @@ export const ProductCard = ({ product, campaigns = [] }) => {
         <div className="mt-3 pt-2.5 border-t border-slate-100 flex items-center justify-between">
           <div className="flex flex-col">
             {product.originalPrice > product.price && (
-              <span className="text-[11px] text-slate-400 line-through">
+              <span className="text-xs text-slate-400 line-through tabular-nums">
                 {formatPrice(product.originalPrice)}
               </span>
             )}
-            <span className="text-base font-extrabold text-blue-600 leading-tight">
+            <span className="text-base font-extrabold text-blue-600 leading-tight tabular-nums">
               {formatPrice(product.price)}
             </span>
           </div>
@@ -147,19 +147,19 @@ export const ProductCard = ({ product, campaigns = [] }) => {
           </div>
         )}
 
-        <div className="mt-2.5 pt-2 border-t border-slate-50 flex items-center justify-between text-[11px]">
+        <div className="mt-2.5 pt-2 border-t border-slate-50 flex items-center justify-between text-xs">
           <span
-            className={`font-semibold ${
+            className={`inline-flex items-center gap-1.5 whitespace-nowrap font-semibold before:size-1.5 before:rounded-full ${
               isOutOfStock
-                ? 'text-rose-500'
+                ? 'text-rose-600 before:bg-rose-500'
                 : isLowStock
-                ? 'text-amber-600'
-                : 'text-emerald-600'
+                ? 'text-amber-600 before:bg-amber-500'
+                : 'text-emerald-600 before:bg-emerald-500'
             }`}
           >
-            ● {isOutOfStock ? 'Hết hàng online' : isLowStock ? 'Sắp hết hàng' : 'Còn hàng tại showroom'}
+            {isOutOfStock ? 'Hết hàng online' : isLowStock ? 'Sắp hết hàng' : 'Còn hàng tại showroom'}
           </span>
-          <span className="text-slate-400">Trả góp 0%</span>
+          <span className="text-slate-500 whitespace-nowrap">Trả góp 0%</span>
         </div>
       </div>
     </div>

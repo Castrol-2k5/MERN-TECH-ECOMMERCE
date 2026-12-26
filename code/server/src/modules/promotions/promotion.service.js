@@ -336,6 +336,78 @@ export class PromotionService {
     }));
   }
 
+  static async activePosOffers(rawBranchId, actor) {
+    let branchId;
+    if (actor?.role === USER_ROLES.SUPER_ADMIN) {
+      branchId = rawBranchId && mongoose.isValidObjectId(rawBranchId) ? rawBranchId : null;
+    } else {
+      if (!actor?.branchId) {
+        throw new AppError('Tài khoản nhân sự chưa được gắn chi nhánh.', 403, 'BRANCH_NOT_ASSIGNED');
+      }
+      branchId = actor.branchId;
+    }
+
+    const branchFilter = [{ branchIds: { $size: 0 } }];
+    if (branchId) branchFilter.push({ branchIds: branchId });
+
+    const offers = await Promotion.find({
+      ...activeDuring(new Date()),
+      channels: 'POS',
+      ownerCustomerId: { $exists: false },
+      $or: branchFilter,
+      $expr: { $or: [{ $eq: ['$maxUses', null] }, { $lt: ['$usedCount', '$maxUses'] }] }
+    })
+      .select('name trigger code discountType discountValue maxDiscountAmount minOrderAmount maxUses usedCount maxUsesPerCustomer startsAt endsAt branchIds categoryIds skuIds')
+      .sort({ trigger: 1, endsAt: 1, _id: 1 })
+      .populate({ path: 'categoryIds', select: 'name' })
+      .lean();
+
+    const categoryNamesByOffer = offers.map((offer) =>
+      (offer.categoryIds || []).filter((c) => c && typeof c === 'object' && c.name).map((c) => c.name)
+    );
+    for (const offer of offers) {
+      offer.categoryIds = (offer.categoryIds || []).map((c) => (c && typeof c === 'object' ? c._id : c)).filter(Boolean);
+    }
+
+    await expandPromotionCategories(offers);
+
+    const allSkuIds = [...new Set(offers.flatMap((o) => (o.skuIds || []).map((id) => String(id))))];
+    const skuLabelMap = new Map();
+    if (allSkuIds.length > 0) {
+      const products = await Product.find({ 'skus._id': { $in: allSkuIds } })
+        .select('name skus._id skus.sku skus.optionValues')
+        .lean();
+      for (const product of products) {
+        for (const sku of product.skus || []) {
+          skuLabelMap.set(String(sku._id), `${product.name} (${sku.sku})`);
+        }
+      }
+    }
+
+    return offers.map((offer, index) => ({
+      _id: offer._id,
+      name: offer.name,
+      trigger: offer.trigger,
+      code: offer.code || null,
+      discountType: offer.discountType,
+      discountValue: offer.discountValue,
+      maxDiscountAmount: offer.maxDiscountAmount ?? null,
+      minOrderAmount: offer.minOrderAmount || 0,
+      maxUses: offer.maxUses ?? null,
+      usedCount: offer.usedCount || 0,
+      remainingUses: offer.maxUses != null ? Math.max(0, offer.maxUses - (offer.usedCount || 0)) : null,
+      maxUsesPerCustomer: offer.maxUsesPerCustomer ?? null,
+      startsAt: offer.startsAt,
+      endsAt: offer.endsAt,
+      branchIds: (offer.branchIds || []).map(String),
+      categoryIds: (offer.categoryIds || []).map(String),
+      categoryNames: categoryNamesByOffer[index] || [],
+      skuIds: (offer.skuIds || []).map(String),
+      skuLabels: (offer.skuIds || []).map((id) => skuLabelMap.get(String(id))).filter(Boolean),
+      itemRestricted: (offer.skuIds || []).length > 0 || (offer.categoryIds || []).length > 0
+    }));
+  }
+
   static async usage(id, { page, limit }) {
     const promotionId = new mongoose.Types.ObjectId(id);
     const filter = redemptionFor(promotionId);

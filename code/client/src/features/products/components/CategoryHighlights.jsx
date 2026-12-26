@@ -76,7 +76,7 @@ export const CategoryHighlights = () => {
             <Link
               key={cat.slug}
               to={`/category/${cat.slug}`}
-              className={`group relative overflow-hidden rounded-2xl border ${cat.borderColor} bg-gradient-to-br ${cat.color} p-5 transition-all duration-300 hover:shadow-xl hover:-translate-y-1 bg-white flex flex-col justify-between`}
+              className={`group relative overflow-hidden rounded-2xl border ${cat.borderColor} hover:border-blue-300 bg-gradient-to-br ${cat.color} p-5 transition-all duration-300 hover:shadow-xl hover:-translate-y-1 bg-white flex flex-col justify-between`}
             >
               <div className="relative z-10">
                 <div className="w-10 h-10 rounded-xl bg-white shadow-xs flex items-center justify-center mb-3">
@@ -85,7 +85,7 @@ export const CategoryHighlights = () => {
                 <h3 className="text-lg font-bold text-slate-900 group-hover:text-blue-600 transition-colors">
                   {cat.title}
                 </h3>
-                <p className="text-xs text-slate-500 mt-1">{cat.subtitle}</p>
+                <p className="text-xs text-slate-600 mt-1">{cat.subtitle}</p>
               </div>
 
               <div className="mt-6 flex justify-end">

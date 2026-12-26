@@ -27,7 +27,8 @@ export const Pagination = ({
       <button
         onClick={() => currentPage > 1 && onPageChange(currentPage - 1)}
         disabled={currentPage <= 1}
-        className="w-9 h-9 rounded-xl border border-slate-200 bg-white text-slate-700 flex items-center justify-center hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
+        aria-label="Trang trước"
+        className="w-9 h-9 rounded-xl border border-slate-200 bg-white text-slate-700 flex items-center justify-center hover:bg-slate-50 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
       >
         <ChevronLeft className="w-4 h-4" />
       </button>
@@ -35,7 +36,7 @@ export const Pagination = ({
       {pages.map((p, idx) => {
         if (p === '...') {
           return (
-            <span key={`dots-${idx}`} className="w-9 h-9 flex items-center justify-center text-slate-400">
+            <span key={`dots-${idx}`} className="w-9 h-9 flex items-center justify-center text-slate-500">
               …
             </span>
           );
@@ -45,7 +46,8 @@ export const Pagination = ({
           <button
             key={`page-${p}-${idx}`}
             onClick={() => onPageChange(p)}
-            className={`w-9 h-9 rounded-xl text-xs font-bold transition-all cursor-pointer ${
+            aria-current={isActive ? 'page' : undefined}
+            className={`w-9 h-9 rounded-xl text-xs font-bold tabular-nums transition-all cursor-pointer ${
               isActive
                 ? 'bg-blue-600 text-white shadow-xs'
                 : 'bg-white border border-slate-200 text-slate-700 hover:bg-slate-50'
@@ -59,7 +61,8 @@ export const Pagination = ({
       <button
         onClick={() => currentPage < totalPages && onPageChange(currentPage + 1)}
         disabled={currentPage >= totalPages}
-        className="w-9 h-9 rounded-xl border border-slate-200 bg-white text-slate-700 flex items-center justify-center hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
+        aria-label="Trang sau"
+        className="w-9 h-9 rounded-xl border border-slate-200 bg-white text-slate-700 flex items-center justify-center hover:bg-slate-50 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
       >
         <ChevronRight className="w-4 h-4" />
       </button>

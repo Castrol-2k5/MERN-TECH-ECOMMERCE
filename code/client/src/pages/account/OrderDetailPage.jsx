@@ -26,6 +26,8 @@ import userService from '../../features/users/services/userService.js';
 import complaintService from '../../features/complaints/services/complaintService.js';
 import CustomerSupportModal from '../../features/complaints/components/CustomerSupportModal.jsx';
 import Toast from '../../components/common/Toast.jsx';
+import StatusBadge from '../../components/common/StatusBadge.jsx';
+import Modal from '../../components/common/Modal.jsx';
 
 const DELIVERY_EVENT_LABELS = {
   ASSIGNED: 'Cửa hàng đã phân công shipper giao hàng',
@@ -189,8 +191,8 @@ export const OrderDetailPage = () => {
   if (error || !order) {
     return (
       <div className="max-w-5xl mx-auto px-4 py-16 text-center">
-        <div className="p-6 rounded-2xl bg-red-50 border border-red-200 text-red-700 text-xs max-w-md mx-auto mb-6">
-          <AlertCircle className="w-6 h-6 mx-auto mb-2 text-red-600" />
+        <div className="p-6 rounded-2xl bg-rose-50 border border-rose-200 text-rose-700 text-xs max-w-md mx-auto mb-6">
+          <AlertCircle className="w-6 h-6 mx-auto mb-2 text-rose-600" />
           <p className="font-bold text-sm">Không tìm thấy đơn hàng</p>
           <p className="mt-1">{error || 'Đơn hàng không tồn tại hoặc bạn không có quyền xem.'}</p>
         </div>
@@ -226,7 +228,7 @@ export const OrderDetailPage = () => {
                 {order.orderCode}
               </span>
             </div>
-            <p className="text-[11px] text-slate-400 mt-0.5">
+            <p className="text-xs text-slate-500 mt-0.5 tabular-nums">
               Thời gian đặt: {formatDate(order.createdAt)}
             </p>
           </div>
@@ -322,49 +324,7 @@ export const OrderDetailPage = () => {
             </button>
           )}
           <span className="text-xs font-semibold text-slate-500">Trạng thái:</span>
-          <span
-            className={`px-3 py-1 rounded-full text-xs font-black ${
-              order.orderStatus === 'COMPLETED'
-                ? 'bg-emerald-100 text-emerald-800'
-                : order.orderStatus === 'READY_FOR_PICKUP'
-                ? 'bg-purple-100 text-purple-800'
-                : order.orderStatus === 'READY_FOR_SHIPPING' || order.orderStatus === 'SHIPPING'
-                ? 'bg-indigo-100 text-indigo-800'
-                : order.orderStatus === 'PROCESSING' || order.orderStatus === 'CONFIRMED'
-                ? 'bg-blue-100 text-blue-800'
-                : order.orderStatus === 'PARTIALLY_RETURNED'
-                ? 'bg-orange-100 text-orange-800'
-                : order.orderStatus === 'RETURNED'
-                ? 'bg-rose-100 text-rose-800'
-                : order.orderStatus === 'CANCELLED'
-                ? 'bg-red-100 text-red-800'
-                : 'bg-amber-100 text-amber-800'
-            }`}
-          >
-            {order.orderStatus === 'COMPLETED'
-              ? 'ĐÃ HOÀN TẤT'
-              : order.orderStatus === 'SHIPPING'
-              ? 'ĐANG GIAO HÀNG'
-              : order.orderStatus === 'READY_FOR_SHIPPING'
-              ? 'SẴN SÀNG GIAO HÀNG'
-              : order.orderStatus === 'READY_FOR_PICKUP'
-              ? 'SẴN SÀNG NHẬN TẠI QUẦY'
-              : order.orderStatus === 'PARTIALLY_RETURNED'
-              ? 'TRẢ HÀNG MỘT PHẦN'
-              : order.orderStatus === 'RETURNED'
-              ? 'ĐÃ TRẢ HÀNG'
-              : order.orderStatus === 'CONFIRMED'
-              ? 'ĐÃ XÁC NHẬN'
-              : order.orderStatus === 'PROCESSING'
-              ? 'ĐANG XỬ LÝ'
-              : order.orderStatus === 'PARTIALLY_RETURNED'
-              ? 'HOÀN TRẢ MỘT PHẦN'
-              : order.orderStatus === 'RETURNED'
-              ? 'ĐÃ HOÀN TRẢ'
-              : order.orderStatus === 'CANCELLED'
-              ? 'ĐÃ HỦY'
-              : 'CHỜ XÁC NHẬN'}
-          </span>
+          <StatusBadge domain="order" status={order.orderStatus} theme="light" />
         </div>
       </div>
 
@@ -400,22 +360,12 @@ export const OrderDetailPage = () => {
                     <span className="font-semibold text-slate-800">{c.description}</span>
                   </div>
                   {c.resolutionNote && (
-                    <p className="text-[11px] text-emerald-700 mt-1">
+                    <p className="text-xs text-emerald-700 mt-1">
                       <strong>Phản hồi chi nhánh:</strong> {c.resolutionNote}
                     </p>
                   )}
                 </div>
-                <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 text-amber-800 shrink-0 self-start sm:self-center">
-                  {c.status === 'OPEN'
-                    ? 'Chờ tiếp nhận'
-                    : c.status === 'INVESTIGATING'
-                    ? 'Đang xử lý'
-                    : c.status === 'RESOLVED'
-                    ? 'Đã giải quyết'
-                    : c.status === 'CLOSED'
-                    ? 'Đã đóng'
-                    : c.status}
-                </span>
+                <StatusBadge domain="complaint" status={c.status} theme="light" />
               </div>
             ))}
           </div>
@@ -424,8 +374,8 @@ export const OrderDetailPage = () => {
 
       {/* 4-Step Stepper Card */}
       {order.orderStatus !== 'CANCELLED' && (
-        <div className="bg-white rounded-3xl border border-slate-200/80 p-6 shadow-xs">
-          <h2 className="text-xs font-bold uppercase tracking-wider text-slate-400 mb-6">
+        <div className="bg-white rounded-3xl border border-slate-200 p-6 shadow-xs">
+          <h2 className="text-xs font-bold uppercase tracking-wider text-slate-500 mb-6">
             Tiến độ đơn hàng
           </h2>
 
@@ -438,10 +388,10 @@ export const OrderDetailPage = () => {
                 <div key={st.step} className="flex flex-col items-start gap-2 relative">
                   <div className="flex items-center gap-2.5">
                     <div
-                      className={`w-7 h-7 rounded-full flex items-center justify-center text-xs font-black transition-colors ${
+                      className={`w-7 h-7 rounded-full flex items-center justify-center text-xs font-black tabular-nums transition-colors ${
                         isPassed
                           ? 'bg-blue-600 text-white shadow-md shadow-blue-500/30'
-                          : 'bg-slate-100 text-slate-400 border border-slate-200'
+                          : 'bg-slate-100 text-slate-500 border border-slate-200'
                       }`}
                     >
                       {isPassed ? <CheckCircle2 className="w-4 h-4" /> : st.step}
@@ -452,13 +402,13 @@ export const OrderDetailPage = () => {
                           ? 'text-blue-600'
                           : isPassed
                           ? 'text-slate-900'
-                          : 'text-slate-400'
+                          : 'text-slate-500'
                       }`}
                     >
                       {st.label}
                     </span>
                   </div>
-                  <p className="text-[11px] text-slate-500 pl-9 leading-relaxed">
+                  <p className="text-xs text-slate-500 pl-9 leading-relaxed">
                     {st.desc}
                   </p>
                 </div>
@@ -470,7 +420,7 @@ export const OrderDetailPage = () => {
 
       {/* Delivery Tracking Timeline */}
       {order.delivery && (
-        <div className="bg-white rounded-3xl border border-slate-200/80 p-6 shadow-xs space-y-3">
+        <div className="bg-white rounded-3xl border border-slate-200 p-6 shadow-xs space-y-3">
           <div className="flex items-center justify-between flex-wrap gap-2">
             <h2 className="text-xs font-bold uppercase tracking-wider text-slate-700 flex items-center gap-2">
               <Truck className="w-4 h-4 text-blue-600" />
@@ -486,7 +436,7 @@ export const OrderDetailPage = () => {
                 <p className="font-semibold text-slate-900">
                   {DELIVERY_EVENT_LABELS[ev.status] || ev.status}
                 </p>
-                <p className="text-[11px] text-slate-400">{formatDate(ev.at)}</p>
+                <p className="text-xs text-slate-500 tabular-nums">{formatDate(ev.at)}</p>
               </li>
             ))}
           </ol>
@@ -496,7 +446,7 @@ export const OrderDetailPage = () => {
       {/* Order Info Grid (Fulfillment & Payment) */}
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
         {/* Branch / Fulfillment Card */}
-        <div className="bg-white rounded-3xl border border-slate-200/80 p-6 shadow-xs space-y-4">
+        <div className="bg-white rounded-3xl border border-slate-200 p-6 shadow-xs space-y-4">
           <div className="flex items-center gap-2 text-xs font-bold text-slate-700 uppercase tracking-wider">
             <Store className="w-4 h-4 text-blue-600" />
             <span>Chi nhánh phục vụ</span>
@@ -512,7 +462,7 @@ export const OrderDetailPage = () => {
               {order.branchId.phone && (
                 <div className="flex items-center gap-2">
                   <Phone className="w-3.5 h-3.5 text-slate-400 shrink-0" />
-                  <span className="font-semibold">{order.branchId.phone}</span>
+                  <span className="font-semibold tabular-nums">{order.branchId.phone}</span>
                 </div>
               )}
             </div>
@@ -524,19 +474,19 @@ export const OrderDetailPage = () => {
           <div className="pt-3 border-t border-slate-100 space-y-1.5 text-xs text-slate-600">
             <span className="font-bold text-slate-900 block mb-1">Thông tin nhận hàng:</span>
             <p>
-              <span className="text-slate-400">Người nhận:</span>{' '}
+              <span className="text-slate-500">Người nhận:</span>{' '}
               <span className="font-semibold text-slate-800">
                 {order.customerInfo?.fullName || 'Khách hàng'}
               </span>
             </p>
             <p>
-              <span className="text-slate-400">Số điện thoại:</span>{' '}
-              <span className="font-semibold text-slate-800">
+              <span className="text-slate-500">Số điện thoại:</span>{' '}
+              <span className="font-semibold text-slate-800 tabular-nums">
                 {order.customerInfo?.phone || '—'}
               </span>
             </p>
             <p>
-              <span className="text-slate-400">Địa chỉ giao:</span>{' '}
+              <span className="text-slate-500">Địa chỉ giao:</span>{' '}
               <span className="font-semibold text-slate-800">
                 {order.customerInfo?.address || 'Nhận tại cửa hàng (Click & Collect)'}
               </span>
@@ -545,7 +495,7 @@ export const OrderDetailPage = () => {
         </div>
 
         {/* Payment Summary Card */}
-        <div className="bg-white rounded-3xl border border-slate-200/80 p-6 shadow-xs space-y-4">
+        <div className="bg-white rounded-3xl border border-slate-200 p-6 shadow-xs space-y-4">
           <div className="flex items-center gap-2 text-xs font-bold text-slate-700 uppercase tracking-wider">
             <CreditCard className="w-4 h-4 text-emerald-600" />
             <span>Thanh toán & Hóa đơn</span>
@@ -582,7 +532,7 @@ export const OrderDetailPage = () => {
             </div>
             <div className="pt-3 border-t border-slate-100 flex justify-between items-baseline">
               <span className="text-sm font-bold text-slate-900">Tổng thanh toán:</span>
-              <span className="text-2xl font-black text-blue-600">
+              <span className="text-2xl font-black text-blue-600 tabular-nums">
                 {formatPrice(order.totalAmount)}
               </span>
             </div>
@@ -591,13 +541,13 @@ export const OrderDetailPage = () => {
       </div>
 
       {/* Ordered Items Table with Serial / IMEI & Warranty Link */}
-      <div className="bg-white rounded-3xl border border-slate-200/80 p-6 shadow-xs space-y-4">
+      <div className="bg-white rounded-3xl border border-slate-200 p-6 shadow-xs space-y-4">
         <div className="flex items-center justify-between pb-3 border-b border-slate-100">
-          <h2 className="text-sm font-black text-slate-900 flex items-center gap-2">
+          <h2 className="text-sm font-black text-slate-900 flex items-center gap-2 tabular-nums">
             <Package className="w-4 h-4 text-blue-600" />
             <span>Danh sách sản phẩm ({order.items?.length || 0})</span>
           </h2>
-          <span className="text-xs text-slate-400">Kèm mã kích hoạt bảo hành điện tử</span>
+          <span className="text-xs text-slate-500">Kèm mã kích hoạt bảo hành điện tử</span>
         </div>
 
         <div className="divide-y divide-slate-100">
@@ -613,22 +563,22 @@ export const OrderDetailPage = () => {
                         Đánh giá sản phẩm
                       </Link>
                     )}
-                  <p className="text-xs text-slate-400 font-mono">Mã SKU: {item.sku}</p>
+                  <p className="text-xs text-slate-500 font-mono">Mã SKU: {item.sku}</p>
                 </div>
 
-                <div className="flex items-center gap-6 text-xs text-right">
+                <div className="flex items-center gap-6 text-xs text-right tabular-nums">
                   <div>
-                    <span className="text-slate-400">Đơn giá:</span>{' '}
+                    <span className="text-slate-500">Đơn giá:</span>{' '}
                     <span className="font-semibold text-slate-800">
                       {formatPrice(item.unitPrice)}
                     </span>
                   </div>
                   <div>
-                    <span className="text-slate-400">Số lượng:</span>{' '}
+                    <span className="text-slate-500">Số lượng:</span>{' '}
                     <span className="font-bold text-slate-900">{item.quantity}</span>
                   </div>
                   <div className="min-w-[120px]">
-                    <span className="text-slate-400 block text-[10px]">Thành tiền:</span>
+                    <span className="text-slate-500 block text-xs">Thành tiền:</span>
                     <span className="text-sm font-black text-blue-600">
                       {formatPrice(item.subtotal || item.unitPrice * item.quantity)}
                     </span>
@@ -670,7 +620,7 @@ export const OrderDetailPage = () => {
           ))}
         </div>
 
-        <div className="mt-4 rounded-2xl bg-slate-50 border border-slate-200/80 px-4 py-3 text-[11px] text-slate-600 flex items-center gap-2">
+        <div className="mt-4 rounded-2xl bg-slate-50 border border-slate-200 px-4 py-3 text-xs text-slate-600 flex items-center gap-2">
           <ShieldCheck className="w-4 h-4 text-blue-600 shrink-0" />
           <span>
             <strong>Chính sách Đổi trả &amp; Bảo hành:</strong> Hỗ trợ đổi/trả thiết bị trong vòng <strong>30 ngày</strong> kể từ ngày nhận máy (theo thẩm định tình trạng thực tế của chi nhánh) và bảo hành chính hãng <strong>12 tháng</strong> theo Serial/IMEI.
@@ -678,191 +628,187 @@ export const OrderDetailPage = () => {
         </div>
       </div>
 
-      {cancelModalOpen && (
-        <div
-          className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4"
-          onClick={() => !cancelling && setCancelModalOpen(false)}
+      <Modal
+        isOpen={cancelModalOpen}
+        onClose={() => !cancelling && setCancelModalOpen(false)}
+        theme="light"
+        size="sm"
+        title={`Xác nhận hủy đơn hàng ${order.orderCode}`}
+        subtitle="Đơn hàng đang ở trạng thái Chờ xử lý (PENDING). Sau khi hủy, hệ thống sẽ hoàn trả giữ chỗ tồn kho ngay lập tức."
+      >
+        <form
+          onSubmit={async (e) => {
+            e.preventDefault();
+            setCancelling(true);
+            setCancelError('');
+            try {
+              const updated = await orderService.cancelMyOrder(order._id || order.id, cancelReason.trim());
+              setOrder((prev) => ({
+                ...prev,
+                ...updated,
+                orderStatus: 'CANCELLED'
+              }));
+              setCancelModalOpen(false);
+              setSupportBanner('Đã hủy đơn hàng thành công và hoàn trả giữ chỗ tồn kho.');
+            } catch (err) {
+              setCancelError(
+                err?.response?.data?.error?.message ||
+                  err?.response?.data?.message ||
+                  'Không thể hủy đơn hàng này.'
+              );
+            } finally {
+              setCancelling(false);
+            }
+          }}
+          className="space-y-4"
         >
-          <form
-            onClick={(e) => e.stopPropagation()}
-            onSubmit={async (e) => {
-              e.preventDefault();
-              setCancelling(true);
-              setCancelError('');
-              try {
-                const updated = await orderService.cancelMyOrder(order._id || order.id, cancelReason.trim());
-                setOrder((prev) => ({
-                  ...prev,
-                  ...updated,
-                  orderStatus: 'CANCELLED'
-                }));
-                setCancelModalOpen(false);
-                setSupportBanner('Đã hủy đơn hàng thành công và hoàn trả giữ chỗ tồn kho.');
-              } catch (err) {
-                setCancelError(
-                  err?.response?.data?.error?.message ||
-                    err?.response?.data?.message ||
-                    'Không thể hủy đơn hàng này.'
-                );
-              } finally {
-                setCancelling(false);
-              }
-            }}
-            className="w-full max-w-md bg-white rounded-3xl border border-slate-200 p-6 shadow-2xl space-y-4"
-          >
-            <h3 className="text-sm font-bold text-slate-900">Xác nhận hủy đơn hàng {order.orderCode}</h3>
-            <p className="text-xs text-slate-500">
-              Đơn hàng đang ở trạng thái Chờ xử lý (PENDING). Sau khi hủy, hệ thống sẽ hoàn trả giữ chỗ tồn kho ngay lập tức.
-            </p>
-            {cancelError && (
-              <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-xs text-rose-700 font-semibold">
-                {cancelError}
-              </div>
-            )}
-            <div>
-              <label className="block text-xs font-bold text-slate-700 mb-1.5">Lý do hủy đơn (tùy chọn)</label>
-              <textarea
-                rows={3}
-                value={cancelReason}
-                onChange={(e) => setCancelReason(e.target.value)}
-                placeholder="Ví dụ: Đổi ý mua phiên bản khác / Nhập nhầm địa chỉ..."
-                className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-xs text-slate-800 focus:outline-none focus:border-blue-600"
-              />
+          {cancelError && (
+            <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-xs text-rose-700 font-semibold">
+              {cancelError}
             </div>
-            <div className="flex justify-end gap-2">
-              <button
-                type="button"
-                disabled={cancelling}
-                onClick={() => setCancelModalOpen(false)}
-                className="px-4 py-2 rounded-xl border border-slate-200 text-xs font-bold text-slate-600 cursor-pointer"
-              >
-                Đóng
-              </button>
-              <button
-                type="submit"
-                disabled={cancelling}
-                className="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs font-bold cursor-pointer disabled:opacity-50"
-              >
-                {cancelling ? 'Đang hủy...' : 'Xác nhận hủy đơn'}
-              </button>
-            </div>
-          </form>
-        </div>
-      )}
+          )}
+          <div>
+            <label className="block text-xs font-bold text-slate-700 mb-1.5">Lý do hủy đơn (tùy chọn)</label>
+            <textarea
+              rows={3}
+              value={cancelReason}
+              onChange={(e) => setCancelReason(e.target.value)}
+              placeholder="Ví dụ: Đổi ý mua phiên bản khác / Nhập nhầm địa chỉ..."
+              className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-xs text-slate-800 focus:outline-none focus:border-blue-600"
+            />
+          </div>
+          <div className="flex justify-end gap-2 pt-2">
+            <button
+              type="button"
+              disabled={cancelling}
+              onClick={() => setCancelModalOpen(false)}
+              className="px-4 py-2 rounded-xl border border-slate-200 text-xs font-bold text-slate-600 hover:bg-slate-50 cursor-pointer"
+            >
+              Đóng
+            </button>
+            <button
+              type="submit"
+              disabled={cancelling}
+              className="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs font-bold cursor-pointer disabled:opacity-50"
+            >
+              {cancelling ? 'Đang hủy...' : 'Xác nhận hủy đơn'}
+            </button>
+          </div>
+        </form>
+      </Modal>
 
-      {addressModalOpen && (
-        <div
-          className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4"
-          onClick={() => !updatingAddr && setAddressModalOpen(false)}
+      <Modal
+        isOpen={addressModalOpen}
+        onClose={() => !updatingAddr && setAddressModalOpen(false)}
+        theme="light"
+        size="md"
+        title={`Đổi địa chỉ giao hàng (${order.orderCode})`}
+      >
+        <form
+          onSubmit={async (e) => {
+            e.preventDefault();
+            setUpdatingAddr(true);
+            setAddrError('');
+            try {
+              const updated = await orderService.updateMyShippingAddress(order._id || order.id, addrForm);
+              setOrder((prev) => ({
+                ...prev,
+                shippingAddress: updated?.shippingAddress || addrForm,
+                customerInfo: updated?.customerInfo || { ...prev.customerInfo, ...addrForm }
+              }));
+              setAddressModalOpen(false);
+              setSupportBanner('Đã cập nhật thông tin địa chỉ giao hàng thành công.');
+            } catch (err) {
+              setAddrError(
+                err?.response?.data?.error?.message ||
+                  err?.response?.data?.message ||
+                  'Không thể cập nhật địa chỉ giao hàng.'
+              );
+            } finally {
+              setUpdatingAddr(false);
+            }
+          }}
+          className="space-y-4"
         >
-          <form
-            onClick={(e) => e.stopPropagation()}
-            onSubmit={async (e) => {
-              e.preventDefault();
-              setUpdatingAddr(true);
-              setAddrError('');
-              try {
-                const updated = await orderService.updateMyShippingAddress(order._id || order.id, addrForm);
-                setOrder((prev) => ({
-                  ...prev,
-                  shippingAddress: updated?.shippingAddress || addrForm,
-                  customerInfo: updated?.customerInfo || { ...prev.customerInfo, ...addrForm }
-                }));
-                setAddressModalOpen(false);
-                setSupportBanner('Đã cập nhật thông tin địa chỉ giao hàng thành công.');
-              } catch (err) {
-                setAddrError(
-                  err?.response?.data?.error?.message ||
-                    err?.response?.data?.message ||
-                    'Không thể cập nhật địa chỉ giao hàng.'
-                );
-              } finally {
-                setUpdatingAddr(false);
-              }
-            }}
-            className="w-full max-w-lg bg-white rounded-3xl border border-slate-200 p-6 shadow-2xl space-y-4"
-          >
-            <h3 className="text-sm font-bold text-slate-900">Đổi địa chỉ giao hàng ({order.orderCode})</h3>
-            {savedAddresses.length > 0 && (
-              <div className="space-y-1.5">
-                <span className="text-[11px] font-bold text-slate-500 uppercase">Chọn nhanh từ Sổ địa chỉ:</span>
-                <div className="flex flex-wrap gap-2">
-                  {savedAddresses.map((a, idx) => (
-                    <button
-                      key={idx}
-                      type="button"
-                      onClick={() =>
-                        setAddrForm({
-                          fullName: a.recipientName || a.fullName || '',
-                          phone: a.phone || '',
-                          address: a.address || ''
-                        })
-                      }
-                      className="px-3 py-1.5 rounded-xl border border-slate-200 hover:border-blue-500 bg-slate-50 text-[11px] font-semibold text-slate-700 cursor-pointer"
-                    >
-                      {a.label || a.fullName}: {a.address}
-                    </button>
-                  ))}
-                </div>
-              </div>
-            )}
-            {addrError && (
-              <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-xs text-rose-700 font-semibold">
-                {addrError}
-              </div>
-            )}
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <div>
-                <label className="block text-xs font-bold text-slate-700 mb-1">Họ tên người nhận</label>
-                <input
-                  type="text"
-                  required
-                  value={addrForm.fullName}
-                  onChange={(e) => setAddrForm((p) => ({ ...p, fullName: e.target.value }))}
-                  className="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs"
-                />
-              </div>
-              <div>
-                <label className="block text-xs font-bold text-slate-700 mb-1">Số điện thoại</label>
-                <input
-                  type="tel"
-                  required
-                  value={addrForm.phone}
-                  onChange={(e) => setAddrForm((p) => ({ ...p, phone: e.target.value }))}
-                  className="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs"
-                />
+          {savedAddresses.length > 0 && (
+            <div className="space-y-1.5">
+              <span className="text-xs font-bold text-slate-500 uppercase">Chọn nhanh từ Sổ địa chỉ:</span>
+              <div className="flex flex-wrap gap-2">
+                {savedAddresses.map((a, idx) => (
+                  <button
+                    key={idx}
+                    type="button"
+                    onClick={() =>
+                      setAddrForm({
+                        fullName: a.recipientName || a.fullName || '',
+                        phone: a.phone || '',
+                        address: a.address || ''
+                      })
+                    }
+                    className="px-3 py-1.5 rounded-xl border border-slate-200 hover:border-blue-500 bg-slate-50 text-xs font-semibold text-slate-700 cursor-pointer"
+                  >
+                    {a.label || a.fullName}: {a.address}
+                  </button>
+                ))}
               </div>
             </div>
+          )}
+          {addrError && (
+            <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-xs text-rose-700 font-semibold">
+              {addrError}
+            </div>
+          )}
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
-              <label className="block text-xs font-bold text-slate-700 mb-1">Địa chỉ giao hàng chi tiết</label>
+              <label className="block text-xs font-bold text-slate-700 mb-1">Họ tên người nhận</label>
               <input
                 type="text"
                 required
-                value={addrForm.address}
-                onChange={(e) => setAddrForm((p) => ({ ...p, address: e.target.value }))}
+                value={addrForm.fullName}
+                onChange={(e) => setAddrForm((p) => ({ ...p, fullName: e.target.value }))}
                 className="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs"
               />
             </div>
-            <div className="flex justify-end gap-2">
-              <button
-                type="button"
-                disabled={updatingAddr}
-                onClick={() => setAddressModalOpen(false)}
-                className="px-4 py-2 rounded-xl border border-slate-200 text-xs font-bold text-slate-600 cursor-pointer"
-              >
-                Đóng
-              </button>
-              <button
-                type="submit"
-                disabled={updatingAddr}
-                className="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-xs font-bold cursor-pointer disabled:opacity-50"
-              >
-                {updatingAddr ? 'Đang lưu...' : 'Lưu địa chỉ mới'}
-              </button>
+            <div>
+              <label className="block text-xs font-bold text-slate-700 mb-1">Số điện thoại</label>
+              <input
+                type="tel"
+                required
+                value={addrForm.phone}
+                onChange={(e) => setAddrForm((p) => ({ ...p, phone: e.target.value }))}
+                className="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs tabular-nums"
+              />
             </div>
-          </form>
-        </div>
-      )}
+          </div>
+          <div>
+            <label className="block text-xs font-bold text-slate-700 mb-1">Địa chỉ giao hàng chi tiết</label>
+            <input
+              type="text"
+              required
+              value={addrForm.address}
+              onChange={(e) => setAddrForm((p) => ({ ...p, address: e.target.value }))}
+              className="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs"
+            />
+          </div>
+          <div className="flex justify-end gap-2 pt-2">
+            <button
+              type="button"
+              disabled={updatingAddr}
+              onClick={() => setAddressModalOpen(false)}
+              className="px-4 py-2 rounded-xl border border-slate-200 text-xs font-bold text-slate-600 hover:bg-slate-50 cursor-pointer"
+            >
+              Đóng
+            </button>
+            <button
+              type="submit"
+              disabled={updatingAddr}
+              className="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-xs font-bold cursor-pointer disabled:opacity-50"
+            >
+              {updatingAddr ? 'Đang lưu...' : 'Lưu địa chỉ mới'}
+            </button>
+          </div>
+        </form>
+      </Modal>
 
       {['COMPLETED', 'PARTIALLY_RETURNED'].includes(order.orderStatus) && (
         <OrderProductReviews key={order._id || order.id} order={order} previousComment={existingReview?.comment} />
@@ -898,7 +844,7 @@ export const OrderDetailPage = () => {
                     }`}
                   />
                 ))}
-                <span className="ml-2 font-black text-slate-900 text-sm">
+                <span className="ml-2 font-black text-slate-900 text-sm tabular-nums">
                   {existingReview.rating}/5 sao
                 </span>
               </div>
@@ -926,7 +872,7 @@ export const OrderDetailPage = () => {
           ) : (
             <form onSubmit={handleSubmitReview} className="space-y-4">
               {reviewError && (
-                <div className="p-3 rounded-xl bg-red-50 border border-red-200 text-red-700 text-xs font-semibold">
+                <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-semibold">
                   {reviewError}
                 </div>
               )}
@@ -955,7 +901,7 @@ export const OrderDetailPage = () => {
                       </button>
                     );
                   })}
-                  <span className="ml-2 text-xs font-bold text-amber-700">
+                  <span className="ml-2 text-xs font-bold text-amber-700 tabular-nums">
                     {(hoverRating || rating) === 5
                       ? 'Tuyệt vời (5★)'
                       : `${hoverRating || rating}/5 sao`}

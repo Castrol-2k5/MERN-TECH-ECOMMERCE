@@ -9,6 +9,12 @@ import { useSelector } from 'react-redux';
 import { Calendar, Plus, CheckCircle2, AlertTriangle, ChevronLeft, ChevronRight, LogIn, LogOut, ArrowLeftRight, RefreshCw, Download } from 'lucide-react';
 import rosterService from '../../features/roster/services/rosterService.js';
 import { getCurrentPositionOptional } from '../../utils/geoHelper.js';
+import {
+  Button,
+  EmptyState,
+  Modal,
+  PageHeader
+} from '../../components/common/index.js';
 
 const extractErrMsg = (err, fallback) =>
   err?.response?.data?.error?.message || err?.response?.data?.message || err?.message || fallback;
@@ -575,68 +581,69 @@ export const BranchRosterPage = () => {
   return (
     <div className="space-y-4 font-sans text-slate-100">
       {/* Header */}
-      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
-        <div>
-          <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-blue-400 mb-1">
-            <Calendar className="w-4 h-4" />
-            <span>Phân Ca &amp; Chấm Công</span>
-          </div>
-          <h1 className="text-xl font-black text-white">
-            Lịch Ca &amp; Chấm Công
-          </h1>
-          <p className="text-xs text-slate-400 mt-0.5">
-            Tuần từ <strong className="text-slate-200">{weekDays[0].displayDate}</strong> đến{' '}
-            <strong className="text-slate-200">{weekDays[6].displayDate}</strong> ({startDate} → {endDate})
-          </p>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-2">
-          <button
-            type="button"
-            onClick={() => setWeekOffset((w) => w - 1)}
-            className="p-2 bg-slate-900 hover:bg-slate-800 border border-slate-800 rounded-xl text-slate-300 cursor-pointer"
-            title="Tuần trước"
-          >
-            <ChevronLeft className="w-4 h-4" />
-          </button>
-          <button
-            type="button"
-            onClick={() => {
-              setWeekOffset(0);
-              setJumpDate(todayYmd);
-            }}
-            className="px-3 py-2 bg-slate-900 hover:bg-slate-800 border border-slate-800 rounded-xl text-xs font-bold text-white cursor-pointer"
-          >
-            Tuần này
-          </button>
-          <button
-            type="button"
-            onClick={() => setWeekOffset((w) => w + 1)}
-            className="p-2 bg-slate-900 hover:bg-slate-800 border border-slate-800 rounded-xl text-slate-300 cursor-pointer"
-            title="Tuần sau"
-          >
-            <ChevronRight className="w-4 h-4" />
-          </button>
-          <input
-            type="date"
-            value={jumpDate}
-            onChange={(e) => {
-              setJumpDate(e.target.value);
-              setWeekOffset(getWeekOffsetForDateStr(e.target.value));
-            }}
-            title="Nhảy nhanh tới tuần chứa ngày này"
-            className="px-2.5 py-1.5 bg-slate-900 border border-slate-700 rounded-xl text-xs text-slate-100 [color-scheme:dark] focus:outline-none focus:border-blue-500"
-          />
-          <button
-            type="button"
-            onClick={() => setRefreshTick((t) => t + 1)}
-            disabled={isLoading}
-            className="px-3 py-2 bg-slate-900 hover:bg-slate-800 border border-slate-800 rounded-xl text-xs font-semibold text-slate-200 inline-flex items-center gap-1.5 cursor-pointer"
-          >
-            <RefreshCw className={`w-3.5 h-3.5 text-cyan-400 ${isLoading ? 'animate-spin' : ''}`} />
-          </button>
-        </div>
-      </div>
+      <PageHeader
+        title="Lịch Ca & Chấm Công"
+        subtitle={`Tuần từ ${weekDays[0].displayDate} đến ${weekDays[6].displayDate} (${startDate} → ${endDate})`}
+        badge="Phân Ca & Chấm Công"
+        badgeVariant="info"
+        actions={
+          <>
+            <Button
+              type="button"
+              variant="secondary"
+              theme="dark"
+              size="sm"
+              onClick={() => setWeekOffset((w) => w - 1)}
+              title="Tuần trước"
+              aria-label="Tuần trước"
+              leftIcon={ChevronLeft}
+            />
+            <Button
+              type="button"
+              variant="secondary"
+              theme="dark"
+              size="sm"
+              onClick={() => {
+                setWeekOffset(0);
+                setJumpDate(todayYmd);
+              }}
+            >
+              Tuần này
+            </Button>
+            <Button
+              type="button"
+              variant="secondary"
+              theme="dark"
+              size="sm"
+              onClick={() => setWeekOffset((w) => w + 1)}
+              title="Tuần sau"
+              aria-label="Tuần sau"
+              leftIcon={ChevronRight}
+            />
+            <input
+              type="date"
+              value={jumpDate}
+              onChange={(e) => {
+                setJumpDate(e.target.value);
+                setWeekOffset(getWeekOffsetForDateStr(e.target.value));
+              }}
+              title="Nhảy nhanh tới tuần chứa ngày này"
+              className="px-2.5 h-9 bg-slate-900 border border-slate-700 rounded-xl text-xs text-slate-100 [color-scheme:dark] focus:outline-none focus:border-blue-500"
+            />
+            <Button
+              type="button"
+              variant="secondary"
+              theme="dark"
+              size="sm"
+              leftIcon={RefreshCw}
+              loading={isLoading}
+              disabled={isLoading}
+              onClick={() => setRefreshTick((t) => t + 1)}
+              aria-label="Làm mới"
+            />
+          </>
+        }
+      />
 
       {/* Flexible Filter Bar */}
       <div className="bg-slate-900/90 border border-slate-800 rounded-2xl p-3 flex flex-wrap items-center justify-between gap-2.5 text-xs">
@@ -998,52 +1005,59 @@ export const BranchRosterPage = () => {
       </div>
 
       {/* Weekly Attendance Summary Table + CSV Export */}
-      <div className="bg-slate-900 border border-slate-800 rounded-2xl p-4 space-y-3">
+      <div className="bg-slate-900/80 border border-slate-800 rounded-2xl p-4 space-y-3 shadow-xs">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
           <div>
             <h2 className="text-sm font-bold text-white">Tổng hợp chấm công tuần ({startDate} → {endDate})</h2>
-            <p className="text-[11px] text-slate-400">
+            <p className="text-xs text-slate-400">
               Thống kê số ca, đi muộn, vắng mặt và tổng giờ làm việc theo nhân sự trong bộ lọc hiện tại.
             </p>
           </div>
-          <button
+          <Button
             type="button"
+            variant="secondary"
+            theme="dark"
+            size="sm"
+            leftIcon={Download}
             disabled={weeklySummary.length === 0}
             onClick={handleExportCsv}
-            className="px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-100 border border-slate-700 text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-40"
           >
-            <Download className="w-3.5 h-3.5 text-cyan-400" />
             Xuất CSV Chấm Công
-          </button>
+          </Button>
         </div>
         {weeklySummary.length === 0 ? (
-          <p className="text-xs text-slate-500 py-3 text-center">Chưa có dữ liệu ca làm việc trong tuần này.</p>
+          <EmptyState
+            icon={Calendar}
+            title="Chưa có dữ liệu chấm công"
+            description="Chưa có dữ liệu ca làm việc trong tuần này."
+            theme="dark"
+          />
         ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-xs text-left">
-              <thead>
-                <tr className="border-b border-slate-800 text-[11px] text-slate-400 uppercase">
-                  <th className="py-2 px-3">Nhân viên</th>
-                  <th className="py-2 px-2 text-center">Tổng ca</th>
-                  <th className="py-2 px-2 text-center">Hoàn tất</th>
-                  <th className="py-2 px-2 text-center">Đang trực</th>
-                  <th className="py-2 px-2 text-center">Đi muộn</th>
-                  <th className="py-2 px-2 text-center">Vắng mặt</th>
-                  <th className="py-2 px-2 text-right">Giờ kế hoạch</th>
-                  <th className="py-2 px-3 text-right">Giờ thực tế</th>
+          <div className="overflow-x-auto scrollbar-thin rounded-xl border border-slate-800">
+            <table className="w-full border-separate border-spacing-0 text-xs text-left">
+              <thead className="sticky top-0 z-10 bg-slate-950/95 backdrop-blur-sm">
+                <tr className="text-xs text-slate-400 uppercase font-bold tracking-wider">
+                  <th className="border-b border-slate-800 py-3 px-4 whitespace-nowrap">Nhân viên</th>
+                  <th className="border-b border-slate-800 py-3 px-3 text-center whitespace-nowrap">Tổng ca</th>
+                  <th className="border-b border-slate-800 py-3 px-3 text-center whitespace-nowrap">Hoàn tất</th>
+                  <th className="border-b border-slate-800 py-3 px-3 text-center whitespace-nowrap">Đang trực</th>
+                  <th className="border-b border-slate-800 py-3 px-3 text-center whitespace-nowrap">Đi muộn</th>
+                  <th className="border-b border-slate-800 py-3 px-3 text-center whitespace-nowrap">Vắng mặt</th>
+                  <th className="border-b border-slate-800 py-3 px-3 text-right whitespace-nowrap">Giờ kế hoạch</th>
+                  <th className="border-b border-slate-800 py-3 px-4 text-right whitespace-nowrap">Giờ thực tế</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-800/70">
                 {weeklySummary.map((row) => (
-                  <tr key={row.staffId} className="hover:bg-slate-800/30">
-                    <td className="py-2 px-3 font-semibold text-white">{row.fullName}</td>
-                    <td className="py-2 px-2 text-center font-mono text-slate-200">{row.totalShifts}</td>
-                    <td className="py-2 px-2 text-center font-mono text-blue-300">{row.completed}</td>
-                    <td className="py-2 px-2 text-center font-mono text-emerald-300">{row.checkedIn}</td>
-                    <td className="py-2 px-2 text-center font-mono text-amber-300">{row.late}</td>
-                    <td className="py-2 px-2 text-center font-mono text-rose-300">{row.absent}</td>
-                    <td className="py-2 px-2 text-right font-mono text-slate-300">{row.plannedHours.toFixed(1)}h</td>
-                    <td className="py-2 px-3 text-right font-mono text-cyan-300">{row.actualHours.toFixed(1)}h</td>
+                  <tr key={row.staffId} className="hover:bg-slate-800/40 transition-colors">
+                    <td className="py-3 px-4 font-semibold text-white whitespace-nowrap">{row.fullName}</td>
+                    <td className="py-3 px-3 text-center font-mono text-slate-200 whitespace-nowrap tabular-nums">{row.totalShifts}</td>
+                    <td className="py-3 px-3 text-center font-mono text-blue-300 whitespace-nowrap tabular-nums">{row.completed}</td>
+                    <td className="py-3 px-3 text-center font-mono text-emerald-300 whitespace-nowrap tabular-nums">{row.checkedIn}</td>
+                    <td className="py-3 px-3 text-center font-mono text-amber-300 whitespace-nowrap tabular-nums">{row.late}</td>
+                    <td className="py-3 px-3 text-center font-mono text-rose-300 whitespace-nowrap tabular-nums">{row.absent}</td>
+                    <td className="py-3 px-3 text-right font-mono text-slate-300 whitespace-nowrap tabular-nums">{row.plannedHours.toFixed(1)}h</td>
+                    <td className="py-3 px-4 text-right font-mono text-cyan-300 whitespace-nowrap tabular-nums">{row.actualHours.toFixed(1)}h</td>
                   </tr>
                 ))}
               </tbody>
@@ -1072,164 +1086,152 @@ export const BranchRosterPage = () => {
       />
 
       {/* Swap Request Modal */}
-      {swapTargetShift && (() => {
-        const coworkerShifts = schedules.filter(
-          (s) =>
-            s._id !== swapTargetShift._id &&
-            s.attendanceStatus === 'SCHEDULED' &&
-            String(s.staffId?._id || s.staffId) !== String(myUserId) &&
-            !(s.dateStr === swapTargetShift.dateStr && s.shiftType === swapTargetShift.shiftType)
-        );
+      {(() => {
+        const coworkerShifts = swapTargetShift
+          ? schedules.filter(
+              (s) =>
+                s._id !== swapTargetShift._id &&
+                s.attendanceStatus === 'SCHEDULED' &&
+                String(s.staffId?._id || s.staffId) !== String(myUserId) &&
+                !(s.dateStr === swapTargetShift.dateStr && s.shiftType === swapTargetShift.shiftType)
+            )
+          : [];
         return (
-          <div
-            onMouseDown={(e) => {
-              if (e.target === e.currentTarget) setSwapTargetShift(null);
-            }}
-            className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-sm"
+          <Modal
+            isOpen={Boolean(swapTargetShift)}
+            onClose={() => !busy && setSwapTargetShift(null)}
+            title={swapTargetShift ? `Xin đổi ca ngày ${swapTargetShift.dateStr} (${SHIFT_LABEL[swapTargetShift.shiftType]?.name})` : ''}
+            subtitle="Chọn phương án đổi cụ thể để Quản lý duyệt là lịch tự cập nhật ngay."
+            size="sm"
+            theme="dark"
           >
-            <div className="bg-slate-900 border border-slate-700 rounded-2xl max-w-md w-full p-5 space-y-4">
-              <div>
-                <h3 className="text-sm font-bold text-white">
-                  Xin đổi ca ngày {swapTargetShift.dateStr} ({SHIFT_LABEL[swapTargetShift.shiftType]?.name})
-                </h3>
-                <p className="text-[11px] text-slate-400 mt-0.5">
-                  Chọn phương án đổi cụ thể để Quản lý duyệt là lịch tự cập nhật ngay.
-                </p>
-              </div>
-
-              {/* 3 Mode Selector */}
-              <div className="grid grid-cols-3 gap-1.5 text-[11px] font-bold">
-                <button
-                  type="button"
-                  onClick={() => setSwapMode('SWAP_WITH_SHIFT')}
-                  className={`py-2 px-2 rounded-xl border cursor-pointer transition-all ${
-                    swapMode === 'SWAP_WITH_SHIFT'
-                      ? 'bg-blue-600/20 border-blue-500 text-blue-300'
-                      : 'bg-slate-950 border-slate-800 text-slate-400 hover:text-white'
-                  }`}
-                >
-                  Đổi chéo ca
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setSwapMode('HANDOVER_TO_STAFF')}
-                  className={`py-2 px-2 rounded-xl border cursor-pointer transition-all ${
-                    swapMode === 'HANDOVER_TO_STAFF'
-                      ? 'bg-blue-600/20 border-blue-500 text-blue-300'
-                      : 'bg-slate-950 border-slate-800 text-slate-400 hover:text-white'
-                  }`}
-                >
-                  Nhờ trực thay
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setSwapMode('CHANGE_SLOT')}
-                  className={`py-2 px-2 rounded-xl border cursor-pointer transition-all ${
-                    swapMode === 'CHANGE_SLOT'
-                      ? 'bg-blue-600/20 border-blue-500 text-blue-300'
-                      : 'bg-slate-950 border-slate-800 text-slate-400 hover:text-white'
-                  }`}
-                >
-                  Đổi ngày / giờ
-                </button>
-              </div>
-
-              <form onSubmit={handleSubmitSwap} className="space-y-3 text-xs">
-                {swapMode === 'SWAP_WITH_SHIFT' && (
-                  <div>
-                    <label className="text-[11px] font-semibold text-slate-300 block mb-1">
-                      Chọn ca của đồng nghiệp muốn đổi chéo:
-                    </label>
-                    <select
-                      required
-                      value={swapTargetScheduleId}
-                      onChange={(e) => setSwapTargetScheduleId(e.target.value)}
-                      className="w-full px-3 py-2 bg-slate-950 border border-slate-700 rounded-xl text-white"
-                    >
-                      <option value="">-- Chọn ca muốn đổi chéo --</option>
-                      {coworkerShifts.map((cs) => (
-                        <option key={cs._id} value={cs._id}>
-                          {cs.staffId?.fullName} • {cs.dateStr} ({SHIFT_LABEL[cs.shiftType]?.name})
-                        </option>
-                      ))}
-                    </select>
-                    {coworkerShifts.length === 0 && (
-                      <p className="text-[11px] text-amber-400 mt-1">
-                        Tuần này chưa có ca khả dụng của đồng nghiệp khác để đổi chéo.
-                      </p>
-                    )}
-                  </div>
-                )}
-
-                {swapMode === 'HANDOVER_TO_STAFF' && (
-                  <div>
-                    <label className="text-[11px] font-semibold text-slate-300 block mb-1">
-                      Chọn đồng nghiệp trực thay ca này:
-                    </label>
-                    <select
-                      required
-                      value={swapReplacementId}
-                      onChange={(e) => setSwapReplacementId(e.target.value)}
-                      className="w-full px-3 py-2 bg-slate-950 border border-slate-700 rounded-xl text-white"
-                    >
-                      <option value="">-- Chọn đồng nghiệp trực thay --</option>
-                      {staffList
-                        .filter((s) => String(s._id) !== String(myUserId))
-                        .map((s) => (
-                          <option key={s._id} value={s._id}>
-                            {s.fullName}
-                          </option>
-                        ))}
-                    </select>
-                  </div>
-                )}
-
-                <ChangeSlotFields
-                  swapMode={swapMode}
-                  swapDesiredDate={swapDesiredDate}
-                  setSwapDesiredDate={setSwapDesiredDate}
-                  swapDesiredShiftType={swapDesiredShiftType}
-                  setSwapDesiredShiftType={setSwapDesiredShiftType}
-                  swapDesiredCustomStart={swapDesiredCustomStart}
-                  setSwapDesiredCustomStart={setSwapDesiredCustomStart}
-                  swapDesiredCustomEnd={swapDesiredCustomEnd}
-                  setSwapDesiredCustomEnd={setSwapDesiredCustomEnd}
-                />
-
-                <div>
-                  <label className="text-[11px] font-semibold text-slate-300 block mb-1">
-                    Lý do xin đổi ca:
-                  </label>
-                  <textarea
-                    rows={3}
-                    required
-                    minLength={2}
-                    value={swapNote}
-                    onChange={(e) => setSwapNote(e.target.value)}
-                    placeholder="Nhập lý do xin đổi ca (VD: Đã trao đổi với đồng nghiệp do bận việc gia đình)..."
-                    className="w-full px-3 py-2 bg-slate-950 border border-slate-700 rounded-xl text-white"
-                  />
-                </div>
-
-                <div className="flex justify-end gap-2">
+            {swapTargetShift && (
+              <div className="space-y-4">
+                <div className="grid grid-cols-3 gap-1.5 text-xs font-bold">
                   <button
                     type="button"
-                    onClick={() => setSwapTargetShift(null)}
-                    className="px-3.5 py-2 rounded-xl bg-slate-800 text-slate-300 font-semibold cursor-pointer"
+                    onClick={() => setSwapMode('SWAP_WITH_SHIFT')}
+                    className={`py-2 px-2 rounded-xl border cursor-pointer transition-all ${
+                      swapMode === 'SWAP_WITH_SHIFT'
+                        ? 'bg-blue-600/20 border-blue-500 text-blue-300'
+                        : 'bg-slate-950 border-slate-800 text-slate-400 hover:text-white'
+                    }`}
                   >
-                    Hủy
+                    Đổi chéo ca
                   </button>
                   <button
-                    type="submit"
-                    disabled={busy}
-                    className="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-500 text-white font-bold cursor-pointer disabled:opacity-50"
+                    type="button"
+                    onClick={() => setSwapMode('HANDOVER_TO_STAFF')}
+                    className={`py-2 px-2 rounded-xl border cursor-pointer transition-all ${
+                      swapMode === 'HANDOVER_TO_STAFF'
+                        ? 'bg-blue-600/20 border-blue-500 text-blue-300'
+                        : 'bg-slate-950 border-slate-800 text-slate-400 hover:text-white'
+                    }`}
                   >
-                    Gửi Yêu Cầu
+                    Nhờ trực thay
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setSwapMode('CHANGE_SLOT')}
+                    className={`py-2 px-2 rounded-xl border cursor-pointer transition-all ${
+                      swapMode === 'CHANGE_SLOT'
+                        ? 'bg-blue-600/20 border-blue-500 text-blue-300'
+                        : 'bg-slate-950 border-slate-800 text-slate-400 hover:text-white'
+                    }`}
+                  >
+                    Đổi ngày / giờ
                   </button>
                 </div>
-              </form>
-            </div>
-          </div>
+
+                <form onSubmit={handleSubmitSwap} className="space-y-3 text-xs">
+                  {swapMode === 'SWAP_WITH_SHIFT' && (
+                    <div>
+                      <label className="text-xs font-semibold text-slate-300 block mb-1">
+                        Chọn ca của đồng nghiệp muốn đổi chéo:
+                      </label>
+                      <select
+                        required
+                        value={swapTargetScheduleId}
+                        onChange={(e) => setSwapTargetScheduleId(e.target.value)}
+                        className="w-full px-3 py-2 bg-slate-950 border border-slate-700 rounded-xl text-white"
+                      >
+                        <option value="">-- Chọn ca muốn đổi chéo --</option>
+                        {coworkerShifts.map((cs) => (
+                          <option key={cs._id} value={cs._id}>
+                            {cs.staffId?.fullName} • {cs.dateStr} ({SHIFT_LABEL[cs.shiftType]?.name})
+                          </option>
+                        ))}
+                      </select>
+                      {coworkerShifts.length === 0 && (
+                        <p className="text-xs text-amber-400 mt-1">
+                          Tuần này chưa có ca khả dụng của đồng nghiệp khác để đổi chéo.
+                        </p>
+                      )}
+                    </div>
+                  )}
+
+                  {swapMode === 'HANDOVER_TO_STAFF' && (
+                    <div>
+                      <label className="text-xs font-semibold text-slate-300 block mb-1">
+                        Chọn đồng nghiệp trực thay ca này:
+                      </label>
+                      <select
+                        required
+                        value={swapReplacementId}
+                        onChange={(e) => setSwapReplacementId(e.target.value)}
+                        className="w-full px-3 py-2 bg-slate-950 border border-slate-700 rounded-xl text-white"
+                      >
+                        <option value="">-- Chọn đồng nghiệp trực thay --</option>
+                        {staffList
+                          .filter((s) => String(s._id) !== String(myUserId))
+                          .map((s) => (
+                            <option key={s._id} value={s._id}>
+                              {s.fullName}
+                            </option>
+                          ))}
+                      </select>
+                    </div>
+                  )}
+
+                  <ChangeSlotFields
+                    swapMode={swapMode}
+                    swapDesiredDate={swapDesiredDate}
+                    setSwapDesiredDate={setSwapDesiredDate}
+                    swapDesiredShiftType={swapDesiredShiftType}
+                    setSwapDesiredShiftType={setSwapDesiredShiftType}
+                    swapDesiredCustomStart={swapDesiredCustomStart}
+                    setSwapDesiredCustomStart={setSwapDesiredCustomStart}
+                    swapDesiredCustomEnd={swapDesiredCustomEnd}
+                    setSwapDesiredCustomEnd={setSwapDesiredCustomEnd}
+                  />
+
+                  <div>
+                    <label className="text-xs font-semibold text-slate-300 block mb-1">
+                      Lý do xin đổi ca:
+                    </label>
+                    <textarea
+                      rows={3}
+                      required
+                      minLength={2}
+                      value={swapNote}
+                      onChange={(e) => setSwapNote(e.target.value)}
+                      placeholder="Nhập lý do xin đổi ca (VD: Đã trao đổi với đồng nghiệp do bận việc gia đình)..."
+                      className="w-full px-3 py-2 bg-slate-950 border border-slate-700 rounded-xl text-white"
+                    />
+                  </div>
+
+                  <div className="flex justify-end gap-2">
+                    <Button type="button" variant="secondary" theme="dark" size="sm" onClick={() => setSwapTargetShift(null)}>
+                      Hủy
+                    </Button>
+                    <Button type="submit" variant="primary" theme="dark" size="sm" loading={busy} disabled={busy}>
+                      Gửi Yêu Cầu
+                    </Button>
+                  </div>
+                </form>
+              </div>
+            )}
+          </Modal>
         );
       })()}
 

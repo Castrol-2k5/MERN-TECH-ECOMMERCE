@@ -26,7 +26,7 @@ export const WarrantySearchBar = ({
   };
 
   return (
-    <section className="bg-slate-900 text-white py-12 px-4 sm:px-8 rounded-3xl border border-slate-800 shadow-xl relative overflow-hidden my-6">
+    <section className="bg-slate-950 text-white py-12 px-4 sm:px-8 rounded-3xl border border-slate-800 shadow-xl relative overflow-hidden my-6">
       <div className="absolute top-0 right-1/4 w-96 h-96 bg-blue-600/15 rounded-full blur-3xl pointer-events-none" />
 
       <div className="max-w-3xl mx-auto flex flex-col items-center text-center relative z-10">
@@ -39,7 +39,7 @@ export const WarrantySearchBar = ({
           Tra Cứu Bảo Hành &amp; Tiến Độ Sửa Chữa
         </h1>
 
-        <p className="text-slate-400 text-xs sm:text-sm max-w-xl leading-relaxed mb-6">
+        <p className="text-slate-300 text-xs sm:text-sm max-w-xl leading-relaxed mb-6">
           Tra cứu thời hạn bảo hành điện tử chính hãng theo Serial hoặc theo dõi tiến độ phiếu sửa chữa (RMA) tại quầy theo thời gian thực.
         </p>
 

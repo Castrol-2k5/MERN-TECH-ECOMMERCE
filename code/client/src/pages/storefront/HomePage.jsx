@@ -7,7 +7,6 @@ import CategoryHighlights from '../../features/products/components/CategoryHighl
 import ClickAndCollectBanner from '../../features/products/components/ClickAndCollectBanner.jsx';
 import ProductCard from '../../features/products/components/ProductCard.jsx';
 import useProducts from '../../features/products/hooks/useProducts.js';
-import Spinner from '../../components/common/Spinner.jsx';
 
 export const HomePage = () => {
   const { campaigns, cardCampaigns } = useCampaigns();
@@ -53,7 +52,7 @@ export const HomePage = () => {
         {error ? (
           <div className="p-6 rounded-2xl border border-rose-200 bg-rose-50 text-rose-800 text-sm">
             <h4 className="font-bold text-base mb-1 text-rose-900">
-              {isDev ? '⚠️ Lỗi kết nối Live Database / Backend API' : 'Không thể tải danh sách sản phẩm'}
+              {isDev ? 'Lỗi kết nối Live Database / Backend API' : 'Không thể tải danh sách sản phẩm'}
             </h4>
             <p className="text-rose-700 mb-3">
               {isDev
@@ -68,8 +67,14 @@ export const HomePage = () => {
             </button>
           </div>
         ) : isLoading ? (
-          <div className="py-16 flex items-center justify-center">
-            <Spinner size="lg" />
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5" aria-hidden="true">
+            {[1, 2, 3, 4].map((i) => (
+              <div key={i} className="h-72 rounded-2xl border border-slate-200 bg-white p-4 animate-pulse">
+                <div className="h-44 rounded-xl bg-slate-200" />
+                <div className="mt-3 h-4 w-4/5 rounded bg-slate-200" />
+                <div className="mt-2 h-4 w-1/2 rounded bg-slate-200" />
+              </div>
+            ))}
           </div>
         ) : products.length === 0 ? (
           <div className="p-10 rounded-2xl border border-dashed border-slate-300 text-center bg-slate-50">
@@ -91,15 +96,15 @@ export const HomePage = () => {
 
       <ClickAndCollectBanner />
 
-      <section className="my-16 py-10 px-6 rounded-3xl bg-white border border-slate-200/80 text-center shadow-xs">
-        <h3 className="text-xs font-bold text-slate-400 uppercase tracking-widest mb-6">
+      <section className="my-16 py-10 px-6 rounded-3xl bg-white border border-slate-200 text-center shadow-xs">
+        <h3 className="text-xs font-bold text-slate-500 uppercase tracking-widest mb-6">
           Đối tác công nghệ hàng đầu
         </h3>
         <div className="flex flex-wrap items-center justify-center gap-8 sm:gap-14">
           {partnerBrands.map((brand) => (
             <span
               key={brand}
-              className="text-lg sm:text-xl font-black text-slate-400 hover:text-slate-800 transition-colors uppercase tracking-wider"
+              className="text-lg sm:text-xl font-black text-slate-500 hover:text-slate-900 transition-colors uppercase tracking-wider"
             >
               {brand}
             </span>

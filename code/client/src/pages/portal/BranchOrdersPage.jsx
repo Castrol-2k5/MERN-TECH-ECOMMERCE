@@ -39,8 +39,17 @@ import { branchService } from '../../features/branches/services/branchService.js
 import { warrantyService } from '../../features/warranty/services/warrantyService.js';
 import { inventoryService } from '../../features/inventory/services/inventoryService.js';
 import usePosAudio from '../../features/pos/hooks/usePosAudio';
-import Toast from '../../components/common/Toast';
-import DataTablePagination from '../../components/common/DataTablePagination';
+import {
+  Badge,
+  Button,
+  DataTablePagination,
+  EmptyState,
+  KpiCard,
+  Modal,
+  PageHeader,
+  StatusBadge,
+  Toast
+} from '../../components/common/index.js';
 import PickPackSlipModal from '../../features/orders/components/PickPackSlipModal.jsx';
 import OrderSerialAssignDrawer from '../../features/orders/components/OrderSerialAssignDrawer.jsx';
 import { Printer, Ban } from 'lucide-react';
@@ -591,103 +600,99 @@ export const BranchOrdersPage = () => {
 
   return (
     <div className="space-y-6">
-      {/* Header */}
-      <div className="flex flex-col justify-between gap-4 border-b border-slate-800 pb-5 lg:flex-row lg:items-center">
-        <div>
-          <div className="mb-1 flex items-center gap-2">
-            <span className="inline-flex items-center gap-1.5 rounded-md border border-blue-500/30 bg-blue-500/10 px-2.5 py-0.5 text-xs font-semibold text-blue-400">
-              <ShoppingBag className="h-3.5 w-3.5" />
-              Đơn Hàng Tại Quầy &amp; Online
-            </span>
-          </div>
-          <h1 className="text-2xl font-bold tracking-tight text-white">
-            Đơn Hàng Chi Nhánh
-          </h1>
-          <p className="mt-1 text-sm text-slate-400">
-            Quản lý hóa đơn bán tại quầy (POS) và đơn đặt hàng online phân bổ về chi nhánh, kèm tra cứu mã Serial / IMEI xuất kho.
-          </p>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-3">
-          {isSuperAdmin ? (
-            <div className="flex items-center gap-2 rounded-xl border border-slate-700 bg-slate-900 px-3 py-2">
-              <Building2 className="h-4 w-4 text-blue-400" />
-              <select
-                value={selectedBranchId}
-                onChange={(e) => changeFilter(setSelectedBranchId, e.target.value)}
-                className="bg-slate-900 text-xs font-semibold text-slate-100 [color-scheme:dark] focus:outline-none"
-              >
-                <option value="" className="bg-slate-900">
-                  Tất cả chi nhánh
-                </option>
-                {branches.map((b) => (
-                  <option key={b._id} value={b._id} className="bg-slate-900">
-                    {b.name} ({b.branchCode})
+      <PageHeader
+        title="Đơn Hàng Chi Nhánh"
+        subtitle="Quản lý hóa đơn bán tại quầy (POS) và đơn đặt hàng online phân bổ về chi nhánh, kèm tra cứu mã Serial / IMEI xuất kho."
+        badge="Đơn Hàng Tại Quầy & Online"
+        badgeVariant="info"
+        actions={
+          <>
+            {isSuperAdmin ? (
+              <div className="flex items-center gap-2 rounded-xl border border-slate-700 bg-slate-900 px-3 h-9">
+                <Building2 className="h-4 w-4 text-blue-400 shrink-0" />
+                <select
+                  aria-label="Lọc theo chi nhánh"
+                  value={selectedBranchId}
+                  onChange={(e) => changeFilter(setSelectedBranchId, e.target.value)}
+                  className="bg-slate-900 text-xs font-semibold text-slate-100 [color-scheme:dark] focus:outline-none cursor-pointer"
+                >
+                  <option value="" className="bg-slate-900">
+                    Tất cả chi nhánh
                   </option>
-                ))}
-              </select>
-            </div>
-          ) : (
-            <div className="flex items-center gap-2 rounded-xl border border-blue-500/30 bg-blue-500/10 px-3.5 py-2 text-xs font-semibold text-blue-300">
-              <Lock className="h-3.5 w-3.5 text-blue-400" />
-              <span>Chi nhánh khóa: {currentBranchName}</span>
-            </div>
-          )}
+                  {branches.map((b) => (
+                    <option key={b._id} value={b._id} className="bg-slate-900">
+                      {b.name} ({b.branchCode})
+                    </option>
+                  ))}
+                </select>
+              </div>
+            ) : (
+              <Badge variant="info" theme="dark" size="lg" dot={false}>
+                <Lock className="h-3.5 w-3.5 shrink-0" />
+                <span>Chi nhánh khóa: {currentBranchName}</span>
+              </Badge>
+            )}
 
-          {isManager && (
-            <button
+            {isManager && (
+              <Button
+                type="button"
+                variant="secondary"
+                theme="dark"
+                size="sm"
+                onClick={handleExportCsv}
+                disabled={!filteredOrders || filteredOrders.length === 0}
+                leftIcon={Download}
+              >
+                Xuất CSV
+              </Button>
+            )}
+
+            <Button
               type="button"
-              onClick={handleExportCsv}
-              disabled={!filteredOrders || filteredOrders.length === 0}
-              className="inline-flex items-center gap-2 rounded-xl border border-slate-700 bg-slate-900 hover:bg-slate-800 px-3.5 py-2 text-xs font-semibold text-slate-200 transition-colors cursor-pointer disabled:opacity-40"
+              variant="secondary"
+              theme="dark"
+              size="sm"
+              onClick={refreshOrders}
+              disabled={isLoading}
+              loading={isLoading}
+              leftIcon={RefreshCw}
             >
-              <Download className="h-4 w-4 text-cyan-400" />
-              Xuất CSV
-            </button>
-          )}
-
-          <button
-            type="button"
-            onClick={refreshOrders}
-            disabled={isLoading}
-            className="inline-flex items-center gap-2 rounded-xl border border-slate-700 bg-slate-800 hover:bg-slate-700 px-4 py-2 text-xs font-semibold text-slate-200 transition-colors"
-          >
-            <RefreshCw className={`h-4 w-4 ${isLoading ? 'animate-spin text-blue-400' : ''}`} />
-            Làm mới
-          </button>
-        </div>
-      </div>
+              Làm mới
+            </Button>
+          </>
+        }
+      />
 
       {/* KPI Cards */}
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <div className="rounded-2xl border border-slate-800 bg-slate-900/70 p-4">
-          <p className="text-xs font-medium text-slate-400">Tổng số đơn hiển thị</p>
-          <p className="mt-2 font-mono text-2xl font-bold text-white">{stats.totalCount}</p>
-          <p className="mt-1 text-[11px] text-slate-500">Bao gồm cả POS & B2C</p>
-        </div>
-        <div className="rounded-2xl border border-emerald-500/20 bg-emerald-950/15 p-4">
-          <div className="flex items-center justify-between">
-            <p className="text-xs font-medium text-emerald-300">Đơn bán tại quầy (POS)</p>
-            <Store className="h-4 w-4 text-emerald-400" />
-          </div>
-          <p className="mt-2 font-mono text-2xl font-bold text-emerald-400">{stats.posCount}</p>
-          <p className="mt-1 text-[11px] text-emerald-500/80">Thanh toán & xuất Serial trực tiếp</p>
-        </div>
-        <div className="rounded-2xl border border-blue-500/20 bg-blue-950/15 p-4">
-          <div className="flex items-center justify-between">
-            <p className="text-xs font-medium text-blue-300">Đơn B2C Online</p>
-            <Globe className="h-4 w-4 text-blue-400" />
-          </div>
-          <p className="mt-2 font-mono text-2xl font-bold text-blue-400">{stats.b2cCount}</p>
-          <p className="mt-1 text-[11px] text-blue-500/80">Đơn phân bổ về chi nhánh đóng gói</p>
-        </div>
-        <div className="rounded-2xl border border-indigo-500/20 bg-indigo-950/15 p-4">
-          <p className="text-xs font-medium text-indigo-300">Tổng giá trị đơn (Hợp lệ)</p>
-          <p className="mt-2 font-mono text-xl font-bold text-indigo-400">
-            {formatVND(stats.totalRevenue)}
-          </p>
-          <p className="mt-1 text-[11px] text-indigo-500/80">Không tính đơn đã hủy</p>
-        </div>
+        <KpiCard
+          title="Tổng số đơn hiển thị"
+          value={stats.totalCount}
+          subtitle="Bao gồm cả POS & B2C"
+          icon={ShoppingBag}
+          tone="neutral"
+        />
+        <KpiCard
+          title="Đơn bán tại quầy (POS)"
+          value={stats.posCount}
+          subtitle="Thanh toán & xuất Serial trực tiếp"
+          icon={Store}
+          tone="success"
+        />
+        <KpiCard
+          title="Đơn B2C Online"
+          value={stats.b2cCount}
+          subtitle="Đơn phân bổ về chi nhánh đóng gói"
+          icon={Globe}
+          tone="info"
+        />
+        <KpiCard
+          title="Tổng giá trị đơn (Hợp lệ)"
+          value={formatVND(stats.totalRevenue)}
+          subtitle="Không tính đơn đã hủy"
+          icon={CreditCard}
+          tone="purple"
+        />
       </div>
 
       {/* Multi-Criteria Filter Bar */}
@@ -910,19 +915,19 @@ export const BranchOrdersPage = () => {
       )}
 
       {/* Orders Table */}
-      <div className="overflow-hidden rounded-2xl border border-slate-800 bg-slate-900/70">
-        <div className="overflow-x-auto">
-          <table className="w-full border-collapse text-left text-xs text-slate-300">
-            <thead>
-              <tr className="border-b border-slate-800 bg-slate-950/90 text-[11px] font-bold uppercase tracking-wider text-slate-400">
-                <th className="px-4 py-3">Mã Đơn / Thời Gian</th>
-                <th className="px-4 py-3">Kênh Bán</th>
-                <th className="px-4 py-3">Khách Hàng</th>
-                <th className="px-4 py-3">Thu Ngân / Phụ Trách</th>
-                <th className="px-4 py-3">Sản Phẩm &amp; Serial</th>
-                <th className="px-4 py-3 text-right">Tổng Tiền</th>
-                <th className="px-4 py-3 text-center">Trạng Thái</th>
-                <th className="px-4 py-3 text-right">Thao Tác</th>
+      <div className="overflow-hidden rounded-2xl border border-slate-800 bg-slate-900/80 shadow-xs">
+        <div className="overflow-x-auto scrollbar-thin">
+          <table className="w-full border-separate border-spacing-0 text-left text-xs text-slate-300">
+            <thead className="sticky top-0 z-10 bg-slate-950/95 backdrop-blur-sm">
+              <tr className="text-xs font-bold uppercase tracking-wider text-slate-400">
+                <th className="border-b border-slate-800 px-4 py-3.5 whitespace-nowrap">Mã Đơn / Thời Gian</th>
+                <th className="border-b border-slate-800 px-4 py-3.5 whitespace-nowrap">Kênh Bán</th>
+                <th className="border-b border-slate-800 px-4 py-3.5 whitespace-nowrap">Khách Hàng</th>
+                <th className="border-b border-slate-800 px-4 py-3.5 whitespace-nowrap">Thu Ngân / Phụ Trách</th>
+                <th className="border-b border-slate-800 px-4 py-3.5 whitespace-nowrap">Sản Phẩm &amp; Serial</th>
+                <th className="border-b border-slate-800 px-4 py-3.5 text-right whitespace-nowrap">Tổng Tiền</th>
+                <th className="border-b border-slate-800 px-4 py-3.5 text-center whitespace-nowrap">Trạng Thái</th>
+                <th className="border-b border-slate-800 px-4 py-3.5 text-right whitespace-nowrap">Thao Tác</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-800/60 font-medium">
@@ -934,18 +939,20 @@ export const BranchOrdersPage = () => {
                 </tr>
               ) : orders.length === 0 ? (
                 <tr>
-                  <td colSpan={8} className="px-4 py-12 text-center text-xs text-slate-500">
-                    Không tìm thấy đơn hàng nào khớp với bộ lọc hiện tại.
+                  <td colSpan={8} className="p-4">
+                    <EmptyState
+                      icon={ShoppingBag}
+                      title="Không có đơn hàng phù hợp"
+                      description="Không tìm thấy đơn hàng nào khớp với bộ lọc hiện tại."
+                      theme="dark"
+                    />
                   </td>
                 </tr>
               ) : (
                 paginatedOrders.map((order) => {
                   const statusMeta = ORDER_STATUS_META[order.orderStatus] || {
-                    label: order.orderStatus,
-                    badgeClass: 'bg-slate-800 text-slate-300 border-slate-700',
-                    icon: Clock
+                    label: order.orderStatus
                   };
-                  const StatusIcon = statusMeta.icon;
                   const items = Array.isArray(order.items) ? order.items : [];
                   const totalQty = items.reduce((s, it) => s + (Number(it.quantity) || 1), 0);
                   const assignedSerials = items.flatMap((it) =>
@@ -972,61 +979,70 @@ export const BranchOrdersPage = () => {
                           isExpanded ? 'bg-slate-800/70' : 'hover:bg-slate-800/40'
                         }`}
                       >
-                      <td className="px-4 py-3.5">
+                      <td className="px-4 py-3.5 whitespace-nowrap">
                         <div className="font-mono text-xs font-bold text-blue-400">
                           {order.orderCode}
                         </div>
-                        <div className="mt-0.5 text-[11px] text-slate-500">
+                        <div className="mt-0.5 text-xs text-slate-400 tabular-nums">
                           {order.createdAt
                             ? new Date(order.createdAt).toLocaleString('vi-VN')
                             : '—'}
                         </div>
                       </td>
-                      <td className="px-4 py-3.5">
+                      <td className="px-4 py-3.5 whitespace-nowrap">
                         {order.orderType === 'POS_STORE' ? (
-                          <span className="inline-flex items-center gap-1 rounded-md border border-emerald-500/30 bg-emerald-500/10 px-2 py-0.5 text-[11px] font-semibold text-emerald-400">
-                            <Store className="h-3 w-3" />
+                          <Badge variant="success" theme="dark" size="sm" dot={false}>
+                            <Store className="h-3 w-3 shrink-0" />
                             POS Tại Quầy
-                          </span>
+                          </Badge>
                         ) : order.fulfillmentMethod === 'CLICK_COLLECT' ? (
-                          <span className="inline-flex items-center gap-1 rounded-md border border-cyan-500/30 bg-cyan-500/10 px-2 py-0.5 text-[11px] font-semibold text-cyan-300">
-                            <Store className="h-3 w-3" />
+                          <Badge variant="purple" theme="dark" size="sm" dot={false}>
+                            <Store className="h-3 w-3 shrink-0" />
                             Click &amp; Collect
-                          </span>
+                          </Badge>
                         ) : (
-                          <span className="inline-flex items-center gap-1 rounded-md border border-blue-500/30 bg-blue-500/10 px-2 py-0.5 text-[11px] font-semibold text-blue-400">
-                            <Globe className="h-3 w-3" />
+                          <Badge variant="info" theme="dark" size="sm" dot={false}>
+                            <Globe className="h-3 w-3 shrink-0" />
                             Giao tận nhà
-                          </span>
+                          </Badge>
                         )}
                         {isSuperAdmin && order.branchId?.name && (
-                          <div className="mt-1 text-[11px] text-slate-400">
+                          <div className="mt-1 text-xs text-slate-400 truncate max-w-[160px]" title={order.branchId.name}>
                             {order.branchId.name}
                           </div>
                         )}
                       </td>
                       <td className="px-4 py-3.5">
-                        <div className="text-xs font-semibold text-slate-200">{customerName}</div>
-                        <div className="font-mono text-[11px] text-slate-400">{customerPhone}</div>
+                        <div className="text-xs font-semibold text-slate-200 truncate max-w-[160px]" title={customerName}>
+                          {customerName}
+                        </div>
+                        <div className="font-mono text-xs text-slate-400 whitespace-nowrap tabular-nums">
+                          {customerPhone}
+                        </div>
                       </td>
                       <td className="px-4 py-3.5">
                         {order.staffId?.fullName ? (
                           <div>
-                            <div className="text-xs font-medium text-slate-200">
+                            <div className="text-xs font-medium text-slate-200 truncate max-w-[160px]" title={order.staffId.fullName}>
                               {order.staffId.fullName}
                             </div>
-                            <div className="text-[11px] text-slate-500">{order.staffId.email}</div>
+                            <div className="text-xs text-slate-400 truncate max-w-[160px]" title={order.staffId.email}>
+                              {order.staffId.email}
+                            </div>
                           </div>
                         ) : (
-                          <span className="text-xs text-slate-500">Hệ thống Online</span>
+                          <span className="text-xs text-slate-400 whitespace-nowrap">Hệ thống Online</span>
                         )}
                       </td>
                       <td className="px-4 py-3.5">
-                        <div className="max-w-xs truncate text-xs font-medium text-slate-200">
+                        <div
+                          className="max-w-xs truncate text-xs font-medium text-slate-200"
+                          title={items[0]?.productName || 'Sản phẩm'}
+                        >
                           {items[0]?.productName || 'Sản phẩm'}
                           {items.length > 1 ? ` (+${items.length - 1} SP khác)` : ''}
                         </div>
-                        <div className="mt-1 flex items-center gap-2 text-[11px] text-slate-400">
+                        <div className="mt-1 flex items-center gap-2 text-xs text-slate-400 whitespace-nowrap tabular-nums">
                           <span>SL: {totalQty}</span>
                           <span>•</span>
                           <span
@@ -1038,23 +1054,24 @@ export const BranchOrdersPage = () => {
                           </span>
                         </div>
                       </td>
-                      <td className="px-4 py-3.5 text-right">
+                      <td className="px-4 py-3.5 text-right whitespace-nowrap tabular-nums">
                         <div className="font-mono text-xs font-bold text-white">
                           {formatVND(order.totalAmount || 0)}
                         </div>
-                        <div className="mt-0.5 text-[10px] font-semibold uppercase text-slate-400">
+                        <div className="mt-0.5 text-xs font-semibold uppercase text-slate-400">
                           {order.paymentMethod} • {order.paymentStatus}
                         </div>
                       </td>
-                      <td className="px-4 py-3.5 text-center">
-                        <span
-                          className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${statusMeta.badgeClass}`}
-                        >
-                          <StatusIcon className="h-3 w-3" />
-                          {statusMeta.label}
-                        </span>
+                      <td className="px-4 py-3.5 text-center whitespace-nowrap">
+                        <StatusBadge
+                          domain="order"
+                          status={order.orderStatus}
+                          label={statusMeta.label}
+                          theme="dark"
+                          size="sm"
+                        />
                       </td>
-                      <td className="px-4 py-3.5 text-right" onClick={(e) => e.stopPropagation()}>
+                      <td className="px-4 py-3.5 text-right whitespace-nowrap" onClick={(e) => e.stopPropagation()}>
                         <div className="flex items-center justify-end gap-2">
                           {isClickCollect &&
                             ['PENDING', 'PROCESSING', 'READY_FOR_PICKUP'].includes(order.orderStatus) &&
@@ -1063,7 +1080,7 @@ export const BranchOrdersPage = () => {
                                 type="button"
                                 onClick={() => navigate(`/portal/pos?pickupOrderId=${order._id}`)}
                                 title="Mở đơn Click & Collect trên Tab POS"
-                                className="inline-flex items-center gap-1 rounded-lg border border-cyan-500/40 bg-cyan-500/10 hover:bg-cyan-600 hover:text-white px-2.5 py-1.5 text-[11px] font-semibold text-cyan-300 transition-colors cursor-pointer"
+                                className="inline-flex items-center gap-1 rounded-lg border border-cyan-500/40 bg-cyan-500/10 hover:bg-cyan-600 hover:text-white px-2.5 py-1.5 text-xs font-semibold text-cyan-300 transition-colors cursor-pointer whitespace-nowrap"
                               >
                                 <Store className="h-3.5 w-3.5" />
                                 Mở tại POS
@@ -1077,13 +1094,13 @@ export const BranchOrdersPage = () => {
                                 type="button"
                                 onClick={() => navigate('/portal/delivery')}
                                 title="Mở phân hệ giao hàng và COD"
-                                className="inline-flex items-center gap-1 rounded-lg border border-emerald-500/30 bg-emerald-500/10 hover:bg-emerald-600 hover:text-white px-2.5 py-1.5 text-xs font-semibold text-emerald-400 transition-colors disabled:opacity-50"
+                                className="inline-flex items-center gap-1 rounded-lg border border-emerald-500/30 bg-emerald-500/10 hover:bg-emerald-600 hover:text-white px-2.5 py-1.5 text-xs font-semibold text-emerald-400 transition-colors disabled:opacity-50 whitespace-nowrap"
                               >
                                 <Truck className="h-3.5 w-3.5" />
                                 Mở giao hàng
                               </button>
                             )}
-                          <span className="p-1.5 rounded-lg bg-slate-800/80 text-slate-300 border border-slate-700/80 inline-flex items-center">
+                          <span className="p-1.5 rounded-lg bg-slate-800/80 text-slate-300 border border-slate-700/80 inline-flex items-center shrink-0">
                             {isExpanded ? <ChevronUp className="h-3.5 w-3.5 text-blue-400" /> : <ChevronDown className="h-3.5 w-3.5 text-slate-400" />}
                           </span>
                         </div>
@@ -1423,216 +1440,195 @@ export const BranchOrdersPage = () => {
       </div>
 
       {/* Exchange SKU Modal */}
-      {isExchangeModalOpen && exchangeOrder && (
-        <div
-          onMouseDown={(e) => {
-            if (e.target === e.currentTarget) setIsExchangeModalOpen(false);
-          }}
-          className="fixed inset-0 z-[60] flex items-center justify-center bg-black/80 p-4 backdrop-blur-sm"
-        >
-          <div className="flex max-h-[90vh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl border border-slate-800 bg-slate-900 shadow-2xl">
-            {/* Header */}
-            <div className="flex items-center justify-between border-b border-slate-800 bg-slate-950/60 px-6 py-4">
-              <div className="flex items-center gap-3">
-                <div className="rounded-xl border border-indigo-500/30 bg-indigo-500/10 p-2 text-indigo-400">
-                  <RefreshCw className="h-5 w-5" />
-                </div>
-                <div>
-                  <h2 className="text-base font-bold text-white">Đổi SKU / Đổi Model Tại Quầy</h2>
-                  <p className="text-xs text-slate-400">
-                    Mã đơn: <span className="font-mono font-semibold text-slate-200">{exchangeOrder.orderCode}</span> • Kho: {exchangeOrder.branchId?.name || currentBranchName}
-                  </p>
-                </div>
+      <Modal
+        isOpen={Boolean(isExchangeModalOpen && exchangeOrder)}
+        onClose={() => !isExchanging && setIsExchangeModalOpen(false)}
+        title="Đổi SKU / Đổi Model Tại Quầy"
+        subtitle={
+          exchangeOrder
+            ? `Mã đơn: ${exchangeOrder.orderCode} • Kho: ${exchangeOrder.branchId?.name || currentBranchName}`
+            : ''
+        }
+        size="lg"
+        theme="dark"
+      >
+        {exchangeOrder && (
+          <form onSubmit={handleConfirmExchange} className="space-y-5">
+            {exchangeModalError && (
+              <div className="flex items-start gap-2 rounded-xl border border-rose-500/30 bg-rose-950/20 p-3 text-xs text-rose-300">
+                <AlertCircle className="h-4 w-4 shrink-0 mt-0.5 text-rose-400" />
+                <span>{exchangeModalError}</span>
               </div>
-              <button
-                type="button"
-                onClick={() => setIsExchangeModalOpen(false)}
-                className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-800 hover:text-white"
-              >
-                <X className="h-5 w-5" />
-              </button>
-            </div>
+            )}
 
-            {/* Content */}
-            <form onSubmit={handleConfirmExchange} className="flex-1 overflow-y-auto p-6 space-y-5">
-              {exchangeModalError && (
-                <div className="flex items-start gap-2 rounded-xl border border-rose-500/30 bg-rose-950/20 p-3 text-xs text-rose-300">
-                  <AlertCircle className="h-4 w-4 shrink-0 mt-0.5 text-rose-400" />
-                  <span>{exchangeModalError}</span>
-                </div>
-              )}
-
-              {/* Step 1: Select Old Item (if multiple items in order) */}
-              {exchangeOrder.items && exchangeOrder.items.length > 1 && (
-                <div className="space-y-1.5">
-                  <label className="text-xs font-semibold text-slate-300">
-                    Chọn sản phẩm trong đơn cần đổi:
-                  </label>
-                  <select
-                    value={exchangeOldSkuId}
-                    onChange={(e) => setExchangeOldSkuId(e.target.value)}
-                    className="w-full rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-xs text-white focus:border-indigo-500 focus:outline-none"
-                  >
-                    {exchangeOrder.items.map((i) => (
-                      <option key={i.productSkuId?._id || i.productSkuId} value={i.productSkuId?._id || i.productSkuId}>
-                        {i.productName} ({i.sku}) - {formatVND(i.unitPrice)}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-              )}
-
-              {/* Current Item Overview */}
-              {oldItemToExchange && (
-                <div className="rounded-xl border border-slate-800 bg-slate-950/60 p-3.5 text-xs">
-                  <span className="text-[10px] font-bold uppercase tracking-wider text-rose-400">
-                    Sản phẩm hiện tại của đơn hàng
-                  </span>
-                  <div className="mt-1.5 flex items-center justify-between">
-                    <div>
-                      <div className="font-bold text-white">{oldItemToExchange.productName}</div>
-                      <div className="mt-0.5 font-mono text-[11px] text-slate-400">
-                        SKU: <span className="text-slate-200">{oldItemToExchange.sku}</span> • SL: {oldItemToExchange.quantity} • Đơn giá: {formatVND(oldItemToExchange.unitPrice)}
-                      </div>
-                    </div>
-                    <div className="text-right">
-                      <div className="font-mono font-bold text-slate-200">
-                        {formatVND((oldItemToExchange.unitPrice || 0) * (oldItemToExchange.quantity || 1))}
-                      </div>
-                      {oldItemToExchange.serialsAssigned?.length > 0 && (
-                        <div className="mt-0.5 font-mono text-[10px] text-emerald-400">
-                          Serial cũ: {oldItemToExchange.serialsAssigned.join(', ')}
-                        </div>
-                      )}
-                    </div>
-                  </div>
-                </div>
-              )}
-
-              {/* Step 2: Target SKU Selection */}
-              <div className="space-y-2">
-                <div className="flex items-center justify-between">
-                  <label className="text-xs font-semibold text-slate-300">
-                    Chọn sản phẩm / biến thể mới khách muốn đổi:
-                  </label>
-                  {isInventoryLoading && (
-                    <span className="inline-flex items-center gap-1 text-[11px] text-indigo-400">
-                      <RefreshCw className="h-3 w-3 animate-spin" /> Đang tải kho...
-                    </span>
-                  )}
-                </div>
-
-                {/* Search Bar for Candidate SKUs */}
-                <div className="relative">
-                  <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-500" />
-                  <input
-                    type="text"
-                    value={exchangeSearchQuery}
-                    onChange={(e) => setExchangeSearchQuery(e.target.value)}
-                    placeholder="Tìm tên sản phẩm hoặc mã SKU trong kho..."
-                    className="w-full rounded-xl border border-slate-700 bg-slate-950 py-1.5 pl-8 pr-3 text-xs text-white placeholder-slate-500 focus:border-indigo-500 focus:outline-none"
-                  />
-                </div>
-
-                {/* SKU List */}
-                <div className="max-h-44 overflow-y-auto space-y-1.5 rounded-xl border border-slate-800 bg-slate-950/80 p-2">
-                  {filteredTargetInventory.length === 0 ? (
-                    <div className="py-4 text-center text-xs text-slate-500">
-                      {isInventoryLoading ? 'Đang tải dữ liệu...' : 'Không có SKU nào khả dụng trong kho chi nhánh.'}
-                    </div>
-                  ) : (
-                    filteredTargetInventory.map((item) => {
-                      const isSelected = String(item.productSkuId?._id || item.productSkuId) === String(exchangeTargetSkuId);
-                      return (
-                        <button
-                          key={item.productSkuId?._id || item.productSkuId}
-                          type="button"
-                          onClick={() => {
-                            setExchangeTargetSkuId(item.productSkuId?._id || item.productSkuId);
-                            // Pre-fill first in-stock serial if available
-                            const inStockSerial = item.serials?.find((s) => s.status === 'IN_STOCK');
-                            if (inStockSerial) {
-                              setExchangeSerialNumber(inStockSerial.serialNumber);
-                            } else {
-                              setExchangeSerialNumber('');
-                            }
-                          }}
-                          className={`w-full flex items-center justify-between p-2.5 rounded-lg text-left text-xs transition-colors ${
-                            isSelected
-                              ? 'border border-indigo-500 bg-indigo-950/40 text-white'
-                              : 'border border-transparent bg-slate-900/60 hover:bg-slate-800 text-slate-300'
-                          }`}
-                        >
-                          <div>
-                            <div className="font-semibold text-white">{item.productName}</div>
-                            <div className="mt-0.5 font-mono text-[11px] text-slate-400">
-                              SKU: {item.sku} • Có sẵn: <span className="text-emerald-400 font-bold">{item.quantityAvailable || item.quantityPhysical}</span>
-                            </div>
-                          </div>
-                          <div className="text-right">
-                            <div className="font-mono font-bold text-indigo-400">{formatVND(item.unitPrice)}</div>
-                            {item.hasSerial && (
-                              <div className="text-[10px] text-slate-400">Yêu cầu Serial</div>
-                            )}
-                          </div>
-                        </button>
-                      );
-                    })
-                  )}
-                </div>
-              </div>
-
-              {/* Price Difference & Payment Reconciliation */}
-              <ExchangePriceComparison
-                priceComparison={priceComparison}
-                setExchangePaymentMethod={setExchangePaymentMethod}
-                exchangePaymentMethod={exchangePaymentMethod}
-              />
-
-              {/* Step 3: Serial input for new product */}
-              <ExchangeSerialPicker
-                targetInventoryItem={targetInventoryItem}
-                exchangeSerialNumber={exchangeSerialNumber}
-                setExchangeSerialNumber={setExchangeSerialNumber}
-              />
-
-              {/* Note */}
+            {/* Step 1: Select Old Item (if multiple items in order) */}
+            {exchangeOrder.items && exchangeOrder.items.length > 1 && (
               <div className="space-y-1.5">
                 <label className="text-xs font-semibold text-slate-300">
-                  Lý do / Ghi chú đổi máy:
+                  Chọn sản phẩm trong đơn cần đổi:
                 </label>
+                <select
+                  value={exchangeOldSkuId}
+                  onChange={(e) => setExchangeOldSkuId(e.target.value)}
+                  className="w-full rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-xs text-white focus:border-indigo-500 focus:outline-none"
+                >
+                  {exchangeOrder.items.map((i) => (
+                    <option key={i.productSkuId?._id || i.productSkuId} value={i.productSkuId?._id || i.productSkuId}>
+                      {i.productName} ({i.sku}) - {formatVND(i.unitPrice)}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
+
+            {/* Current Item Overview */}
+            {oldItemToExchange && (
+              <div className="rounded-xl border border-slate-800 bg-slate-950/60 p-3.5 text-xs">
+                <span className="text-xs font-bold uppercase tracking-wider text-rose-400">
+                  Sản phẩm hiện tại của đơn hàng
+                </span>
+                <div className="mt-1.5 flex items-center justify-between gap-3">
+                  <div className="min-w-0">
+                    <div className="font-bold text-white truncate">{oldItemToExchange.productName}</div>
+                    <div className="mt-0.5 font-mono text-xs text-slate-400 tabular-nums">
+                      SKU: <span className="text-slate-200">{oldItemToExchange.sku}</span> • SL: {oldItemToExchange.quantity} • Đơn giá: {formatVND(oldItemToExchange.unitPrice)}
+                    </div>
+                  </div>
+                  <div className="text-right shrink-0 tabular-nums">
+                    <div className="font-mono font-bold text-slate-200">
+                      {formatVND((oldItemToExchange.unitPrice || 0) * (oldItemToExchange.quantity || 1))}
+                    </div>
+                    {oldItemToExchange.serialsAssigned?.length > 0 && (
+                      <div className="mt-0.5 font-mono text-xs text-emerald-400">
+                        Serial cũ: {oldItemToExchange.serialsAssigned.join(', ')}
+                      </div>
+                    )}
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {/* Step 2: Target SKU Selection */}
+            <div className="space-y-2">
+              <div className="flex items-center justify-between">
+                <label className="text-xs font-semibold text-slate-300">
+                  Chọn sản phẩm / biến thể mới khách muốn đổi:
+                </label>
+                {isInventoryLoading && (
+                  <span className="inline-flex items-center gap-1 text-xs text-indigo-400">
+                    <RefreshCw className="h-3 w-3 animate-spin" /> Đang tải kho...
+                  </span>
+                )}
+              </div>
+
+              <div className="relative">
+                <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-500" />
                 <input
                   type="text"
-                  value={exchangeNote}
-                  onChange={(e) => setExchangeNote(e.target.value)}
-                  placeholder="Ví dụ: Khách đổi sang bản 512GB hoặc đổi màu Titan Tự Nhiên..."
-                  className="w-full rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-xs text-white placeholder-slate-500 focus:border-indigo-500 focus:outline-none"
+                  value={exchangeSearchQuery}
+                  onChange={(e) => setExchangeSearchQuery(e.target.value)}
+                  placeholder="Tìm tên sản phẩm hoặc mã SKU trong kho..."
+                  className="w-full rounded-xl border border-slate-700 bg-slate-950 py-2 pl-8 pr-3 text-xs text-white placeholder-slate-500 focus:border-indigo-500 focus:outline-none"
                 />
               </div>
 
-              {/* Footer Actions */}
-              <div className="flex items-center justify-end gap-2 pt-3 border-t border-slate-800">
-                <button
-                  type="button"
-                  onClick={() => setIsExchangeModalOpen(false)}
-                  disabled={isExchanging}
-                  className="rounded-xl bg-slate-800 hover:bg-slate-700 px-4 py-2 text-xs font-semibold text-slate-200 transition-colors"
-                >
-                  Hủy bỏ
-                </button>
-                <button
-                  type="submit"
-                  disabled={isExchanging || !targetInventoryItem}
-                  className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 px-4 py-2 text-xs font-semibold text-white shadow-lg shadow-indigo-900/30 transition-all disabled:opacity-50"
-                >
-                  <RefreshCw className={`h-4 w-4 ${isExchanging ? 'animate-spin' : ''}`} />
-                  Xác nhận đổi SKU &amp; Điều chỉnh kho
-                </button>
+              <div className="max-h-44 overflow-y-auto scrollbar-thin space-y-1.5 rounded-xl border border-slate-800 bg-slate-950/80 p-2">
+                {filteredTargetInventory.length === 0 ? (
+                  <div className="py-4 text-center text-xs text-slate-500">
+                    {isInventoryLoading ? 'Đang tải dữ liệu...' : 'Không có SKU nào khả dụng trong kho chi nhánh.'}
+                  </div>
+                ) : (
+                  filteredTargetInventory.map((item) => {
+                    const isSelected = String(item.productSkuId?._id || item.productSkuId) === String(exchangeTargetSkuId);
+                    return (
+                      <button
+                        key={item.productSkuId?._id || item.productSkuId}
+                        type="button"
+                        onClick={() => {
+                          setExchangeTargetSkuId(item.productSkuId?._id || item.productSkuId);
+                          const inStockSerial = item.serials?.find((s) => s.status === 'IN_STOCK');
+                          if (inStockSerial) {
+                            setExchangeSerialNumber(inStockSerial.serialNumber);
+                          } else {
+                            setExchangeSerialNumber('');
+                          }
+                        }}
+                        className={`w-full flex items-center justify-between gap-2 p-2.5 rounded-lg text-left text-xs transition-colors cursor-pointer ${
+                          isSelected
+                            ? 'border border-indigo-500 bg-indigo-950/40 text-white'
+                            : 'border border-transparent bg-slate-900/60 hover:bg-slate-800 text-slate-300'
+                        }`}
+                      >
+                        <div className="min-w-0">
+                          <div className="font-semibold text-white truncate">{item.productName}</div>
+                          <div className="mt-0.5 font-mono text-xs text-slate-400 tabular-nums">
+                            SKU: {item.sku} • Có sẵn: <span className="text-emerald-400 font-bold">{item.quantityAvailable || item.quantityPhysical}</span>
+                          </div>
+                        </div>
+                        <div className="text-right shrink-0 tabular-nums">
+                          <div className="font-mono font-bold text-indigo-400">{formatVND(item.unitPrice)}</div>
+                          {item.hasSerial && (
+                            <div className="text-xs text-slate-400">Yêu cầu Serial</div>
+                          )}
+                        </div>
+                      </button>
+                    );
+                  })
+                )}
               </div>
-            </form>
-          </div>
-        </div>
-      )}
+            </div>
+
+            <ExchangePriceComparison
+              priceComparison={priceComparison}
+              setExchangePaymentMethod={setExchangePaymentMethod}
+              exchangePaymentMethod={exchangePaymentMethod}
+            />
+
+            <ExchangeSerialPicker
+              targetInventoryItem={targetInventoryItem}
+              exchangeSerialNumber={exchangeSerialNumber}
+              setExchangeSerialNumber={setExchangeSerialNumber}
+            />
+
+            <div className="space-y-1.5">
+              <label className="text-xs font-semibold text-slate-300">
+                Lý do / Ghi chú đổi máy:
+              </label>
+              <input
+                type="text"
+                value={exchangeNote}
+                onChange={(e) => setExchangeNote(e.target.value)}
+                placeholder="Ví dụ: Khách đổi sang bản 512GB hoặc đổi màu Titan Tự Nhiên..."
+                className="w-full rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-xs text-white placeholder-slate-500 focus:border-indigo-500 focus:outline-none"
+              />
+            </div>
+
+            <div className="flex items-center justify-end gap-2 pt-3 border-t border-slate-800">
+              <Button
+                type="button"
+                variant="secondary"
+                theme="dark"
+                size="sm"
+                onClick={() => setIsExchangeModalOpen(false)}
+                disabled={isExchanging}
+              >
+                Hủy bỏ
+              </Button>
+              <Button
+                type="submit"
+                variant="primary"
+                theme="dark"
+                size="sm"
+                loading={isExchanging}
+                disabled={isExchanging || !targetInventoryItem}
+                leftIcon={RefreshCw}
+              >
+                Xác nhận đổi SKU &amp; Điều chỉnh kho
+              </Button>
+            </div>
+          </form>
+        )}
+      </Modal>
 
       {/* Return & Refund Modal (UC-ORD-12) */}
       <PickPackSlipModal

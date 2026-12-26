@@ -6,7 +6,6 @@ import {
   Trash2,
   Plus,
   Minus,
-  ArrowLeft,
   ShoppingBag,
   ShieldCheck,
   CreditCard,
@@ -21,6 +20,7 @@ import {
 } from '../../store/slices/cartSlice.js';
 import { cartService } from '../../features/cart/services/cartService.js';
 import AccessoryRecommendations from '../../features/products/components/AccessoryRecommendations.jsx';
+import EmptyState from '../../components/common/EmptyState.jsx';
 
 export const CartPage = () => {
   const dispatch = useDispatch();
@@ -103,7 +103,7 @@ export const CartPage = () => {
   const renderStockBadge = (liveInfo) => {
     if (!liveInfo) {
       return checkingStock ? (
-        <span className="inline-flex items-center gap-1 text-[11px] text-slate-400 mt-1">
+        <span className="inline-flex items-center gap-1 text-xs text-slate-500 mt-1 whitespace-nowrap">
           <RefreshCw className="w-3 h-3 animate-spin" />
           Đang kiểm tra tồn kho...
         </span>
@@ -112,7 +112,7 @@ export const CartPage = () => {
 
     if (!liveInfo.isActive) {
       return (
-        <span className="inline-flex items-center gap-1 text-[11px] font-bold text-red-600 bg-red-50 px-2 py-0.5 rounded-lg mt-1">
+        <span className="inline-flex items-center gap-1 text-xs font-bold text-rose-700 bg-rose-50 px-2 py-0.5 rounded-lg mt-1 whitespace-nowrap">
           <AlertTriangle className="w-3 h-3" />
           SKU ngừng kinh doanh
         </span>
@@ -121,7 +121,7 @@ export const CartPage = () => {
 
     if (liveInfo.availableStock <= 0) {
       return (
-        <span className="inline-flex items-center gap-1 text-[11px] font-bold text-red-600 bg-red-50 px-2 py-0.5 rounded-lg mt-1">
+        <span className="inline-flex items-center gap-1 text-xs font-bold text-rose-700 bg-rose-50 px-2 py-0.5 rounded-lg mt-1 whitespace-nowrap">
           <AlertTriangle className="w-3 h-3" />
           Tạm hết hàng trên toàn hệ thống
         </span>
@@ -130,7 +130,7 @@ export const CartPage = () => {
 
     if (liveInfo.isExceedingStock) {
       return (
-        <span className="inline-flex items-center gap-1 text-[11px] font-bold text-red-600 bg-red-50 px-2 py-0.5 rounded-lg mt-1">
+        <span className="inline-flex items-center gap-1 text-xs font-bold text-rose-700 bg-rose-50 px-2 py-0.5 rounded-lg mt-1 whitespace-nowrap tabular-nums">
           <AlertTriangle className="w-3 h-3" />
           Vượt tồn kho khả dụng (Chỉ còn {liveInfo.availableStock} sản phẩm)
         </span>
@@ -139,7 +139,7 @@ export const CartPage = () => {
 
     if (liveInfo.stockStatus === 'LOW_STOCK') {
       return (
-        <span className="inline-flex items-center gap-1 text-[11px] font-bold text-amber-700 bg-amber-50 px-2 py-0.5 rounded-lg mt-1">
+        <span className="inline-flex items-center gap-1 text-xs font-bold text-amber-700 bg-amber-50 px-2 py-0.5 rounded-lg mt-1 whitespace-nowrap tabular-nums">
           <CheckCircle2 className="w-3 h-3" />
           Sắp hết • Còn {liveInfo.availableStock} sản phẩm trên hệ thống
         </span>
@@ -147,7 +147,7 @@ export const CartPage = () => {
     }
 
     return (
-      <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-lg mt-1">
+      <span className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-lg mt-1 whitespace-nowrap tabular-nums">
         <CheckCircle2 className="w-3 h-3" />
         Sẵn sàng • Còn {liveInfo.availableStock} sản phẩm trên hệ thống
       </span>
@@ -157,7 +157,7 @@ export const CartPage = () => {
   return (
     <div className="max-w-7xl mx-auto px-4 md:px-12 py-8">
       {/* Breadcrumb */}
-      <nav className="text-xs text-slate-400 mb-6 flex items-center gap-1.5">
+      <nav className="text-xs text-slate-500 mb-6 flex items-center gap-1.5">
         <Link to="/" className="hover:text-blue-600 transition-colors">
           Trang chủ
         </Link>
@@ -171,7 +171,7 @@ export const CartPage = () => {
             <ShoppingBag className="w-5 h-5" />
           </div>
           <div>
-            <h1 className="text-2xl sm:text-3xl font-black text-slate-900 tracking-tight">
+            <h1 className="text-2xl sm:text-3xl font-black text-slate-900 tracking-tight tabular-nums">
               Giỏ hàng ({totalQuantity} sản phẩm)
             </h1>
             <p className="text-xs text-slate-500 mt-0.5">
@@ -184,7 +184,7 @@ export const CartPage = () => {
         {items.length > 0 && (
           <button
             onClick={() => dispatch(clearCart())}
-            className="text-xs text-red-600 hover:text-red-700 font-semibold cursor-pointer"
+            className="text-xs text-rose-600 hover:text-rose-700 font-semibold cursor-pointer"
           >
             Xóa toàn bộ
           </button>
@@ -192,11 +192,11 @@ export const CartPage = () => {
       </div>
 
       {hasStockIssue && (
-        <div className="mb-6 rounded-2xl border border-red-200 bg-red-50 p-4 flex items-start gap-3 text-xs text-red-800">
-          <AlertTriangle className="w-4 h-4 text-red-600 shrink-0 mt-0.5" />
+        <div className="mb-6 rounded-2xl border border-rose-200 bg-rose-50 p-4 flex items-start gap-3 text-xs text-rose-800">
+          <AlertTriangle className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
           <div>
             <p className="font-bold">Một số sản phẩm không đủ tồn kho khả dụng</p>
-            <p className="text-red-700 mt-0.5">
+            <p className="text-rose-700 mt-0.5">
               Vui lòng điều chỉnh số lượng hoặc bỏ chọn sản phẩm không đủ hàng để tiếp tục thanh toán.
             </p>
           </div>
@@ -204,30 +204,21 @@ export const CartPage = () => {
       )}
 
       {items.length === 0 ? (
-        <div className="py-20 text-center bg-white rounded-3xl border border-slate-200 p-8 shadow-xs">
-          <div className="w-16 h-16 rounded-3xl bg-slate-100 text-slate-400 flex items-center justify-center mx-auto mb-4">
-            <ShoppingBag className="w-8 h-8" />
-          </div>
-          <h2 className="text-base font-bold text-slate-900 mb-1">
-            Giỏ hàng của bạn đang trống
-          </h2>
-          <p className="text-xs text-slate-500 max-w-sm mx-auto mb-6">
-            Hãy khám phá các thiết bị công nghệ đỉnh cao và thêm vào giỏ hàng ngay!
-          </p>
-          <Link
-            to="/"
-            className="inline-flex items-center gap-2 px-6 py-3 rounded-2xl bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs shadow-lg shadow-blue-600/25 transition-all cursor-pointer"
-          >
-            <ArrowLeft className="w-4 h-4" />
-            <span>Tiếp tục mua sắm</span>
-          </Link>
-        </div>
+        <EmptyState
+          theme="light"
+          icon={ShoppingBag}
+          title="Giỏ hàng của bạn đang trống"
+          description="Hãy khám phá các thiết bị công nghệ đỉnh cao và thêm vào giỏ hàng ngay!"
+          actionLabel="Tiếp tục mua sắm"
+          onAction={() => navigate('/')}
+          className="bg-white rounded-3xl border border-slate-200 py-16 shadow-xs"
+        />
       ) : (
         <>
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
           {/* Cart Items List */}
           <div className="lg:col-span-8 space-y-4">
-            <label className="flex items-center gap-3 px-4 sm:px-5 text-sm font-semibold text-slate-800 cursor-pointer">
+            <label className="flex items-center gap-3 px-4 sm:px-5 text-sm font-semibold text-slate-800 cursor-pointer tabular-nums">
               <input
                 type="checkbox"
                 className="size-4 accent-blue-600 cursor-pointer"
@@ -245,7 +236,7 @@ export const CartPage = () => {
                 <div
                   key={item.productSkuId}
                   className={`bg-white rounded-3xl border p-4 sm:p-5 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 shadow-xs ${
-                    liveInfo?.isExceedingStock ? 'border-red-300 bg-red-50/20' : 'border-slate-200/80'
+                    liveInfo?.isExceedingStock ? 'border-rose-300 bg-rose-50/20' : 'border-slate-200'
                   }`}
                 >
                   <div className="flex items-center gap-3 min-w-0">
@@ -273,10 +264,10 @@ export const CartPage = () => {
                       <h3 className="font-bold text-sm text-slate-900 line-clamp-1">
                         {item.productName}
                       </h3>
-                      <p className="text-xs text-slate-400 font-mono mt-0.5">
+                      <p className="text-xs text-slate-500 font-mono mt-0.5">
                         SKU: {item.sku}
                       </p>
-                      <p className="text-xs font-semibold text-blue-600 mt-1">
+                      <p className="text-xs font-semibold text-blue-600 mt-1 tabular-nums">
                         {formatPrice(displayPrice)}
                       </p>
                       {renderStockBadge(liveInfo)}
@@ -286,6 +277,7 @@ export const CartPage = () => {
                   <div className="flex items-center justify-between w-full sm:w-auto gap-6 pt-3 sm:pt-0 border-t sm:border-t-0 border-slate-100">
                     <div className="flex items-center gap-2 bg-slate-100 p-1 rounded-xl">
                       <button
+                        aria-label="Giảm số lượng"
                         onClick={() =>
                           dispatch(
                             updateQuantity({
@@ -298,10 +290,11 @@ export const CartPage = () => {
                       >
                         <Minus className="w-3.5 h-3.5" />
                       </button>
-                      <span className="w-6 text-center text-xs font-bold text-slate-900">
+                      <span className="w-6 text-center text-xs font-bold text-slate-900 tabular-nums">
                         {item.quantity}
                       </span>
                       <button
+                        aria-label="Tăng số lượng"
                         onClick={() =>
                           dispatch(
                             updateQuantity({
@@ -316,14 +309,15 @@ export const CartPage = () => {
                       </button>
                     </div>
 
-                    <span className="font-black text-sm text-slate-900 min-w-[100px] text-right">
+                    <span className="font-black text-sm text-slate-900 min-w-[100px] text-right tabular-nums">
                       {formatPrice(displayPrice * item.quantity)}
                     </span>
 
                     <button
                       onClick={() => dispatch(removeFromCart(item.productSkuId))}
-                      className="p-2 text-slate-400 hover:text-red-600 rounded-lg hover:bg-red-50 transition-colors cursor-pointer"
+                      className="p-2 text-slate-400 hover:text-rose-600 rounded-lg hover:bg-rose-50 transition-colors cursor-pointer"
                       title="Xóa khỏi giỏ"
+                      aria-label={`Xóa ${item.productName} khỏi giỏ`}
                     >
                       <Trash2 className="w-4 h-4" />
                     </button>
@@ -334,26 +328,26 @@ export const CartPage = () => {
           </div>
 
           {/* Cart Summary Card */}
-          <div className="lg:col-span-4 bg-white rounded-3xl border border-slate-200/80 p-6 shadow-xs flex flex-col gap-5 sticky top-28">
+          <div className="lg:col-span-4 bg-white rounded-3xl border border-slate-200 p-6 shadow-xs flex flex-col gap-5 sticky top-28">
             <h3 className="font-bold text-base text-slate-900 pb-3 border-b border-slate-100">
               Tóm tắt đơn hàng
             </h3>
 
             <div className="space-y-3 text-xs">
-              <div className="flex justify-between text-slate-500">
-                <span>Tạm tính ({selectedQuantity} món):</span>
-                <span className="font-bold text-slate-900">{formatPrice(effectiveTotalAmount)}</span>
+              <div className="flex justify-between text-slate-600">
+                <span className="tabular-nums">Tạm tính ({selectedQuantity} món):</span>
+                <span className="font-bold text-slate-900 tabular-nums">{formatPrice(effectiveTotalAmount)}</span>
               </div>
-              <div className="flex justify-between text-slate-500">
+              <div className="flex justify-between text-slate-600">
                 <span>Gói bảo vệ:</span>
                 <span className="font-bold text-slate-900">TechOne Care Chính hãng</span>
               </div>
-              <div className="pt-2 border-t border-slate-100 text-[11px] text-slate-500 leading-relaxed">
+              <div className="pt-2 border-t border-slate-100 text-xs text-slate-500 leading-relaxed">
                 Phương thức <strong>Giao tận nơi</strong> hoặc <strong>Nhận tại cửa hàng</strong> được chọn ở bước Thanh toán tiếp theo.
               </div>
               <div className="pt-3 border-t border-slate-100 flex justify-between items-baseline">
                 <span className="text-sm font-bold text-slate-900">Tổng thanh toán:</span>
-                <span className="text-2xl font-black text-blue-600">
+                <span className="text-2xl font-black text-blue-600 tabular-nums">
                   {formatPrice(effectiveTotalAmount)}
                 </span>
               </div>
@@ -372,7 +366,7 @@ export const CartPage = () => {
               <span>{!selected.length ? 'CHỌN SẢN PHẨM ĐỂ THANH TOÁN' : hasStockIssue ? 'KHÔNG ĐỦ TỒN KHO' : 'TIẾN HÀNH THANH TOÁN'}</span>
             </button>
 
-            <div className="flex items-center justify-center gap-1.5 text-xs text-slate-400">
+            <div className="flex items-center justify-center gap-1.5 text-xs text-slate-500">
               <ShieldCheck className="w-4 h-4 text-emerald-500" />
               <span>Thanh toán bảo mật SSL 256-bit</span>
             </div>

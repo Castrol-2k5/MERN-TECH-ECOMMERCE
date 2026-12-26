@@ -3,13 +3,16 @@ import { useState, useEffect, useCallback, useMemo } from 'react';
 import { useSelector } from 'react-redux';
 import {
   Save,
-  CheckCircle2,
-  AlertCircle,
   FolderTree,
   Trash2,
-  X,
-  Package,
+  X
 } from 'lucide-react';
+import {
+  Button,
+  Modal,
+  PageHeader,
+  Toast
+} from '../../components/common/index.js';
 import productService from '../../features/products/services/productService';
 import categoryService from '../../features/categories/services/categoryService';
 import ProductManagementTable from '../../features/products/components/ProductManagementTable';
@@ -368,68 +371,43 @@ export const AdminProductsPage = () => {
     formData.skus?.find((s) => s.isDefault) || formData.skus?.[0] || { price: 0, costPrice: 0 };
 
   return (
-    <div className="space-y-4 select-none font-sans text-slate-100">
-      {/* Page Header & Tabs */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-        <div>
-          <h1 className="text-xl font-black text-slate-100 tracking-tight flex items-center gap-2">
-            <Package className="w-5 h-5 text-blue-400" />
-            <span>Danh Mục Sản Phẩm</span>
-          </h1>
-          <p className="text-xs text-slate-400 mt-0.5">
-            Quản lý sản phẩm, phiên bản cấu hình, giá vốn/giá bán, hình ảnh và phân loại ngành hàng toàn chuỗi.
-          </p>
-        </div>
-
-        <div className="flex items-center gap-2 bg-slate-900 p-1 rounded-xl border border-slate-800 self-start">
-          <button
-            type="button"
-            onClick={() => setMainView('PRODUCTS')}
-            className={`px-4 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
-              mainView === 'PRODUCTS'
-                ? 'bg-blue-600 text-white shadow'
-                : 'text-slate-400 hover:text-slate-200'
-            }`}
-          >
-            Danh sách Sản phẩm ({products.length})
-          </button>
-          <button
-            type="button"
-            onClick={() => setMainView('CATEGORIES')}
-            className={`px-4 py-1.5 rounded-lg text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer ${
-              mainView === 'CATEGORIES'
-                ? 'bg-blue-600 text-white shadow'
-                : 'text-slate-400 hover:text-slate-200'
-            }`}
-          >
-            <FolderTree className="w-3.5 h-3.5" />
-            <span>Cây Danh mục ({categories.length})</span>
-          </button>
-        </div>
-      </div>
-
-      {/* Toast Notification */}
-      {toastMsg && (
-        <div
-          className={`fixed top-6 right-6 z-[100] max-w-md shadow-lg p-3 rounded-xl border text-xs font-semibold flex items-center justify-between animate-in slide-in-from-top-2 ${
-            toastMsg.type === 'success'
-              ? 'bg-emerald-950/80 border-emerald-500/50 text-emerald-300'
-              : 'bg-rose-950/80 border-rose-500/50 text-rose-300'
-          }`}
-        >
-          <div className="flex items-center gap-2">
-            {toastMsg.type === 'success' ? (
-              <CheckCircle2 className="w-4 h-4 text-emerald-400" />
-            ) : (
-              <AlertCircle className="w-4 h-4 text-rose-400" />
-            )}
-            <span>{toastMsg.message}</span>
+    <div className="space-y-5">
+      <PageHeader
+        theme="dark"
+        title="Danh Mục Sản Phẩm"
+        badge="Toàn chuỗi"
+        badgeVariant="info"
+        subtitle="Quản lý sản phẩm, phiên bản cấu hình, giá vốn/giá bán, hình ảnh và phân loại ngành hàng toàn chuỗi."
+        actions={
+          <div className="inline-flex items-center gap-1 bg-slate-900 p-1 rounded-xl border border-slate-800">
+            <button
+              type="button"
+              onClick={() => setMainView('PRODUCTS')}
+              className={`h-9 px-3.5 rounded-lg text-xs font-bold transition-all cursor-pointer whitespace-nowrap ${
+                mainView === 'PRODUCTS'
+                  ? 'bg-blue-600 text-white shadow-sm'
+                  : 'text-slate-300 hover:text-white'
+              }`}
+            >
+              Danh sách Sản phẩm ({products.length})
+            </button>
+            <button
+              type="button"
+              onClick={() => setMainView('CATEGORIES')}
+              className={`h-9 px-3.5 rounded-lg text-xs font-bold transition-all inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap ${
+                mainView === 'CATEGORIES'
+                  ? 'bg-blue-600 text-white shadow-sm'
+                  : 'text-slate-300 hover:text-white'
+              }`}
+            >
+              <FolderTree className="w-4 h-4" />
+              <span>Cây Danh mục ({categories.length})</span>
+            </button>
           </div>
-          <button onClick={() => setToastMsg(null)} className="opacity-70 hover:opacity-100 cursor-pointer">
-            ✕
-          </button>
-        </div>
-      )}
+        }
+      />
+
+      <Toast toast={toastMsg} onClose={() => setToastMsg(null)} />
 
       {/* Main Full-Width Content */}
       {mainView === 'CATEGORIES' ? (
@@ -716,44 +694,34 @@ export const AdminProductsPage = () => {
       )}
 
       {/* Confirm Hide Product Modal */}
-      {confirmHideOpen && selectedProduct && (
-        <div
-          onMouseDown={(e) => {
-            if (e.target === e.currentTarget) setConfirmHideOpen(false);
-          }}
-          className="fixed inset-0 z-[60] flex items-center justify-center p-4 bg-black/75 backdrop-blur-xs"
-        >
-          <div className="w-full max-w-md rounded-2xl bg-slate-900 border border-slate-700 p-6 shadow-2xl space-y-4">
+      <Modal
+        isOpen={Boolean(confirmHideOpen && selectedProduct)}
+        onClose={() => setConfirmHideOpen(false)}
+        title="Ẩn sản phẩm khỏi Storefront?"
+        size="sm"
+        theme="dark"
+      >
+        {selectedProduct && (
+          <div className="space-y-4">
             <div className="flex items-start gap-3">
-              <div className="p-2.5 rounded-xl bg-rose-500/15 border border-rose-500/30 text-rose-400">
+              <div className="p-2.5 rounded-xl bg-rose-500/15 border border-rose-500/30 text-rose-400 shrink-0">
                 <Trash2 className="w-5 h-5" />
               </div>
-              <div className="space-y-1">
-                <h3 className="text-sm font-black text-slate-100">Ẩn sản phẩm khỏi Storefront?</h3>
-                <p className="text-xs text-slate-400 leading-relaxed">
-                  Sản phẩm <strong className="text-slate-200">{selectedProduct.name}</strong> sẽ bị vô hiệu hóa hiển thị trên Storefront &amp; POS. Bạn có thể kích hoạt lại bất kỳ lúc nào.
-                </p>
-              </div>
+              <p className="text-sm text-slate-300 leading-relaxed">
+                Sản phẩm <strong className="text-white">{selectedProduct.name}</strong> sẽ bị vô hiệu hóa hiển thị trên Storefront &amp; POS. Bạn có thể kích hoạt lại bất kỳ lúc nào.
+              </p>
             </div>
-            <div className="flex justify-end gap-2 pt-2 border-t border-slate-800">
-              <button
-                type="button"
-                onClick={() => setConfirmHideOpen(false)}
-                className="px-4 py-2 rounded-xl border border-slate-700 text-xs font-bold text-slate-300 hover:bg-slate-800 cursor-pointer"
-              >
+            <div className="flex justify-end gap-2.5 pt-2">
+              <Button theme="dark" variant="secondary" size="md" onClick={() => setConfirmHideOpen(false)}>
                 Hủy
-              </button>
-              <button
-                type="button"
-                onClick={handleDeleteProduct}
-                className="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-500 text-xs font-bold text-white cursor-pointer"
-              >
+              </Button>
+              <Button theme="dark" variant="danger" size="md" onClick={handleDeleteProduct}>
                 Xác nhận ẩn
-              </button>
+              </Button>
             </div>
           </div>
-        </div>
-      )}
+        )}
+      </Modal>
     </div>
   );
 };

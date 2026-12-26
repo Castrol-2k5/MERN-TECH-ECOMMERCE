@@ -48,11 +48,12 @@ import ProductSpecModal from '../../features/pos/components/ProductSpecModal';
 import PosVariantPickerModal from '../../features/pos/components/PosVariantPickerModal';
 import PosPickupOrdersModal from '../../features/pos/components/PosPickupOrdersModal';
 import PosReturnOrdersModal from '../../features/pos/components/PosReturnOrdersModal';
+import PosPromotionsModal from '../../features/pos/components/PosPromotionsModal';
 import CrossSellStrip from '../../features/pos/components/CrossSellStrip';
 import posShiftService from '../../features/pos/services/posShiftService';
 import { toPosCheckoutPayload } from '../../features/orders/services/orderAdapter';
 import { usePromotionQuote } from '../../features/promotions/hooks/usePromotionQuote.js';
-import PromotionField from '../../features/promotions/components/PromotionField.jsx';
+import { evaluatePosOffers } from '../../features/pos/utils/posOfferEvaluator.js';
 
 export const PosPage = () => {
   const dispatch = useDispatch();
@@ -96,6 +97,20 @@ export const PosPage = () => {
   const refundMethod = ['CASH', 'BANK_TRANSFER'].includes(cart.refundMethod) ? cart.refundMethod : null;
   const changeDue = totals.customerPaid > 0 && payableNow > 0 ? totals.customerPaid - payableNow : 0;
 
+  // Auto-reset manual discount when a system promotion applies (backend forbids stacking)
+  useEffect(() => {
+    if (supportsPromotions && Boolean(promotion.quote?.applied) && totals.discount > 0) {
+      dispatch(setDiscount(0));
+    }
+  }, [supportsPromotions, promotion.quote?.applied, totals.discount, dispatch]);
+
+  // Guard stale VNPAY selection on SALE tabs (disabled until POS terminal integration)
+  useEffect(() => {
+    if (cart.tabMode === 'SALE' && cart.paymentMethod === 'VNPAY') {
+      dispatch(setPaymentMethod('CASH'));
+    }
+  }, [cart.tabMode, cart.paymentMethod, dispatch]);
+
   const { playSuccessBeep, playErrorBeep } = usePosAudio();
 
   // Local state
@@ -109,7 +124,39 @@ export const PosPage = () => {
   const [isShiftModalOpen, setIsShiftModalOpen] = useState(false);
   const [isPickupModalOpen, setIsPickupModalOpen] = useState(false);
   const [isReturnModalOpen, setIsReturnModalOpen] = useState(false);
+  const [isPromotionsModalOpen, setIsPromotionsModalOpen] = useState(false);
+  const [posOffers, setPosOffers] = useState([]);
   const [variantPickerProduct, setVariantPickerProduct] = useState(null);
+
+  const reloadPosOffers = useCallback(async () => {
+    if (!activeBranchId) {
+      setPosOffers([]);
+      return;
+    }
+    try {
+      const offers = await posService.getPosOffers(activeBranchId);
+      setPosOffers(Array.isArray(offers) ? offers : []);
+    } catch {
+      setPosOffers([]);
+    }
+  }, [activeBranchId]);
+
+  useEffect(() => {
+    const timer = setTimeout(reloadPosOffers, 0);
+    return () => clearTimeout(timer);
+  }, [reloadPosOffers]);
+
+  const offerEvaluation = useMemo(
+    () =>
+      evaluatePosOffers({
+        offers: posOffers,
+        items: cart.items,
+        subtotal: totals.subtotal,
+        customerPhone: cart.customerInfo?.phone,
+        appliedOffer: supportsPromotions ? promotion.quote?.applied : null
+      }),
+    [posOffers, cart.items, totals.subtotal, cart.customerInfo?.phone, supportsPromotions, promotion.quote?.applied]
+  );
 
   const activeBranch = useMemo(
     () => branches.find((b) => String(b._id) === String(activeBranchId)) || null,
@@ -222,13 +269,16 @@ export const PosPage = () => {
   const crossSellSuggestions = useMemo(() => {
     if (!crossSellTrigger || !cartItems.length) return [];
     const cartSkuSet = new Set(cartItems.map((item) => String(item.productSkuId || item._id)));
-    const accessoryPattern = /(phụ kiện|phu kien|âm thanh|am thanh|tai nghe|loa|gear|chuột|chuot|bàn phím|ban phim|sạc|sac|cáp|cap|ốp|op|cường lực|cuong luc)/i;
+    const mainDevicePattern = /(laptop|điện thoại|dien thoai|smartphone|iphone|samsung galaxy|máy tính bảng|may tinh bang|ipad|tablet|màn hình|man hinh|monitor)/i;
+    const accessoryPattern = /(phụ kiện|phu kien|âm thanh|am thanh|tai nghe|airpods|loa|chuột|chuot|bàn phím|ban phim|sạc|sac|cáp|cap|ốp lưng|op lung|bao da|cường lực|cuong luc|hub|adapter|balo|túi chống sốc|tui chong soc)/i;
     return products
       .filter((p) => {
         const skuKey = String(p.skuId || p._id);
         if (skuKey === crossSellTrigger.skuId || cartSkuSet.has(skuKey)) return false;
         if (Number(p.stock ?? 0) <= 0) return false;
-        return accessoryPattern.test(`${p.category || ''} ${p.categorySlug || ''} ${p.name || ''}`);
+        const categoryText = `${p.category || ''} ${p.categorySlug || ''}`;
+        if (mainDevicePattern.test(categoryText)) return false;
+        return accessoryPattern.test(`${categoryText} ${p.name || ''}`);
       })
       .slice(0, 4);
   }, [crossSellTrigger, products, cartItems]);
@@ -305,6 +355,9 @@ export const PosPage = () => {
       unit: product.unit || 'Cái',
       attributes: Array.isArray(product.attributes) ? product.attributes : [],
       price: product.price,
+      originalPrice: product.originalPrice ?? product.price,
+      discountPercentage: product.discountPercentage || 0,
+      categoryId: product.categoryId || '',
       image: product.image,
       hasSerial: product.hasSerial,
       availableSerials: Array.isArray(product.availableSerials) ? product.availableSerials : []
@@ -356,6 +409,9 @@ export const PosPage = () => {
         unit: matched?.unit || 'Cái',
         attributes: Array.isArray(matched?.attributes) ? matched.attributes : [],
         price: Number(it.unitPrice ?? matched?.price ?? 0),
+        originalPrice: Number(matched?.originalPrice ?? it.unitPrice ?? matched?.price ?? 0),
+        discountPercentage: Number(matched?.discountPercentage || 0),
+        categoryId: String(matched?.categoryId || ''),
         quantity: Number(it.quantity || 1),
         image: matched?.image || '',
         hasSerial: Boolean(matched?.hasSerial ?? matched?.trackSerial),
@@ -572,6 +628,7 @@ export const PosPage = () => {
       // Tải lại danh mục tồn kho & Serial khả dụng sau khi thanh toán thành công
       loadPosCatalog();
       reloadShift();
+      reloadPosOffers();
       promotion.setCouponCode('');
     } catch (err) {
       if (supportsPromotions && [409, 400].includes(err.statusCode || err.response?.status)) promotion.refreshQuote();
@@ -611,7 +668,7 @@ export const PosPage = () => {
   });
 
   return (
-    <div className="h-screen w-screen flex flex-col bg-slate-950 overflow-hidden font-sans select-none text-slate-100">
+    <div className="portal-theme h-screen w-screen flex flex-col bg-slate-950 overflow-hidden font-sans select-none text-slate-100">
       {/* Top POS Header */}
       <PosHeader
         activeCartCount={cart.items.reduce((s, i) => s + i.quantity, 0)}
@@ -620,9 +677,11 @@ export const PosPage = () => {
         onSelectBranch={handleSelectBranch}
         isSuperAdmin={isSuperAdmin}
         currentShift={currentShift}
+        posOffersCount={posOffers.length}
         onOpenShiftModal={() => setIsShiftModalOpen(true)}
         onOpenPickupModal={() => setIsPickupModalOpen(true)}
         onOpenReturnModal={() => setIsReturnModalOpen(true)}
+        onOpenPromotionsModal={() => setIsPromotionsModalOpen(true)}
       />
 
       {/* Main Split Screen Workspace: Left (Catalog/Scan 60%) + Right (Cart/Checkout 40%) */}
@@ -650,6 +709,7 @@ export const PosPage = () => {
               <span>{scanNotification.message}</span>
               <button
                 onClick={() => setScanNotification(null)}
+                aria-label="Đóng thông báo"
                 className="opacity-70 hover:opacity-100 ml-2 cursor-pointer"
               >
                 ✕
@@ -666,20 +726,22 @@ export const PosPage = () => {
           />
 
           {/* Product Catalog Grid */}
-          <div className="@container flex-1 overflow-y-auto">
+          <div className="@container flex-1 overflow-y-auto scrollbar-thin">
             <PosProductCatalog
               products={products}
+              posOffers={posOffers}
               onSelectProduct={handleSelectProduct}
               onViewSpec={(p) => setSpecProduct(p)}
+              onOpenPromotions={() => setIsPromotionsModalOpen(true)}
               loading={isSearching}
             />
           </div>
         </div>
 
         {/* RIGHT COLUMN: Multi-Order Tabs + Cart Items Table & Checkout Panel */}
-        <div className="w-full lg:w-[680px] xl:w-[760px] 2xl:w-[840px] flex flex-col bg-slate-900 shrink-0 min-h-0">
+        <div className="w-full lg:w-[680px] xl:w-[760px] 2xl:w-[860px] flex flex-col bg-slate-900 shrink-0 min-h-0">
           {/* Multi-Order Hold/Switch Tab Bar */}
-          <div className="px-2.5 py-1.5 bg-slate-950 border-b border-slate-800 flex items-center gap-1.5 overflow-x-auto shrink-0">
+          <div className="px-2.5 py-1.5 bg-slate-950 border-b border-slate-800 flex items-center gap-1.5 overflow-x-auto scrollbar-thin shrink-0">
             {orders.map((ord) => {
               const isActive = ord.id === activeOrderId;
               const qtySum = (ord.items || []).reduce((s, it) => s + Number(it.quantity || 1), 0);
@@ -691,7 +753,7 @@ export const PosPage = () => {
                 <div
                   key={ord.id}
                   onClick={() => dispatch(switchOrderTab(ord.id))}
-                  className={`group flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-[11px] font-bold transition-all cursor-pointer shrink-0 border ${
+                  className={`group flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-bold whitespace-nowrap transition-all cursor-pointer shrink-0 border ${
                     isActive
                       ? 'bg-blue-600/20 border-blue-500 text-blue-300 shadow-sm'
                       : 'bg-slate-900 border-slate-800 text-slate-400 hover:text-slate-200 hover:border-slate-700'
@@ -700,7 +762,7 @@ export const PosPage = () => {
                   <span className="max-w-[130px] truncate">{tabTitle}</span>
                   {qtySum > 0 && (
                     <span
-                      className={`px-1.5 py-0.2 rounded-full text-[10px] font-mono ${
+                      className={`px-1.5 py-0.5 rounded-full text-xs leading-none font-mono tabular-nums ${
                         isActive ? 'bg-blue-500 text-white' : 'bg-slate-800 text-slate-300'
                       }`}
                     >
@@ -735,7 +797,7 @@ export const PosPage = () => {
               disabled={orders.length >= 5}
               onClick={() => dispatch(createOrderTab())}
               title={orders.length >= 5 ? 'Tối đa 5 đơn hàng song song' : 'Mở thêm tab đơn hàng mới'}
-              className="px-2.5 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 disabled:opacity-40 border border-dashed border-slate-700 text-cyan-400 text-[11px] font-bold flex items-center gap-1 shrink-0 cursor-pointer"
+              className="px-2.5 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 disabled:opacity-40 border border-dashed border-slate-700 text-cyan-400 text-xs font-bold whitespace-nowrap flex items-center gap-1 shrink-0 cursor-pointer"
             >
               <Plus className="w-3.5 h-3.5" />
               <span>Đơn mới</span>
@@ -769,6 +831,9 @@ export const PosPage = () => {
                       optionLabel: nextVariant.optionLabel || '',
                       optionValues: Array.isArray(nextVariant.optionValues) ? nextVariant.optionValues : [],
                       price: nextVariant.price,
+                      originalPrice: nextVariant.originalPrice ?? nextVariant.price,
+                      discountPercentage: nextVariant.discountPercentage || 0,
+                      categoryId: nextVariant.categoryId || '',
                       hasSerial: nextVariant.hasSerial,
                       image: nextVariant.image,
                       availableSerials: Array.isArray(nextVariant.availableSerials) ? nextVariant.availableSerials : []
@@ -782,10 +847,11 @@ export const PosPage = () => {
 
           {/* Checkout Panel (w-full md:w-80 lg:w-88) */}
           <PosCheckoutPanel
-            promotionField={supportsPromotions && <div className="space-y-2">
-              <PromotionField key={activeOrderId} {...promotion} dark checkoutDisabled={isCheckingOut} />
-              {promoConflict && <p role="alert" className="text-sm text-amber-300">Hãy bỏ chiết khấu nhập tay để dùng ưu đãi đang áp dụng.</p>}
-            </div>}
+            promotion={promotion}
+            supportsPromotions={supportsPromotions}
+            posOffersCount={posOffers.length}
+            eligibleOffersCount={offerEvaluation.eligibleCount}
+            onOpenPromotionsModal={() => setIsPromotionsModalOpen(true)}
             customerInfo={cart.customerInfo}
             onUpdateCustomer={(info) => dispatch(setCustomerInfo(info))}
             subtotal={totals.subtotal}
@@ -865,6 +931,11 @@ export const PosPage = () => {
         isOpen={Boolean(specProduct)}
         onClose={() => setSpecProduct(null)}
         product={specProduct}
+        posOffers={posOffers}
+        onOpenPromotions={() => {
+          setSpecProduct(null);
+          setIsPromotionsModalOpen(true);
+        }}
         onAddToCart={(p) => {
           handleSelectProduct(p);
           setSpecProduct(null);
@@ -876,7 +947,27 @@ export const PosPage = () => {
         isOpen={Boolean(variantPickerProduct)}
         onClose={() => setVariantPickerProduct(null)}
         groupedProduct={variantPickerProduct}
+        posOffers={posOffers}
         onSelectVariant={(variant) => addSingleSkuToCart(variant)}
+      />
+
+      {/* POS Promotions & Coupon Discovery Modal */}
+      <PosPromotionsModal
+        isOpen={isPromotionsModalOpen}
+        onClose={() => setIsPromotionsModalOpen(false)}
+        evaluation={offerEvaluation}
+        hasCart={cart.items.length > 0}
+        couponCode={promotion.couponCode}
+        branchName={activeBranch?.name || ''}
+        onSelectCoupon={(code) => {
+          dispatch(setDiscount(0));
+          promotion.setCouponCode(code);
+        }}
+        onClearCoupon={() => promotion.setCouponCode('')}
+        onRequestCustomerPhone={() => {
+          setIsPromotionsModalOpen(false);
+          customerInputRef.current?.click();
+        }}
       />
 
       {/* Click & Collect Pickup Counter Modal */}

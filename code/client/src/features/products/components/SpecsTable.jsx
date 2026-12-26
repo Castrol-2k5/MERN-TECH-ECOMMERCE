@@ -23,11 +23,11 @@ export const SpecsTable = ({ attributes = {} }) => {
         {entries.map(([key, value], idx) => (
           <div
             key={key}
-            className={`grid grid-cols-1 sm:grid-cols-12 px-5 py-3 text-xs ${
+            className={`grid grid-cols-1 sm:grid-cols-12 px-5 py-3 text-xs sm:text-sm tabular-nums ${
               idx % 2 === 0 ? 'bg-white' : 'bg-slate-50/50'
             }`}
           >
-            <span className="sm:col-span-4 font-bold text-slate-500">
+            <span className="sm:col-span-4 font-bold text-slate-600">
               {attributeLabels[key] || key}
             </span>
             <span className="sm:col-span-8 font-semibold text-slate-900 mt-0.5 sm:mt-0">

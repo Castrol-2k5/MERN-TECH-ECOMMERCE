@@ -62,18 +62,22 @@ export const WarrantyResultCard = ({ data, onApproveQuotation }) => {
       <div className="lg:col-span-5 bg-white rounded-3xl border border-slate-200/80 p-6 shadow-sm flex flex-col justify-between">
         <div>
           <div className="flex items-center justify-between pb-4 border-b border-slate-100 mb-5">
-            <span className="text-[11px] font-bold text-slate-400 uppercase tracking-wider">
+            <span className="text-xs font-bold text-slate-500 uppercase tracking-wider">
               Trạng thái thiết bị
             </span>
             <span
-              className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold border shadow-2xs ${
+              className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold border shadow-2xs whitespace-nowrap ${
                 data.isExpired
                   ? 'bg-rose-50 text-rose-700 border-rose-200'
                   : 'bg-emerald-50 text-emerald-700 border-emerald-200'
               }`}
             >
-              <CheckCircle className="w-3.5 h-3.5 text-emerald-600" />
-              <span>{data.statusLabel || (data.isExpired ? 'Hết hạn bảo hành' : '✓ Còn hạn bảo hành')}</span>
+              {data.isExpired ? (
+                <AlertTriangle className="w-3.5 h-3.5 text-rose-600 shrink-0" />
+              ) : (
+                <CheckCircle className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+              )}
+              <span>{data.statusLabel || (data.isExpired ? 'Hết hạn bảo hành' : 'Còn hạn bảo hành')}</span>
             </span>
           </div>
 
@@ -89,7 +93,7 @@ export const WarrantyResultCard = ({ data, onApproveQuotation }) => {
             {data.productName}
           </h3>
           {data.skuCode && (
-            <p className="text-xs text-slate-400 font-mono mt-0.5">SKU: {data.skuCode}</p>
+            <p className="text-xs text-slate-500 font-mono mt-0.5">SKU: {data.skuCode}</p>
           )}
 
           <div className="mt-5 space-y-3 divide-y divide-slate-50 text-xs">
@@ -113,7 +117,7 @@ export const WarrantyResultCard = ({ data, onApproveQuotation }) => {
               <span className="text-slate-500 font-medium flex items-center gap-1">
                 <Calendar className="w-3.5 h-3.5 text-slate-400" /> Ngày bán kích hoạt:
               </span>
-              <span className="font-bold text-slate-900">
+              <span className="font-bold text-slate-900 tabular-nums">
                 {formatWarrantyDate(data.soldAt || data.saleDate)}
               </span>
             </div>
@@ -122,7 +126,7 @@ export const WarrantyResultCard = ({ data, onApproveQuotation }) => {
               <span className="text-slate-500 font-medium flex items-center gap-1">
                 <ShieldCheck className="w-3.5 h-3.5 text-slate-400" /> Ngày hết hạn:
               </span>
-              <span className="font-bold text-slate-900">
+              <span className="font-bold text-slate-900 tabular-nums">
                 {formatWarrantyDate(data.warrantyExpiresAt || data.warrantyEndDate)}
               </span>
             </div>
@@ -145,17 +149,17 @@ export const WarrantyResultCard = ({ data, onApproveQuotation }) => {
             <Clock className="w-4 h-4 text-blue-600" />
             <span className="text-xs font-medium text-slate-700">Thời gian bảo hành còn lại:</span>
           </div>
-          <span className="text-sm font-black text-blue-600">
+          <span className="text-sm font-black text-blue-600 tabular-nums whitespace-nowrap">
             {data.daysRemaining || 0} ngày
           </span>
         </div>
       </div>
 
       {/* Warranty History Timeline & Interactive Action Cards */}
-      <div className="lg:col-span-7 bg-white rounded-3xl border border-slate-200/80 p-6 sm:p-8 shadow-sm">
+      <div className="lg:col-span-7 bg-white rounded-3xl border border-slate-200 p-6 sm:p-8 shadow-sm">
         <h3 className="text-base sm:text-lg font-black text-slate-900 mb-6 flex items-center gap-2">
           <span>Tiến Độ Tiếp Nhận &amp; Lịch Sử Sửa Chữa</span>
-          <span className="text-xs font-semibold text-slate-500 bg-slate-100 px-2.5 py-0.5 rounded-full">
+          <span className="text-xs font-semibold text-slate-600 bg-slate-100 px-2.5 py-0.5 rounded-full whitespace-nowrap tabular-nums">
             {data.history?.length || 0} sự kiện
           </span>
         </h3>
@@ -182,12 +186,12 @@ export const WarrantyResultCard = ({ data, onApproveQuotation }) => {
                           {event.ticketCode || `Lần ${idx + 1}`}
                         </span>
                         <span
-                          className={`px-2.5 py-0.5 rounded-full text-[11px] font-bold border ${statusMeta.color}`}
+                          className={`px-2.5 py-0.5 rounded-full text-xs font-bold border whitespace-nowrap ${statusMeta.color}`}
                         >
                           {statusMeta.label}
                         </span>
                       </div>
-                      <div className="text-[11px] text-slate-400 mt-0.5">
+                      <div className="text-xs text-slate-500 mt-0.5 tabular-nums">
                         Ngày nhận:{' '}
                         {event.date ? new Date(event.date).toLocaleDateString('vi-VN') : '—'}
                         {event.branchName && ` • Chi nhánh: ${event.branchName}`}
@@ -214,7 +218,7 @@ export const WarrantyResultCard = ({ data, onApproveQuotation }) => {
                           status: event.status
                         })
                       }
-                      className="inline-flex items-center gap-1.5 px-3 py-1 rounded-xl bg-white border border-slate-200 hover:border-blue-400 text-slate-700 hover:text-blue-600 text-xs font-semibold shadow-2xs transition-colors self-start sm:self-auto"
+                      className="inline-flex items-center gap-1.5 px-3 py-1 rounded-xl bg-white border border-slate-200 hover:border-blue-400 text-slate-700 hover:text-blue-600 text-xs font-semibold shadow-2xs transition-colors self-start sm:self-auto cursor-pointer whitespace-nowrap"
                     >
                       <Printer className="w-3.5 h-3.5" />
                       <span>Xem &amp; In biên bản</span>
@@ -254,7 +258,7 @@ export const WarrantyResultCard = ({ data, onApproveQuotation }) => {
                           </span>
                         </div>
                         {!event.quotation?.isUnderWarranty && totalCost > 0 && (
-                          <div className="font-mono font-bold text-amber-600 text-sm">
+                          <div className="font-mono font-bold text-amber-600 text-sm tabular-nums">
                             Báo giá: {formatVND(totalCost)}
                           </div>
                         )}
@@ -281,16 +285,16 @@ export const WarrantyResultCard = ({ data, onApproveQuotation }) => {
                           type="button"
                           disabled={Boolean(approvingCode) || !/^(?:0|\+84)[35789]\d{8}$/.test(phone.trim())}
                           onClick={() => handleDecision(event.ticketCode, true)}
-                          className="px-4 py-2 bg-emerald-600 hover:bg-emerald-500 text-white rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 shadow-sm disabled:opacity-50"
+                          className="px-4 py-2 bg-emerald-600 hover:bg-emerald-500 text-white rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 shadow-sm disabled:opacity-50 cursor-pointer disabled:cursor-not-allowed tabular-nums"
                         >
                           <Check className="w-4 h-4" />
-                          <span>✓ Đồng ý sửa chữa ({formatVND(totalCost)})</span>
+                          <span>Đồng ý sửa chữa ({formatVND(totalCost)})</span>
                         </button>
                         <button
                           type="button"
                           disabled={Boolean(approvingCode) || !/^(?:0|\+84)[35789]\d{8}$/.test(phone.trim())}
                           onClick={() => handleDecision(event.ticketCode, false)}
-                          className="px-3.5 py-2 bg-white hover:bg-rose-50 text-rose-600 border border-rose-300 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 disabled:opacity-50"
+                          className="px-3.5 py-2 bg-white hover:bg-rose-50 text-rose-600 border border-rose-300 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 disabled:opacity-50 cursor-pointer disabled:cursor-not-allowed"
                         >
                           <X className="w-4 h-4" />
                           <span>Từ chối &amp; Nhận lại máy</span>
@@ -308,7 +312,7 @@ export const WarrantyResultCard = ({ data, onApproveQuotation }) => {
                       </div>
                       <p>{event.resolution.repairNotes}</p>
                       {event.resolution.partsReplaced?.length > 0 && (
-                        <div className="text-[11px] text-emerald-800">
+                        <div className="text-xs text-emerald-800">
                           Linh kiện thay thế: {event.resolution.partsReplaced.join(', ')}
                         </div>
                       )}

@@ -6,7 +6,8 @@ import ProductCard from '../../features/products/components/ProductCard.jsx';
 import useCampaigns from '../../features/promotions/hooks/useCampaigns.js';
 import Pagination from '../../features/products/components/Pagination.jsx';
 import useProducts from '../../features/products/hooks/useProducts.js';
-import Spinner from '../../components/common/Spinner.jsx';
+import { ProductCardSkeleton } from '../../components/common/Skeleton.jsx';
+import EmptyState from '../../components/common/EmptyState.jsx';
 import { X, Sparkles, Search } from 'lucide-react';
 
 const CATEGORY_TITLES = {
@@ -137,7 +138,7 @@ function CategoryContent({ slug }) {
 
   return (
     <div className="max-w-7xl mx-auto px-4 md:px-12 py-6">
-      <nav className="text-xs text-slate-400 mb-4 flex items-center gap-1.5">
+      <nav className="text-xs text-slate-500 mb-4 flex items-center gap-1.5">
         <Link to="/" className="hover:text-blue-600 transition-colors">
           Trang chủ
         </Link>
@@ -155,7 +156,7 @@ function CategoryContent({ slug }) {
               : displayCategoryTitle}
           </h1>
           <p className="text-xs sm:text-sm text-slate-500 mt-1">
-            Tìm thấy <strong className="text-slate-800">{totalProductsCount}</strong> sản phẩm chính hãng • Bảo hành điện tử toàn quốc
+            Tìm thấy <strong className="text-slate-800 tabular-nums">{totalProductsCount}</strong> sản phẩm chính hãng • Bảo hành điện tử toàn quốc
           </p>
         </div>
 
@@ -180,7 +181,7 @@ function CategoryContent({ slug }) {
         <div className="flex-1 w-full">
           {(activeFilterList.length > 0 || searchKeyword) && (
             <div className="flex flex-wrap items-center gap-2 mb-4">
-              <span className="text-xs font-semibold text-slate-400">Đang lọc:</span>
+              <span className="text-xs font-semibold text-slate-500">Đang lọc:</span>
               {searchKeyword && (
                 <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-indigo-50 text-indigo-700 text-xs font-bold border border-indigo-200">
                   <Search className="w-3 h-3" />
@@ -234,7 +235,7 @@ function CategoryContent({ slug }) {
           {error ? (
             <div className="my-8 p-6 rounded-2xl border border-rose-200 bg-rose-50 text-rose-800 text-sm">
               <h4 className="font-bold text-base mb-1 text-rose-900">
-                {isDev ? `⚠️ Lỗi tải sản phẩm danh mục "${slug}" từ API` : 'Không thể tải danh sách sản phẩm'}
+                {isDev ? `Lỗi tải sản phẩm danh mục "${slug}" từ API` : 'Không thể tải danh sách sản phẩm'}
               </h4>
               <p className="text-rose-700 mb-3">
                 {isDev
@@ -249,30 +250,35 @@ function CategoryContent({ slug }) {
               </button>
             </div>
           ) : isLoading ? (
-            <div className="py-20 flex items-center justify-center">
-              <Spinner size="lg" />
+            <div
+              className={`grid gap-5 ${
+                viewMode === 'grid'
+                  ? 'grid-cols-1 sm:grid-cols-2 xl:grid-cols-3'
+                  : 'grid-cols-1'
+              }`}
+            >
+              {[1, 2, 3, 4, 5, 6].map((i) => (
+                <ProductCardSkeleton key={i} />
+              ))}
             </div>
           ) : products.length === 0 ? (
-            <div className="py-20 text-center bg-white rounded-3xl border border-slate-200 p-8">
-              <p className="text-base font-bold text-slate-700">
-                {searchKeyword
+            <EmptyState
+              theme="light"
+              icon={Search}
+              title={
+                searchKeyword
                   ? `Không tìm thấy sản phẩm phù hợp với từ khóa "${searchKeyword}"`
-                  : 'Không có sản phẩm nào khớp với bộ lọc bạn đã chọn'}
-              </p>
-              <p className="text-xs text-slate-400 mt-1">
-                Hãy thử xóa bớt tiêu chí lọc hoặc tìm kiếm với từ khóa khác.
-              </p>
-              <button
-                onClick={() => {
-                  setSelectedFilters({});
-                  if (searchKeyword) handleClearSearchKeyword();
-                  setCurrentPage(1);
-                }}
-                className="mt-4 px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-bold cursor-pointer"
-              >
-                Xóa tất cả bộ lọc
-              </button>
-            </div>
+                  : 'Không có sản phẩm nào khớp với bộ lọc bạn đã chọn'
+              }
+              description="Hãy thử xóa bớt tiêu chí lọc hoặc tìm kiếm với từ khóa khác."
+              actionLabel="Xóa tất cả bộ lọc"
+              onAction={() => {
+                setSelectedFilters({});
+                if (searchKeyword) handleClearSearchKeyword();
+                setCurrentPage(1);
+              }}
+              className="bg-white rounded-3xl border border-slate-200 py-16"
+            />
           ) : (
             <div
               className={`grid gap-5 ${

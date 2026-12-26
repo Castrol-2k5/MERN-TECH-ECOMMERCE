@@ -22,7 +22,6 @@ import {
   Search,
   RefreshCw,
   Check,
-  X,
   PhoneCall,
   Globe,
   Ban,
@@ -36,7 +35,15 @@ import usePosAudio from '../../features/pos/hooks/usePosAudio';
 import RmaScanLookup from '../../features/warranty/components/RmaScanLookup';
 import RmaTicketForm from '../../features/warranty/components/RmaTicketForm';
 import RmaPrintReceiptModal from '../../features/warranty/components/RmaPrintReceiptModal';
-import Toast from '../../components/common/Toast';
+import {
+  Badge,
+  Button,
+  EmptyState,
+  Modal,
+  PageHeader,
+  StatusBadge,
+  Toast
+} from '../../components/common/index.js';
 
 
 
@@ -552,33 +559,26 @@ export const WarrantyReceptionPage = () => {
   return (
     <div className="space-y-5 select-none font-sans text-slate-100">
       {/* Top Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div>
-          <div className="flex items-center gap-2 text-xs font-semibold text-blue-400 uppercase tracking-wider mb-1">
-            <Wrench className="w-4 h-4" />
-            <span>Trung Tâm Kỹ Thuật &amp; Bảo Hành</span>
-          </div>
-          <h1 className="text-xl font-black text-slate-100 tracking-tight">
-            Tiếp Nhận Bảo Hành
-          </h1>
-          <p className="text-xs text-slate-400 mt-0.5">
-            Tiếp nhận máy bảo hành, chẩn đoán báo giá, cập nhật tiến độ sửa chữa và bàn giao trả khách.
-          </p>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-2">
-          {!isSuperAdmin && (
-            <div className="px-3 py-1.5 bg-blue-500/10 border border-blue-500/30 rounded-xl text-xs font-semibold flex items-center gap-1.5 text-blue-300">
-              <Lock className="w-3.5 h-3.5 text-blue-400" />
-              <span>Chi nhánh: {branchName}</span>
-            </div>
-          )}
-          <div className="px-3 py-1.5 bg-slate-900 border border-slate-800 rounded-xl text-xs flex items-center gap-2 text-slate-300">
-            <ShieldCheck className="w-4 h-4 text-emerald-400" />
-            <span>Chính sách chính hãng 12 tháng</span>
-          </div>
-        </div>
-      </div>
+      <PageHeader
+        title="Tiếp Nhận Bảo Hành"
+        subtitle="Tiếp nhận máy bảo hành, chẩn đoán báo giá, cập nhật tiến độ sửa chữa và bàn giao trả khách."
+        badge="Trung Tâm Kỹ Thuật & Bảo Hành"
+        badgeVariant="info"
+        actions={
+          <>
+            {!isSuperAdmin && (
+              <Badge variant="info" theme="dark" size="lg" dot={false}>
+                <Lock className="w-3.5 h-3.5 shrink-0" />
+                <span>Chi nhánh: {branchName}</span>
+              </Badge>
+            )}
+            <Badge variant="success" theme="dark" size="lg" dot={false}>
+              <ShieldCheck className="w-4 h-4 shrink-0" />
+              <span>Chính sách chính hãng 12 tháng</span>
+            </Badge>
+          </>
+        }
+      />
 
       {/* Notifications */}
       {errorMessage && (
@@ -629,9 +629,9 @@ export const WarrantyReceptionPage = () => {
           <Globe className="w-3.5 h-3.5" />
           <span>2. Yêu Cầu Online Chờ Máy</span>
           {onlineRequests.length > 0 && (
-            <span className="px-1.5 py-0.2 rounded-full bg-cyan-600/30 text-cyan-300 text-[10px]">
+            <Badge variant="info" theme="dark" size="sm" dot={false}>
               {onlineRequests.length}
-            </span>
+            </Badge>
           )}
         </button>
         <button
@@ -645,9 +645,9 @@ export const WarrantyReceptionPage = () => {
         >
           <span>3. Theo Dõi Phiếu RMA</span>
           {tickets.length > 0 && (
-            <span className="px-1.5 py-0.2 rounded-full bg-blue-600/30 text-blue-300 text-[10px]">
+            <Badge variant="info" theme="dark" size="sm" dot={false}>
               {tickets.length}
-            </span>
+            </Badge>
           )}
         </button>
       </div>
@@ -709,15 +709,15 @@ export const WarrantyReceptionPage = () => {
             </div>
           </div>
 
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-xs text-slate-300">
-              <thead>
-                <tr className="bg-slate-950/90 border-b border-slate-800 text-[11px] font-bold text-slate-400 uppercase tracking-wider">
-                  <th className="py-3 px-4">Mã Yêu Cầu &amp; Ngày Gửi</th>
-                  <th className="py-3 px-4">Serial / Đơn Gốc</th>
-                  <th className="py-3 px-4">Khách Hàng</th>
-                  <th className="py-3 px-4">Mô Tả Sự Cố</th>
-                  <th className="py-3 px-4 text-right">Thao Tác Quầy</th>
+          <div className="overflow-x-auto scrollbar-thin">
+            <table className="w-full border-separate border-spacing-0 text-left text-xs text-slate-300">
+              <thead className="sticky top-0 z-10 bg-slate-950/95 backdrop-blur-sm">
+                <tr className="text-xs font-bold text-slate-400 uppercase tracking-wider">
+                  <th className="border-b border-slate-800 py-3.5 px-4 whitespace-nowrap">Mã Yêu Cầu &amp; Ngày Gửi</th>
+                  <th className="border-b border-slate-800 py-3.5 px-4 whitespace-nowrap">Serial / Đơn Gốc</th>
+                  <th className="border-b border-slate-800 py-3.5 px-4 whitespace-nowrap">Khách Hàng</th>
+                  <th className="border-b border-slate-800 py-3.5 px-4 whitespace-nowrap">Mô Tả Sự Cố</th>
+                  <th className="border-b border-slate-800 py-3.5 px-4 text-right whitespace-nowrap">Thao Tác Quầy</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-800/60">
@@ -734,7 +734,7 @@ export const WarrantyReceptionPage = () => {
         </div>
       ) : (
         /* RMA Tickets Table Tab */
-        <div className="bg-slate-900 border border-slate-800 rounded-2xl overflow-hidden shadow-xl">
+        <div className="bg-slate-900/90 border border-slate-800 rounded-2xl overflow-hidden shadow-xs">
           <div className="p-4 border-b border-slate-800 bg-slate-950/60 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
             <div>
               <h3 className="font-bold text-sm text-slate-100">
@@ -775,53 +775,61 @@ export const WarrantyReceptionPage = () => {
               </select>
 
               {isManagerOrAdmin && (
-                <button
+                <Button
                   type="button"
+                  variant="secondary"
+                  theme="dark"
+                  size="sm"
+                  leftIcon={Download}
                   disabled={!tickets || tickets.length === 0}
                   onClick={handleExportWarrantyCsv}
-                  className="px-3 py-1.5 bg-slate-900 hover:bg-slate-800 border border-slate-700 text-slate-200 rounded-xl text-xs font-semibold transition-colors flex items-center gap-1.5 cursor-pointer disabled:opacity-40"
                 >
-                  <Download className="w-3.5 h-3.5 text-cyan-400" />
                   Xuất CSV
-                </button>
+                </Button>
               )}
 
-              <button
+              <Button
                 type="button"
+                variant="secondary"
+                theme="dark"
+                size="sm"
+                leftIcon={RefreshCw}
+                loading={isLoadingTickets}
                 onClick={() => fetchTickets(false)}
-                className="px-3 py-1.5 bg-slate-800 hover:bg-slate-700 text-slate-200 rounded-xl text-xs font-semibold transition-colors flex items-center gap-1.5 cursor-pointer"
               >
-                <RefreshCw
-                  className={`w-3.5 h-3.5 ${isLoadingTickets ? 'animate-spin text-blue-400' : ''}`}
-                />
                 Làm mới
-              </button>
+              </Button>
             </div>
           </div>
 
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-xs text-slate-300">
-              <thead>
-                <tr className="bg-slate-950/90 border-b border-slate-800 text-[11px] font-bold text-slate-400 uppercase tracking-wider">
-                  <th className="py-3 px-4">Mã Phiếu &amp; Ngày Nhận</th>
-                  <th className="py-3 px-4">Serial / Thiết Bị</th>
-                  <th className="py-3 px-4">Khách Hàng</th>
-                  <th className="py-3 px-4">Hiện Trạng &amp; Báo Giá</th>
-                  <th className="py-3 px-4 text-center">Trạng Thái Vòng Đời</th>
-                  <th className="py-3 px-4 text-right">Hành Động Bước Tiếp Theo</th>
+          <div className="overflow-x-auto scrollbar-thin">
+            <table className="w-full border-separate border-spacing-0 text-left text-xs text-slate-300">
+              <thead className="sticky top-0 z-10 bg-slate-950/95 backdrop-blur-sm">
+                <tr className="text-xs font-bold text-slate-400 uppercase tracking-wider">
+                  <th className="border-b border-slate-800 py-3.5 px-4 whitespace-nowrap">Mã Phiếu &amp; Ngày Nhận</th>
+                  <th className="border-b border-slate-800 py-3.5 px-4 whitespace-nowrap">Serial / Thiết Bị</th>
+                  <th className="border-b border-slate-800 py-3.5 px-4 whitespace-nowrap">Khách Hàng</th>
+                  <th className="border-b border-slate-800 py-3.5 px-4 whitespace-nowrap">Hiện Trạng &amp; Báo Giá</th>
+                  <th className="border-b border-slate-800 py-3.5 px-4 text-center whitespace-nowrap">Trạng Thái Vòng Đời</th>
+                  <th className="border-b border-slate-800 py-3.5 px-4 text-right whitespace-nowrap">Hành Động Bước Tiếp Theo</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-800/60 font-medium font-sans">
                 {isLoadingTickets ? (
                   <tr>
-                    <td colSpan="6" className="py-8 text-center text-slate-400">
+                    <td colSpan="6" className="py-10 text-center text-slate-400">
                       Đang tải danh sách phiếu bảo hành...
                     </td>
                   </tr>
                 ) : tickets.length === 0 ? (
                   <tr>
-                    <td colSpan="6" className="py-8 text-center text-slate-400">
-                      Chưa có phiếu bảo hành nào khớp bộ lọc tại chi nhánh.
+                    <td colSpan="6" className="p-4">
+                      <EmptyState
+                        icon={Wrench}
+                        title="Chưa có phiếu bảo hành"
+                        description="Chưa có phiếu bảo hành nào khớp bộ lọc tại chi nhánh."
+                        theme="dark"
+                      />
                     </td>
                   </tr>
                 ) : (
@@ -841,59 +849,66 @@ export const WarrantyReceptionPage = () => {
                         onClick={() => setDetailTicket(t)}
                         className="hover:bg-slate-800/40 transition-colors cursor-pointer"
                       >
-                        <td className="py-3 px-4">
+                        <td className="py-3.5 px-4 whitespace-nowrap">
                           <div className="font-mono font-bold text-blue-400">{t.ticketCode}</div>
-                          <div className="text-[10px] text-slate-500 font-mono mt-0.5">
+                          <div className="text-xs text-slate-400 font-mono mt-0.5 tabular-nums">
                             {t.createdAt
                               ? new Date(t.createdAt).toLocaleString('vi-VN')
                               : 'Hôm nay'}
                           </div>
                         </td>
 
-                        <td className="py-3 px-4">
-                          <div className="font-mono text-cyan-300 font-bold">{t.serialNumber}</div>
-                          <div className="text-slate-200 font-semibold truncate max-w-xs">
+                        <td className="py-3.5 px-4">
+                          <div className="font-mono text-cyan-300 font-bold whitespace-nowrap">{t.serialNumber}</div>
+                          <div className="text-slate-200 font-semibold truncate max-w-xs" title={productName}>
                             {productName}
                           </div>
                         </td>
 
-                        <td className="py-3 px-4">
-                          <div className="font-semibold text-slate-200">{customerFullName}</div>
-                          <div className="text-[11px] text-slate-400 font-mono">{customerPhone}</div>
+                        <td className="py-3.5 px-4">
+                          <div className="font-semibold text-slate-200 truncate max-w-[180px]" title={customerFullName}>
+                            {customerFullName}
+                          </div>
+                          <div className="text-xs text-slate-400 font-mono whitespace-nowrap tabular-nums">
+                            {customerPhone}
+                          </div>
                         </td>
 
-                        <td className="py-3 px-4 max-w-xs">
-                          <div className="truncate text-slate-300">
+                        <td className="py-3.5 px-4 max-w-xs">
+                          <div
+                            className="truncate text-slate-300"
+                            title={t.issueDescription || t.faultDescription}
+                          >
                             Lỗi: {t.issueDescription || t.faultDescription}
                           </div>
                           {t.diagnosis?.serviceCenterName && (
-                            <div className="text-[10px] text-purple-300 font-semibold mt-0.5">
+                            <div className="text-xs text-purple-300 font-semibold mt-0.5 truncate" title={t.diagnosis.serviceCenterName}>
                               Đơn vị KT: {t.diagnosis.serviceCenterName}
                             </div>
                           )}
                           {t.quotation?.isUnderWarranty ? (
-                            <div className="text-[11px] text-emerald-400 font-semibold mt-0.5">
+                            <div className="text-xs text-emerald-400 font-semibold mt-0.5 whitespace-nowrap">
                               ✓ Bảo hành chính hãng (0₫)
                             </div>
                           ) : totalCost > 0 ? (
-                            <div className="text-[11px] text-amber-400 font-mono font-bold mt-0.5">
+                            <div className="text-xs text-amber-400 font-mono font-bold mt-0.5 whitespace-nowrap tabular-nums">
                               Báo giá: {formatVND(totalCost)}
                             </div>
                           ) : (
-                            <div className="text-[11px] text-slate-500 italic mt-0.5">
+                            <div className="text-xs text-slate-500 italic mt-0.5 whitespace-nowrap">
                               Chưa có báo giá
                             </div>
                           )}
                         </td>
 
-                        <td className="py-3 px-4 text-center" onClick={(e) => e.stopPropagation()}>
+                        <td className="py-3.5 px-4 text-center whitespace-nowrap" onClick={(e) => e.stopPropagation()}>
                           {isManagerOrAdmin ? (
                             <select
                               value={currentStatus}
                               onChange={(e) => handleStatusChange(t._id, e.target.value)}
                               disabled={isActionLoading}
                               title="Chọn để chuyển nhanh trạng thái phiếu bảo hành (Quản lý)"
-                              className={`px-2.5 py-1 rounded-full text-[11px] font-bold border focus:outline-none cursor-pointer bg-slate-900 ${badgeMeta.className}`}
+                              className={`px-2.5 py-1 rounded-full text-xs font-bold border focus:outline-none cursor-pointer bg-slate-900 ${badgeMeta.className}`}
                             >
                               <option value="RECEIVED" className="bg-slate-900 text-amber-300">
                                 RECEIVED • Đã tiếp nhận tại quầy
@@ -921,16 +936,18 @@ export const WarrantyReceptionPage = () => {
                               </option>
                             </select>
                           ) : (
-                            <span
-                              className={`inline-block px-2.5 py-1 rounded-full text-[11px] font-bold border ${badgeMeta.className}`}
-                            >
-                              {badgeMeta.label}
-                            </span>
+                            <StatusBadge
+                              domain="warranty"
+                              status={currentStatus}
+                              label={badgeMeta.label}
+                              theme="dark"
+                              size="sm"
+                            />
                           )}
                         </td>
 
-                        <td className="py-3 px-4 text-right" onClick={(e) => e.stopPropagation()}>
-                          <div className="flex items-center justify-end gap-1.5 flex-wrap">
+                        <td className="py-3.5 px-4 text-right whitespace-nowrap" onClick={(e) => e.stopPropagation()}>
+                          <div className="flex items-center justify-end gap-1.5">
                             {/* Mốc 2: Chuyển Kỹ thuật (RECEIVED -> DIAGNOSING) hoặc Cập nhật KQ Kỹ thuật & Rút máy sớm */}
                             {['RECEIVED', 'DIAGNOSING'].includes(currentStatus) && (
                               <>
@@ -942,7 +959,7 @@ export const WarrantyReceptionPage = () => {
                                       setSendTechCenterName('Phòng Kỹ thuật Chi nhánh');
                                       setSendTechNotes('');
                                     }}
-                                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-[11px] font-semibold transition-colors shadow-sm cursor-pointer"
+                                    className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold transition-colors shadow-sm cursor-pointer whitespace-nowrap"
                                   >
                                     <Send className="w-3 h-3" />
                                     Chuyển KT/TTBH
@@ -960,7 +977,7 @@ export const WarrantyReceptionPage = () => {
                                     setPartsCost(t.quotation?.partsCost || 0);
                                     setLaborCost(t.quotation?.laborCost || 0);
                                   }}
-                                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-purple-600 hover:bg-purple-500 text-white text-[11px] font-semibold transition-colors shadow-sm cursor-pointer"
+                                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-purple-600 hover:bg-purple-500 text-white text-xs font-semibold transition-colors shadow-sm cursor-pointer whitespace-nowrap"
                                 >
                                   <Wrench className="w-3 h-3" />
                                   {currentStatus === 'RECEIVED' ? 'Kết quả nhanh / Báo giá' : 'Cập nhật kết quả & Báo giá'}
@@ -971,7 +988,7 @@ export const WarrantyReceptionPage = () => {
                                     setCancellingTicket(t);
                                     setCancelReason('');
                                   }}
-                                  className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-slate-800 hover:bg-rose-600/80 text-slate-300 hover:text-white text-[11px] font-semibold transition-colors cursor-pointer"
+                                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-rose-600/80 text-slate-300 hover:text-white text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap"
                                 >
                                   <Ban className="w-3 h-3" />
                                   Khách rút máy (0₫)
@@ -989,7 +1006,7 @@ export const WarrantyReceptionPage = () => {
                                     setApprovalDecision(true);
                                     setApprovalNote('');
                                   }}
-                                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-yellow-600 hover:bg-yellow-500 text-slate-950 font-bold text-[11px] transition-colors shadow-sm cursor-pointer"
+                                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-yellow-600 hover:bg-yellow-500 text-slate-950 font-bold text-xs transition-colors shadow-sm cursor-pointer whitespace-nowrap"
                                 >
                                   <PhoneCall className="w-3 h-3" />
                                   Ghi nhận duyệt
@@ -1005,7 +1022,7 @@ export const WarrantyReceptionPage = () => {
                                     setPartsCost(t.quotation?.partsCost || 0);
                                     setLaborCost(t.quotation?.laborCost || 0);
                                   }}
-                                  className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-[11px] font-semibold transition-colors cursor-pointer"
+                                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap"
                                 >
                                   <Edit3 className="w-3 h-3" />
                                   Sửa báo giá
@@ -1022,7 +1039,7 @@ export const WarrantyReceptionPage = () => {
                                   setRepairNotes(t.resolution?.repairNotes || '');
                                   setPartsReplacedText((t.resolution?.partsReplaced || []).join(', '));
                                 }}
-                                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-blue-600 hover:bg-blue-500 text-white text-[11px] font-semibold transition-colors shadow-sm cursor-pointer"
+                                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-500 text-white text-xs font-semibold transition-colors shadow-sm cursor-pointer whitespace-nowrap"
                               >
                                 <Check className="w-3 h-3" />
                                 Nhận máy về quầy
@@ -1039,7 +1056,7 @@ export const WarrantyReceptionPage = () => {
                                     setHandoverPaymentMethod('NONE');
                                     setHandoverNotes('');
                                   }}
-                                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-rose-600 hover:bg-rose-500 text-white text-[11px] font-bold transition-colors shadow-sm cursor-pointer"
+                                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-500 text-white text-xs font-bold transition-colors shadow-sm cursor-pointer whitespace-nowrap"
                                 >
                                   <CheckCircle2 className="w-3 h-3" />
                                   Trả máy nguyên trạng (0₫)
@@ -1051,7 +1068,7 @@ export const WarrantyReceptionPage = () => {
                                     setApprovalDecision(true);
                                     setApprovalNote('Khách đổi ý đồng ý sửa chữa theo báo giá');
                                   }}
-                                  className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-slate-800 hover:bg-amber-600 text-slate-200 hover:text-white text-[11px] font-semibold transition-colors cursor-pointer"
+                                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-amber-600 text-slate-200 hover:text-white text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap"
                                 >
                                   <RotateCcw className="w-3 h-3" />
                                   Khách đổi ý sửa
@@ -1067,7 +1084,7 @@ export const WarrantyReceptionPage = () => {
                                   setHandoverPaymentMethod('CASH');
                                   setHandoverNotes('');
                                 }}
-                                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-[11px] font-bold transition-colors shadow-sm cursor-pointer"
+                                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold transition-colors shadow-sm cursor-pointer whitespace-nowrap"
                               >
                                 <CheckCircle2 className="w-3 h-3" />
                                 Bàn giao &amp; Thu tiền
@@ -1091,9 +1108,9 @@ export const WarrantyReceptionPage = () => {
                                 })
                               }
                               title="In phiếu"
-                              className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-slate-800 hover:bg-blue-600 text-slate-200 hover:text-white text-[11px] font-semibold transition-colors"
+                              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-blue-600 text-slate-200 hover:text-white text-xs font-semibold transition-colors cursor-pointer shrink-0"
                             >
-                              <Printer className="w-3 h-3" />
+                              <Printer className="w-3.5 h-3.5" />
                             </button>
                           </div>
                         </td>
@@ -1120,35 +1137,20 @@ export const WarrantyReceptionPage = () => {
       />
 
       {/* 1. Modal: Bước 4 - Chẩn đoán & Báo giá */}
-      {diagnosingTicket && (
-        <div
-          onMouseDown={(e) => {
-            if (e.target === e.currentTarget) setDiagnosingTicket(null);
-          }}
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm animate-in fade-in"
-        >
-          <form
-            onSubmit={handleSubmitDiagnosis}
-            className="bg-slate-900 border border-slate-700 rounded-2xl w-full max-w-lg shadow-2xl overflow-hidden p-5 space-y-4 text-slate-100"
-          >
-            <div className="flex items-center justify-between border-b border-slate-800 pb-3">
-              <div>
-                <h3 className="font-bold text-sm text-purple-400">
-                  Bước 4: Kết Quả Kiểm Tra Kỹ Thuật &amp; Báo Giá
-                </h3>
-                <p className="text-xs text-slate-400 font-mono">
-                  Mã phiếu: {diagnosingTicket.ticketCode} • Serial: {diagnosingTicket.serialNumber}
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={() => setDiagnosingTicket(null)}
-                className="p-1 text-slate-400 hover:text-white rounded-lg"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-
+      <Modal
+        isOpen={Boolean(diagnosingTicket)}
+        onClose={() => !isActionLoading && setDiagnosingTicket(null)}
+        title="Bước 4: Kết Quả Kiểm Tra Kỹ Thuật & Báo Giá"
+        subtitle={
+          diagnosingTicket
+            ? `Mã phiếu: ${diagnosingTicket.ticketCode} • Serial: ${diagnosingTicket.serialNumber}`
+            : ''
+        }
+        size="md"
+        theme="dark"
+      >
+        {diagnosingTicket && (
+          <form onSubmit={handleSubmitDiagnosis} className="space-y-4 text-slate-100">
             <div>
               <label className="text-xs font-semibold text-slate-300 block mb-1">
                 Đơn vị / KTV thẩm định (Phòng kỹ thuật / TTBH Hãng):
@@ -1158,7 +1160,7 @@ export const WarrantyReceptionPage = () => {
                 value={serviceCenterName}
                 onChange={(e) => setServiceCenterName(e.target.value)}
                 placeholder="Ví dụ: Phòng Kỹ thuật CN Q1, TTBH Apple Care..."
-                className="w-full px-3 py-1.5 bg-slate-950 border border-slate-700 rounded-xl text-xs text-slate-200 focus:outline-none focus:border-purple-500"
+                className="w-full px-3 py-2 bg-slate-950 border border-slate-700 rounded-xl text-xs text-slate-200 focus:outline-none focus:border-purple-500"
               />
             </div>
 
@@ -1182,7 +1184,7 @@ export const WarrantyReceptionPage = () => {
                 Phân loại chế độ sửa chữa:
               </label>
               {diagnosingTicket.isSerialExpired && !isManagerOrAdmin && (
-                <div className="p-2.5 rounded-xl bg-amber-950/40 border border-amber-500/40 text-[11px] text-amber-300">
+                <div className="p-2.5 rounded-xl bg-amber-950/40 border border-amber-500/40 text-xs text-amber-300">
                   Thiết bị đã hết hạn bảo hành chính hãng. Thu ngân không thể chọn miễn phí 0₫ (chỉ Quản lý Chi nhánh được duyệt ngoại lệ).
                 </div>
               )}
@@ -1195,24 +1197,24 @@ export const WarrantyReceptionPage = () => {
                     diagnosingTicket.isSerialExpired && !isManagerOrAdmin
                       ? 'border-slate-800 bg-slate-950/40 text-slate-600 cursor-not-allowed opacity-50'
                       : isUnderWarranty
-                      ? 'border-emerald-500 bg-emerald-950/30 text-emerald-300'
-                      : 'border-slate-800 bg-slate-950 text-slate-400'
+                      ? 'border-emerald-500 bg-emerald-950/30 text-emerald-300 cursor-pointer'
+                      : 'border-slate-800 bg-slate-950 text-slate-400 cursor-pointer'
                   }`}
                 >
                   <div className="font-bold text-xs">✓ Trong Bảo Hành</div>
-                  <div className="text-[10px] text-slate-400 mt-0.5">Miễn phí 100% (0₫)</div>
+                  <div className="text-xs text-slate-400 mt-0.5">Miễn phí 100% (0₫)</div>
                 </button>
                 <button
                   type="button"
                   onClick={() => setIsUnderWarranty(false)}
-                  className={`p-3 rounded-xl border text-left transition-all ${
+                  className={`p-3 rounded-xl border text-left transition-all cursor-pointer ${
                     !isUnderWarranty
                       ? 'border-amber-500 bg-amber-950/30 text-amber-300'
                       : 'border-slate-800 bg-slate-950 text-slate-400'
                   }`}
                 >
                   <div className="font-bold text-xs">⚡ Ngoài Bảo Hành (Có Phí)</div>
-                  <div className="text-[10px] text-slate-400 mt-0.5">Cần khách duyệt giá</div>
+                  <div className="text-xs text-slate-400 mt-0.5">Cần khách duyệt giá</div>
                 </button>
               </div>
             </div>
@@ -1257,7 +1259,7 @@ export const WarrantyReceptionPage = () => {
                     />
                   </div>
                 </div>
-                <div className="flex justify-between items-center pt-2 border-t border-slate-800 text-xs">
+                <div className="flex justify-between items-center pt-2 border-t border-slate-800 text-xs tabular-nums">
                   <span className="font-bold text-slate-300">Tổng chi phí báo khách:</span>
                   <span className="font-mono font-bold text-amber-400 text-sm">
                     {formatVND(Number(partsCost || 0) + Number(laborCost || 0))}
@@ -1267,24 +1269,29 @@ export const WarrantyReceptionPage = () => {
             )}
 
             <div className="pt-3 border-t border-slate-800 flex justify-end gap-2">
-              <button
+              <Button
                 type="button"
+                variant="secondary"
+                theme="dark"
+                size="sm"
                 onClick={() => setDiagnosingTicket(null)}
-                className="px-4 py-2 bg-slate-800 text-slate-300 rounded-xl text-xs font-semibold"
               >
                 Hủy bỏ
-              </button>
-              <button
+              </Button>
+              <Button
                 type="submit"
+                variant="primary"
+                theme="dark"
+                size="sm"
+                loading={isActionLoading}
                 disabled={isActionLoading || !diagNotes.trim()}
-                className="px-5 py-2 bg-purple-600 hover:bg-purple-500 text-white rounded-xl text-xs font-bold transition-all disabled:opacity-50"
               >
-                {isActionLoading ? 'Đang lưu...' : 'Lưu & Cập nhật phương án'}
-              </button>
+                Lưu &amp; Cập nhật phương án
+              </Button>
             </div>
           </form>
-        </div>
-      )}
+        )}
+      </Modal>
 
       {/* 2. Modal: Bước 4 - Ghi nhận duyệt báo giá */}
       <ApproveQuoteModal

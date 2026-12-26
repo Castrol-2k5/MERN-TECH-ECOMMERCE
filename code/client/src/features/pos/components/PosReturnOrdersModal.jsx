@@ -1,7 +1,9 @@
 import { formatVND as formatVnd } from '../../../utils/formatters.js';
 import { useEffect, useMemo, useState } from 'react';
-import { X, Search, RotateCcw, RefreshCw, AlertCircle, ArrowRight } from 'lucide-react';
+import { Search, RefreshCw, AlertCircle, ArrowRight } from 'lucide-react';
 import { orderService } from '../../orders/services/orderService.js';
+import Modal from '../../../components/common/Modal.jsx';
+import StatusBadge from '../../../components/common/StatusBadge.jsx';
 
 
 export const PosReturnOrdersModal = ({ isOpen, onClose, branchId, onSelectOrderToTab }) => {
@@ -78,56 +80,25 @@ export const PosReturnOrdersModal = ({ isOpen, onClose, branchId, onSelectOrderT
   if (!isOpen) return null;
 
   return (
-    <div
-      onMouseDown={(e) => {
-        if (e.target === e.currentTarget) onClose?.();
-      }}
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/85 backdrop-blur-sm"
+    <Modal
+      isOpen={isOpen}
+      onClose={onClose}
+      theme="dark"
+      size="lg"
+      title="Chọn Đơn Đổi / Trả Hàng Mở Lên Tab POS"
+      subtitle="Tìm theo Mã đơn, SĐT, Tên khách hoặc Serial máy để xử lý đổi / trả trực tiếp"
     >
-      <div className="bg-slate-900 border border-slate-800 rounded-3xl max-w-2xl w-full overflow-hidden shadow-2xl text-xs flex flex-col max-h-[82vh]">
-        {/* Header */}
-        <div className="px-5 py-4 border-b border-slate-800 bg-slate-950/80 flex items-center justify-between gap-3 shrink-0">
-          <div className="flex items-center gap-2.5">
-            <div className="w-8 h-8 rounded-xl bg-amber-500/20 text-amber-400 flex items-center justify-center">
-              <RotateCcw className="w-4 h-4" />
-            </div>
-            <div>
-              <h3 className="text-sm font-black text-white">Chọn Đơn Đổi / Trả Hàng Mở Lên Tab POS</h3>
-              <p className="text-[11px] text-slate-400">
-                Tìm theo Mã đơn, SĐT, Tên khách hoặc Serial máy để xử lý đổi / trả trực tiếp
-              </p>
-            </div>
-          </div>
-
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={refreshList}
-              className="p-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 cursor-pointer"
-              title="Làm mới danh sách"
-            >
-              <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
-            </button>
-            <button
-              type="button"
-              onClick={onClose}
-              className="p-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 cursor-pointer"
-            >
-              <X className="w-4 h-4" />
-            </button>
-          </div>
-        </div>
-
+      <div className="space-y-3 text-xs">
         {errorMsg && (
-          <div className="mx-5 mt-3 p-3 rounded-xl bg-rose-950/80 border border-rose-500/50 text-rose-200 flex items-center gap-2 shrink-0">
+          <div className="p-3 rounded-xl bg-rose-950/80 border border-rose-500/50 text-rose-200 flex items-center gap-2">
             <AlertCircle className="w-4 h-4 text-rose-400 shrink-0" />
             <span>{errorMsg}</span>
           </div>
         )}
 
-        <div className="p-4 border-b border-slate-800 shrink-0">
-          <div className="relative">
-            <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-2.5" />
+        <div className="flex items-center gap-2 pb-3 border-b border-slate-800">
+          <div className="relative flex-1">
+            <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-2.5 pointer-events-none" />
             <input
               value={search}
               onChange={(e) => setSearch(e.target.value)}
@@ -135,9 +106,18 @@ export const PosReturnOrdersModal = ({ isOpen, onClose, branchId, onSelectOrderT
               className="w-full pl-8 pr-3 py-2 bg-slate-950 border border-slate-700 rounded-xl text-slate-100 focus:outline-none focus:border-amber-500"
             />
           </div>
+          <button
+            type="button"
+            onClick={refreshList}
+            aria-label="Làm mới danh sách"
+            className="p-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 cursor-pointer shrink-0"
+            title="Làm mới danh sách"
+          >
+            <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
+          </button>
         </div>
 
-        <div className="flex-1 overflow-y-auto p-4 space-y-2.5">
+        <div className="space-y-2.5">
           {filteredOrders.length === 0 ? (
             <div className="py-12 text-center text-slate-500">
               Không tìm thấy đơn hàng đã hoàn tất nào phù hợp.
@@ -158,16 +138,8 @@ export const PosReturnOrdersModal = ({ isOpen, onClose, branchId, onSelectOrderT
                   <div className="min-w-0 flex-1 space-y-1">
                     <div className="flex flex-wrap items-center gap-2">
                       <span className="font-mono font-bold text-amber-300 text-xs">{ord.orderCode}</span>
-                      <span
-                        className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
-                          ord.orderStatus === 'PARTIALLY_RETURNED'
-                            ? 'bg-amber-500/20 text-amber-300'
-                            : 'bg-emerald-500/20 text-emerald-300'
-                        }`}
-                      >
-                        {ord.orderStatus === 'PARTIALLY_RETURNED' ? 'Đã trả một phần' : 'Hoàn tất'}
-                      </span>
-                      <span className="text-[10px] text-slate-500">
+                      <StatusBadge domain="order" status={ord.orderStatus} theme="dark" size="sm" />
+                      <span className="text-xs text-slate-400 tabular-nums whitespace-nowrap">
                         {ord.completedAt
                           ? new Date(ord.completedAt).toLocaleDateString('vi-VN')
                           : new Date(ord.createdAt).toLocaleDateString('vi-VN')}
@@ -175,16 +147,16 @@ export const PosReturnOrdersModal = ({ isOpen, onClose, branchId, onSelectOrderT
                     </div>
                     <div className="text-slate-200 font-semibold">
                       {ord.customerInfo?.fullName || 'Khách lẻ tại quầy'} •{' '}
-                      <span className="font-mono text-slate-400">{ord.customerInfo?.phone || '—'}</span>
+                      <span className="font-mono text-slate-400 tabular-nums">{ord.customerInfo?.phone || '—'}</span>
                     </div>
-                    <div className="text-[11px] text-slate-400 truncate">
+                    <div className="text-xs text-slate-400 truncate">
                       {items.map((it) => `${it.productName} (x${it.quantity})`).join(', ')}
                     </div>
                   </div>
 
                   <div className="text-right shrink-0 space-y-1">
-                    <div className="font-mono font-black text-sm text-blue-400">{formatVnd(ord.totalAmount)}</div>
-                    <div className="inline-flex items-center gap-1 text-[11px] font-bold text-amber-400">
+                    <div className="font-mono font-black text-sm text-blue-400 tabular-nums">{formatVnd(ord.totalAmount)}</div>
+                    <div className="inline-flex items-center gap-1 text-xs font-bold text-amber-400 whitespace-nowrap">
                       <span>Mở Đổi / Trả</span>
                       <ArrowRight className="w-3.5 h-3.5" />
                     </div>
@@ -195,7 +167,7 @@ export const PosReturnOrdersModal = ({ isOpen, onClose, branchId, onSelectOrderT
           )}
         </div>
       </div>
-    </div>
+    </Modal>
   );
 };
 

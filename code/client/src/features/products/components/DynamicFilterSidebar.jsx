@@ -69,7 +69,7 @@ export const DynamicFilterSidebar = ({
           <Filter className="w-4 h-4 text-blue-600" />
           <h3 className="font-bold text-slate-900 text-sm">Bộ lọc thông số</h3>
           {totalActiveFilters > 0 && (
-            <span className="w-5 h-5 rounded-full bg-blue-100 text-blue-600 text-[10px] font-bold flex items-center justify-center">
+            <span className="min-w-5 h-5 px-1 rounded-full bg-blue-100 text-blue-700 text-xs font-bold tabular-nums flex items-center justify-center">
               {totalActiveFilters}
             </span>
           )}
@@ -92,7 +92,7 @@ export const DynamicFilterSidebar = ({
           </h4>
           <div className="-ml-1 pl-1 space-y-1.5 max-h-44 overflow-y-auto scrollbar-thin">
             {availableBrands.length === 0 ? (
-              <p className="text-xs text-slate-400 py-1 italic">Không có thương hiệu phù hợp</p>
+              <p className="text-xs text-slate-500 py-1 italic">Không có thương hiệu phù hợp</p>
             ) : (
               availableBrands.map((item) => {
                 const brandName = typeof item === 'string' ? item : item.brand;
@@ -110,7 +110,7 @@ export const DynamicFilterSidebar = ({
                       onChange={() => handleCheckboxToggle('brand', brandName)}
                       className="w-4 h-4 shrink-0 rounded text-blue-600 border-slate-300 focus:ring-blue-500 cursor-pointer"
                     />
-                    <span className={isChecked ? 'font-bold text-blue-600' : ''}>
+                    <span className={`tabular-nums ${isChecked ? 'font-bold text-blue-600' : ''}`}>
                       {brandName} {count !== null ? `(${count})` : ''}
                     </span>
                   </label>
@@ -172,7 +172,7 @@ export const DynamicFilterSidebar = ({
                       onChange={() => handleCheckboxToggle(group.key, optVal)}
                       className="w-4 h-4 rounded text-blue-600 border-slate-300 focus:ring-blue-500 cursor-pointer shrink-0"
                     />
-                    <span className={`truncate ${isChecked ? 'font-bold text-blue-600' : ''}`} title={optVal}>
+                    <span className={`truncate tabular-nums ${isChecked ? 'font-bold text-blue-600' : ''}`} title={optVal}>
                       {optVal} {optCount !== null ? `(${optCount})` : ''}
                     </span>
                   </label>

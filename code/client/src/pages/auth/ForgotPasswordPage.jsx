@@ -70,9 +70,9 @@ export const ForgotPasswordPage = () => {
               {successData.resetToken ? (
                 <div className="p-4 rounded-2xl bg-blue-50 border border-blue-200/80 text-xs space-y-3">
                   <div className="font-bold text-blue-900 flex items-center gap-1.5">
-                    <span>🎯 Liên kết đặt lại mật khẩu nhanh (Test Mode):</span>
+                    <span>Liên kết đặt lại mật khẩu nhanh (Test Mode):</span>
                   </div>
-                  <div className="p-2.5 bg-white rounded-xl border border-blue-200 text-[11px] font-mono text-slate-700 break-all select-all">
+                  <div className="p-2.5 bg-white rounded-xl border border-blue-200 text-xs font-mono text-slate-700 break-all select-all">
                     /reset-password?token={successData.resetToken}
                   </div>
                   <button
@@ -113,7 +113,7 @@ export const ForgotPasswordPage = () => {
           ) : (
             <form onSubmit={handleSubmit} className="space-y-5">
               {error && (
-                <div className="p-4 rounded-2xl bg-red-50 border border-red-200/80 text-red-700 text-xs flex items-start gap-3 animate-fade-in">
+                <div className="p-4 rounded-2xl bg-rose-50 border border-rose-200 text-rose-700 text-xs flex items-start gap-3 animate-fade-in">
                   <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
                   <div className="leading-relaxed">{error}</div>
                 </div>

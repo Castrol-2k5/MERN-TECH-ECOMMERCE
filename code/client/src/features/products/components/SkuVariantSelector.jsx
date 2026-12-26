@@ -28,8 +28,8 @@ export default function SkuVariantSelector({ options, selectedOptions, skus, onS
                     )}
                     <span className="min-w-0">
                       <span className="block font-semibold text-slate-900">{value}</span>
-                      {!sku && <span className="block text-[11px]">Không có bản này</span>}
-                      {color && sku && <span className="block text-[11px] text-slate-500">{formatVND(sku.salePrice || sku.price)}</span>}
+                      {!sku && <span className="block text-xs text-slate-500">Không có bản này</span>}
+                      {color && sku && <span className="block text-xs text-slate-500 tabular-nums">{formatVND(sku.salePrice || sku.price)}</span>}
                     </span>
                     {selected && <Check aria-hidden className="absolute top-0 right-0 size-4 p-0.5 rounded-tr-lg rounded-bl-lg bg-blue-600 text-white" />}
                   </button>
