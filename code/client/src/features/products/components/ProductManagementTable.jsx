@@ -1,19 +1,25 @@
-import { formatVND as formatVnd } from '../../../utils/formatters.js';
-import { useState, useMemo, useEffect, useRef } from 'react';
+import { Fragment, useState, useMemo, useEffect, useRef } from 'react';
 import {
   Search,
   Plus,
-  Filter,
   Eye,
   EyeOff,
-  X,
   ChevronRight,
   ChevronDown,
   Columns3,
   Edit3,
-  Star,
+  Star
 } from 'lucide-react';
-import DataTablePagination from '../../../components/common/DataTablePagination.jsx';
+import {
+  Badge,
+  Button,
+  DataTablePagination,
+  EmptyState,
+  Input,
+  Select
+} from '../../../components/common/index.js';
+
+import { formatVND as formatVnd } from '../../../utils/formatters.js';
 
 const COLUMN_STORAGE_KEY = 'techone_admin_product_cols_v1';
 
@@ -169,94 +175,81 @@ export const ProductManagementTable = ({
   return (
     <div className="bg-slate-900 border border-slate-800 rounded-2xl flex flex-col overflow-hidden shadow-xl text-slate-100">
       {/* Top Toolbar */}
-      <div className="p-4 border-b border-slate-800 flex flex-col lg:flex-row lg:items-center justify-between gap-3 bg-slate-950/60">
+      <div className="p-4 border-b border-slate-800 flex flex-col xl:flex-row xl:items-center justify-between gap-3 bg-slate-950/60">
         <div>
-          <h3 className="font-extrabold text-sm text-slate-100">
+          <h3 className="font-bold text-sm text-white">
             Danh mục sản phẩm hệ thống ({filteredProducts.length}/{products.length})
           </h3>
-          <p className="text-[11px] text-slate-400">
+          <p className="text-xs text-slate-400 mt-0.5">
             Bấm vào huy hiệu SKU để xem nhanh các biến thể con, hoặc chọn &quot;Cột hiển thị&quot; để tùy biến bảng.
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
-          {/* Search */}
-          <div className="relative min-w-[220px] flex-1 sm:flex-initial">
-            <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-2.5 pointer-events-none" />
-            <input
-              type="text"
+        <div className="flex flex-wrap items-center gap-2.5">
+          <div className="w-60">
+            <Input
+              theme="dark"
+              icon={Search}
               value={searchTerm}
               onChange={(e) => {
                 setSearchTerm(e.target.value);
                 setCurrentPage(1);
               }}
               placeholder="Tìm tên, hãng, mã SKU..."
-              className="w-full pl-8 pr-7 py-1.5 bg-slate-950 border border-slate-700 rounded-xl text-xs text-slate-200 focus:outline-none focus:border-blue-500 font-medium"
             />
-            {searchTerm && (
-              <button
-                type="button"
-                onClick={() => {
-                  setSearchTerm('');
-                  setCurrentPage(1);
-                }}
-                className="absolute right-2.5 top-2 text-slate-400 hover:text-white"
-              >
-                <X className="w-3 h-3" />
-              </button>
-            )}
           </div>
 
-          {/* Category Filter */}
-          <div className="flex items-center gap-1 bg-slate-950 px-2.5 py-1.5 rounded-xl border border-slate-700 text-xs">
-            <Filter className="w-3 h-3 text-slate-400" />
-            <select
+          <div className="w-48">
+            <Select
+              theme="dark"
+              aria-label="Lọc danh mục"
               value={categoryFilter}
               onChange={(e) => {
                 setCategoryFilter(e.target.value);
                 setCurrentPage(1);
               }}
-              className="bg-transparent text-slate-300 text-xs focus:outline-none cursor-pointer max-w-[160px]"
-            >
-              <option value="ALL" className="bg-slate-900">
-                Tất cả danh mục
-              </option>
-              {flatTreeCategories.map((cat) => (
-                <option key={cat._id} value={cat._id} className="bg-slate-900">
-                  {cat.depth > 0 ? `${'— '.repeat(cat.depth)}${cat.name}` : cat.name}
-                </option>
-              ))}
-            </select>
+              options={[
+                { value: 'ALL', label: 'Tất cả danh mục' },
+                ...flatTreeCategories.map((cat) => ({
+                  value: cat._id,
+                  label: cat.depth > 0 ? `${'— '.repeat(cat.depth)}${cat.name}` : cat.name
+                }))
+              ]}
+            />
           </div>
 
-          {/* Status Filter */}
-          <select
-            value={statusFilter}
-            onChange={(e) => {
-              setStatusFilter(e.target.value);
-              setCurrentPage(1);
-            }}
-            className="bg-slate-950 px-2.5 py-1.5 rounded-xl border border-slate-700 text-xs text-slate-300 focus:outline-none cursor-pointer"
-          >
-            <option value="ALL">Tất cả trạng thái</option>
-            <option value="ACTIVE">Đang bán</option>
-            <option value="INACTIVE">Đã ẩn</option>
-          </select>
+          <div className="w-44">
+            <Select
+              theme="dark"
+              aria-label="Lọc trạng thái"
+              value={statusFilter}
+              onChange={(e) => {
+                setStatusFilter(e.target.value);
+                setCurrentPage(1);
+              }}
+              options={[
+                { value: 'ALL', label: 'Tất cả trạng thái' },
+                { value: 'ACTIVE', label: 'Đang bán' },
+                { value: 'INACTIVE', label: 'Đã ẩn' }
+              ]}
+            />
+          </div>
 
           {/* Column Visibility Dropdown */}
           <div ref={colMenuRef} className="relative">
-            <button
-              type="button"
+            <Button
+              theme="dark"
+              variant="secondary"
+              size="md"
+              icon={Columns3}
               onClick={() => setShowColMenu((prev) => !prev)}
-              className="px-3 py-1.5 bg-slate-950 hover:bg-slate-800 border border-slate-700 text-slate-200 rounded-xl text-xs font-bold flex items-center gap-1.5 cursor-pointer"
             >
-              <Columns3 className="w-3.5 h-3.5 text-cyan-400" />
-              <span>Cột hiển thị</span>
-            </button>
+              Cột hiển thị
+            </Button>
 
             {showColMenu && (
               <div className="absolute right-0 mt-1.5 w-56 p-2.5 bg-slate-900 border border-slate-700 rounded-xl shadow-2xl z-50 space-y-1">
-                <div className="text-[11px] font-bold text-slate-400 uppercase px-1.5 pb-1 border-b border-slate-800">
+                <div className="text-xs font-bold text-slate-400 uppercase px-1.5 pb-1 border-b border-slate-800">
                   Chọn trường hiển thị
                 </div>
                 {OPTIONAL_COLUMNS.map((col) => (
@@ -277,43 +270,47 @@ export const ProductManagementTable = ({
             )}
           </div>
 
-          {/* Add New Product Button */}
-          <button
-            type="button"
+          <Button
+            theme="dark"
+            variant="primary"
+            size="md"
+            icon={Plus}
             onClick={onAddNewProduct}
-            className="px-3.5 py-1.5 bg-blue-600 hover:bg-blue-500 text-white rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 shadow-md shadow-blue-600/20 cursor-pointer"
           >
-            <Plus className="w-3.5 h-3.5" />
-            <span>Thêm sản phẩm</span>
-          </button>
+            Thêm sản phẩm
+          </Button>
         </div>
       </div>
 
       {/* Full-width Table */}
-      <div className="overflow-x-auto">
-        <table className="w-full text-left border-collapse">
-          <thead>
-            <tr className="border-b border-slate-800 bg-slate-950/40 text-[11px] font-bold text-slate-400 uppercase tracking-wider">
-              <th className="py-3 px-4 min-w-[260px]">Sản phẩm</th>
-              {visibleCols.category && <th className="py-3 px-3">Danh mục</th>}
-              {visibleCols.brand && <th className="py-3 px-3">Thương hiệu</th>}
-              {visibleCols.skus && <th className="py-3 px-3 text-center">Biến thể</th>}
-              {visibleCols.price && <th className="py-3 px-3 text-right">Giá bán</th>}
-              {visibleCols.unit && <th className="py-3 px-3 text-center">ĐVT</th>}
-              {visibleCols.costPrice && <th className="py-3 px-3 text-right">Giá vốn</th>}
-              {visibleCols.slug && <th className="py-3 px-3">Slug</th>}
-              {visibleCols.serialManaged && <th className="py-3 px-3 text-center">Serial</th>}
-              {visibleCols.rating && <th className="py-3 px-3 text-center">Đánh giá</th>}
-              {visibleCols.updatedAt && <th className="py-3 px-3">Cập nhật</th>}
-              {visibleCols.status && <th className="py-3 px-3 text-center">Trạng thái</th>}
-              <th className="py-3 px-4 text-right w-28">Thao tác</th>
+      <div tabIndex={0} role="region" aria-label="Bảng quản lý sản phẩm" className="overflow-x-auto overflow-y-auto max-h-[68vh] scrollbar-thin">
+        <table className="w-full text-left border-separate border-spacing-0 text-[13px]">
+          <thead className="sticky top-0 z-10 bg-slate-950/95 backdrop-blur-xs">
+            <tr className="text-xs font-bold text-slate-300 uppercase tracking-wider">
+              <th className="py-3 px-4 border-b border-slate-800 whitespace-nowrap min-w-[260px]">Sản phẩm</th>
+              {visibleCols.category && <th className="py-3 px-3 border-b border-slate-800 whitespace-nowrap">Danh mục</th>}
+              {visibleCols.brand && <th className="py-3 px-3 border-b border-slate-800 whitespace-nowrap">Thương hiệu</th>}
+              {visibleCols.skus && <th className="py-3 px-3 border-b border-slate-800 whitespace-nowrap text-center">Biến thể</th>}
+              {visibleCols.price && <th className="py-3 px-3 border-b border-slate-800 whitespace-nowrap text-right">Giá bán</th>}
+              {visibleCols.unit && <th className="py-3 px-3 border-b border-slate-800 whitespace-nowrap text-center">ĐVT</th>}
+              {visibleCols.costPrice && <th className="py-3 px-3 border-b border-slate-800 whitespace-nowrap text-right">Giá vốn</th>}
+              {visibleCols.slug && <th className="py-3 px-3 border-b border-slate-800 whitespace-nowrap">Slug</th>}
+              {visibleCols.serialManaged && <th className="py-3 px-3 border-b border-slate-800 whitespace-nowrap text-center">Serial</th>}
+              {visibleCols.rating && <th className="py-3 px-3 border-b border-slate-800 whitespace-nowrap text-center">Đánh giá</th>}
+              {visibleCols.updatedAt && <th className="py-3 px-3 border-b border-slate-800 whitespace-nowrap">Cập nhật</th>}
+              {visibleCols.status && <th className="py-3 px-3 border-b border-slate-800 whitespace-nowrap text-center">Trạng thái</th>}
+              <th className="py-3 px-4 border-b border-slate-800 whitespace-nowrap text-right w-28">Thao tác</th>
             </tr>
           </thead>
-          <tbody className="divide-y divide-slate-800/70 text-xs">
+          <tbody>
             {paginatedProducts.length === 0 ? (
               <tr>
-                <td colSpan={visibleColCount} className="py-12 text-center text-slate-500">
-                  Không tìm thấy sản phẩm phù hợp với điều kiện lọc.
+                <td colSpan={visibleColCount}>
+                  <EmptyState
+                    theme="dark"
+                    title="Không tìm thấy sản phẩm phù hợp"
+                    description="Thử thay đổi từ khóa hoặc bộ lọc danh mục, trạng thái."
+                  />
                 </td>
               </tr>
             ) : (
@@ -326,31 +323,30 @@ export const ProductManagementTable = ({
                 const coverImg = p.images?.[0] || defaultSku?.images?.[0] || '';
 
                 return (
-                  <>
+                  <Fragment key={p._id}>
                     <tr
-                      key={p._id}
                       onClick={() => onSelectProduct(p)}
                       className={`transition-colors cursor-pointer ${
                         isSelected
-                          ? 'bg-blue-600/15'
+                          ? 'bg-blue-500/15'
                           : isActive
-                          ? 'hover:bg-slate-800/40'
-                          : 'opacity-65 hover:bg-slate-800/30'
+                          ? 'hover:bg-slate-800/50'
+                          : 'opacity-70 hover:bg-slate-800/35'
                       }`}
                     >
                       {/* Product Info */}
-                      <td className="py-3 px-4">
+                      <td className="py-3 px-4 border-b border-slate-800/70">
                         <div className="flex items-center gap-3">
                           <div className="w-11 h-11 rounded-xl border border-slate-700 bg-white overflow-hidden shrink-0 flex items-center justify-center">
                             {coverImg ? (
                               <img src={coverImg} alt={p.name} className="w-full h-full object-contain p-0.5" />
                             ) : (
-                              <span className="text-[10px] text-slate-400 font-bold">IMG</span>
+                              <span className="text-xs text-slate-500 font-bold">IMG</span>
                             )}
                           </div>
                           <div className="min-w-0">
-                            <p className="font-bold text-slate-100 truncate max-w-[260px]">{p.name}</p>
-                            <p className="text-[11px] font-mono text-slate-400 mt-0.5">
+                            <p className="font-bold text-slate-100 truncate max-w-[260px]" title={p.name}>{p.name}</p>
+                            <p className="text-xs font-mono text-slate-400 mt-0.5 whitespace-nowrap">
                               Mặc định: <span className="text-slate-300">{defaultSku?.sku || p.skuCode || 'N/A'}</span>
                             </p>
                           </div>
@@ -358,148 +354,136 @@ export const ProductManagementTable = ({
                       </td>
 
                       {visibleCols.category && (
-                        <td className="py-3 px-3 text-slate-300 font-medium">
+                        <td className="py-3 px-3 border-b border-slate-800/70 text-slate-200 font-medium whitespace-nowrap">
                           {p.categoryName || p.category || '—'}
                         </td>
                       )}
 
                       {visibleCols.brand && (
-                        <td className="py-3 px-3">
-                          <span className="px-2 py-0.5 rounded-md bg-slate-800 text-slate-200 font-semibold text-[11px]">
+                        <td className="py-3 px-3 border-b border-slate-800/70 whitespace-nowrap">
+                          <Badge theme="dark" variant="neutral" size="sm">
                             {p.brand}
-                          </span>
+                          </Badge>
                         </td>
                       )}
 
                       {visibleCols.skus && (
-                        <td className="py-3 px-3 text-center">
+                        <td className="py-3 px-3 border-b border-slate-800/70 text-center whitespace-nowrap">
                           <button
                             type="button"
                             onClick={(e) => toggleExpandRow(e, p._id)}
-                            className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-bold transition-all cursor-pointer ${
+                            className={`inline-flex h-7 items-center gap-1 px-2.5 rounded-full text-xs font-bold transition-all cursor-pointer whitespace-nowrap ${
                               isExpanded
                                 ? 'bg-blue-600 text-white'
                                 : 'bg-blue-500/15 text-blue-300 border border-blue-500/30 hover:bg-blue-500/25'
                             }`}
                           >
-                            {isExpanded ? (
-                              <ChevronDown className="w-3 h-3" />
-                            ) : (
-                              <ChevronRight className="w-3 h-3" />
-                            )}
+                            {isExpanded ? <ChevronDown className="w-3.5 h-3.5" /> : <ChevronRight className="w-3.5 h-3.5" />}
                             <span>{skus.length} SKU</span>
                           </button>
                         </td>
                       )}
 
                       {visibleCols.price && (
-                        <td className="py-3 px-3 text-right font-mono font-bold text-emerald-400 whitespace-nowrap">
+                        <td className="py-3 px-3 border-b border-slate-800/70 text-right font-mono tabular-nums font-bold text-emerald-400 whitespace-nowrap">
                           {formatPriceRange(skus.length > 0 ? skus.map((s) => s.price) : [p.price])}
                         </td>
                       )}
 
                       {visibleCols.unit && (
-                        <td className="py-3 px-3 text-center text-slate-300 font-medium">
+                        <td className="py-3 px-3 border-b border-slate-800/70 text-center text-slate-300 font-medium whitespace-nowrap">
                           {p.unit || 'Cái'}
                         </td>
                       )}
 
                       {visibleCols.costPrice && (
-                        <td className="py-3 px-3 text-right font-mono font-semibold text-amber-300 whitespace-nowrap">
+                        <td className="py-3 px-3 border-b border-slate-800/70 text-right font-mono tabular-nums font-semibold text-amber-300 whitespace-nowrap">
                           {formatPriceRange(skus.map((s) => s.costPrice || 0))}
                         </td>
                       )}
 
                       {visibleCols.slug && (
-                        <td className="py-3 px-3 font-mono text-[11px] text-slate-400 max-w-[160px] truncate">
+                        <td className="py-3 px-3 border-b border-slate-800/70 font-mono text-xs text-slate-400 max-w-[160px] truncate" title={`/${p.slug}`}>
                           /{p.slug}
                         </td>
                       )}
 
                       {visibleCols.serialManaged && (
-                        <td className="py-3 px-3 text-center">
-                          <span
-                            className={`px-2 py-0.5 rounded text-[10px] font-bold ${
-                              p.isSerialManaged !== false
-                                ? 'bg-cyan-500/15 text-cyan-300'
-                                : 'bg-slate-800 text-slate-400'
-                            }`}
-                          >
+                        <td className="py-3 px-3 border-b border-slate-800/70 text-center whitespace-nowrap">
+                          <Badge theme="dark" variant={p.isSerialManaged !== false ? 'info' : 'neutral'} size="sm">
                             {p.isSerialManaged !== false ? 'Theo Serial' : 'Số lượng'}
-                          </span>
+                          </Badge>
                         </td>
                       )}
 
                       {visibleCols.rating && (
-                        <td className="py-3 px-3 text-center">
+                        <td className="py-3 px-3 border-b border-slate-800/70 text-center whitespace-nowrap tabular-nums">
                           <span className="inline-flex items-center gap-1 text-amber-400 font-bold">
-                            <Star className="w-3 h-3 fill-amber-400" />
+                            <Star className="w-3.5 h-3.5 fill-amber-400" />
                             {Number(p.rating || 0).toFixed(1)} ({p.reviewsCount || 0})
                           </span>
                         </td>
                       )}
 
                       {visibleCols.updatedAt && (
-                        <td className="py-3 px-3 text-slate-400 text-[11px] whitespace-nowrap">
+                        <td className="py-3 px-3 border-b border-slate-800/70 text-slate-400 font-mono text-xs whitespace-nowrap">
                           {p.updatedAt ? new Date(p.updatedAt).toLocaleDateString('vi-VN') : '—'}
                         </td>
                       )}
 
                       {visibleCols.status && (
-                        <td className="py-3 px-3 text-center">
-                          <span
-                            className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold ${
-                              isActive
-                                ? 'bg-emerald-500/15 text-emerald-300 border border-emerald-500/30'
-                                : 'bg-slate-800 text-slate-400 border border-slate-700'
-                            }`}
-                          >
+                        <td className="py-3 px-3 border-b border-slate-800/70 text-center whitespace-nowrap">
+                          <Badge theme="dark" variant={isActive ? 'success' : 'neutral'} size="sm" dot>
                             {isActive ? 'Đang bán' : 'Đã ẩn'}
-                          </span>
+                          </Badge>
                         </td>
                       )}
 
-                      <td className="py-3 px-4 text-right">
+                      <td className="py-3 px-4 border-b border-slate-800/70 text-right whitespace-nowrap">
                         <div className="inline-flex items-center gap-1.5">
-                          <button
-                            type="button"
+                          <Button
+                            theme="dark"
+                            variant="secondary"
+                            size="iconSm"
                             onClick={(e) => {
                               e.stopPropagation();
                               onSelectProduct(p);
                             }}
                             title="Xem & Sửa sản phẩm"
-                            className="p-1.5 rounded-lg bg-slate-800 hover:bg-blue-600 text-slate-200 hover:text-white transition-colors cursor-pointer"
+                            aria-label={`Sửa ${p.name}`}
                           >
                             <Edit3 className="w-3.5 h-3.5" />
-                          </button>
-                          <button
-                            type="button"
+                          </Button>
+                          <Button
+                            theme="dark"
+                            variant="secondary"
+                            size="iconSm"
                             onClick={(e) => {
                               e.stopPropagation();
                               onToggleActive(p._id, !isActive);
                             }}
                             title={isActive ? 'Tạm ẩn sản phẩm' : 'Kích hoạt hiển thị'}
-                            className="p-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 cursor-pointer"
+                            aria-label={isActive ? `Ẩn ${p.name}` : `Hiện ${p.name}`}
                           >
                             {isActive ? <Eye className="w-3.5 h-3.5" /> : <EyeOff className="w-3.5 h-3.5" />}
-                          </button>
+                          </Button>
                         </div>
                       </td>
                     </tr>
 
                     {/* Expandable SKU Sub-rows */}
                     {isExpanded && skus.length > 0 && (
-                      <tr key={`${p._id}-skus`} className="bg-slate-950/75">
-                        <td colSpan={visibleColCount} className="px-6 py-3">
-                          <div className="border border-slate-800 rounded-xl overflow-hidden bg-slate-900/70">
-                            <table className="w-full text-left text-[11px]">
+                      <tr className="bg-slate-950/75">
+                        <td colSpan={visibleColCount} className="px-6 py-3 border-b border-slate-800">
+                          <div className="border border-slate-800 rounded-xl overflow-hidden bg-slate-900/80">
+                            <table className="w-full text-left text-xs">
                               <thead>
-                                <tr className="border-b border-slate-800 text-slate-400 uppercase bg-slate-950/50">
-                                  <th className="py-2 px-3">Mã SKU</th>
-                                  <th className="py-2 px-3">Tổ hợp tùy chọn</th>
-                                  <th className="py-2 px-3 text-right">Giá vốn</th>
-                                  <th className="py-2 px-3 text-right">Giá bán</th>
-                                  <th className="py-2 px-3 text-center">Trạng thái</th>
+                                <tr className="border-b border-slate-800 text-slate-400 uppercase bg-slate-950/60">
+                                  <th className="py-2.5 px-3 whitespace-nowrap">Mã SKU</th>
+                                  <th className="py-2.5 px-3 whitespace-nowrap">Tổ hợp tùy chọn</th>
+                                  <th className="py-2.5 px-3 text-right whitespace-nowrap">Giá vốn</th>
+                                  <th className="py-2.5 px-3 text-right whitespace-nowrap">Giá bán</th>
+                                  <th className="py-2.5 px-3 text-center whitespace-nowrap">Trạng thái</th>
                                 </tr>
                               </thead>
                               <tbody className="divide-y divide-slate-800/50">
@@ -513,31 +497,30 @@ export const ProductManagementTable = ({
 
                                   return (
                                     <tr key={s._id || sIdx} className="hover:bg-slate-800/30">
-                                      <td className="py-2 px-3 font-mono font-bold text-slate-200">
+                                      <td className="py-2.5 px-3 font-mono font-bold text-slate-200 whitespace-nowrap">
                                         {s.sku || s.code}
                                         {s.isDefault && (
-                                          <span className="ml-2 px-1.5 py-0.5 rounded bg-blue-600/20 text-blue-300 border border-blue-500/30 text-[9px] font-sans font-bold">
+                                          <Badge theme="dark" variant="info" size="sm" className="ml-2 font-sans">
                                             Tiêu chuẩn
-                                          </span>
+                                          </Badge>
                                         )}
                                       </td>
-                                      <td className="py-2 px-3 text-slate-300">{optLabel}</td>
-                                      <td className="py-2 px-3 text-right font-mono text-amber-300">
+                                      <td className="py-2.5 px-3 text-slate-300">{optLabel}</td>
+                                      <td className="py-2.5 px-3 text-right font-mono tabular-nums text-amber-300 whitespace-nowrap">
                                         {formatVnd(s.costPrice || 0)}
                                       </td>
-                                      <td className="py-2 px-3 text-right font-mono font-bold text-emerald-400">
+                                      <td className="py-2.5 px-3 text-right font-mono tabular-nums font-bold text-emerald-400 whitespace-nowrap">
                                         {formatVnd(s.price || 0)}
                                       </td>
-                                      <td className="py-2 px-3 text-center">
-                                        <span
-                                          className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
-                                            s.isActive !== false
-                                              ? 'bg-emerald-500/15 text-emerald-300'
-                                              : 'bg-slate-800 text-slate-400'
-                                          }`}
+                                      <td className="py-2.5 px-3 text-center whitespace-nowrap">
+                                        <Badge
+                                          theme="dark"
+                                          variant={s.isActive !== false ? 'success' : 'neutral'}
+                                          size="sm"
+                                          dot
                                         >
                                           {s.isActive !== false ? 'Đang bán' : 'Ngừng bán'}
-                                        </span>
+                                        </Badge>
                                       </td>
                                     </tr>
                                   );
@@ -548,7 +531,7 @@ export const ProductManagementTable = ({
                         </td>
                       </tr>
                     )}
-                  </>
+                  </Fragment>
                 );
               })
             )}
@@ -558,20 +541,19 @@ export const ProductManagementTable = ({
 
       {/* Pagination Footer */}
       {filteredProducts.length > 0 && (
-        <div className="p-3 border-t border-slate-800 bg-slate-950/60">
-          <DataTablePagination
-            currentPage={safeCurrentPage}
-            totalPages={safeTotalPages}
-            totalItems={filteredProducts.length}
-            pageSize={pageSize}
-            onPageChange={setCurrentPage}
-            onPageSizeChange={(size) => {
-              setPageSize(size);
-              setCurrentPage(1);
-            }}
-            dark
-          />
-        </div>
+        <DataTablePagination
+          currentPage={safeCurrentPage}
+          totalPages={safeTotalPages}
+          totalItems={filteredProducts.length}
+          pageSize={pageSize}
+          onPageChange={setCurrentPage}
+          onPageSizeChange={(size) => {
+            setPageSize(size);
+            setCurrentPage(1);
+          }}
+          variant="dark"
+          itemName="sản phẩm"
+        />
       )}
     </div>
   );

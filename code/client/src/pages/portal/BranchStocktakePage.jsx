@@ -14,6 +14,12 @@ import inventoryService from '../../features/inventory/services/inventoryService
 import { categoryService } from '../../features/categories/services/categoryService.js';
 import axiosClient from '../../services/axiosClient.js';
 import usePosAudio from '../../features/pos/hooks/usePosAudio.js';
+import {
+  Badge,
+  Button,
+  EmptyState,
+  PageHeader
+} from '../../components/common/index.js';
 
 export const BranchStocktakePage = ({ embedded = false, forcedTab = null, externalBranchId }) => {
   const authUser = useSelector((state) => state.auth?.user);
@@ -716,30 +722,26 @@ export const BranchStocktakePage = ({ embedded = false, forcedTab = null, extern
     <div className="space-y-5 font-sans text-slate-100">
       {/* Header */}
       {!embedded ? (
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <div>
-            <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-cyan-400 mb-1">
-              <ClipboardCheck className="w-4 h-4" />
-              <span>Kiểm Soát Kho Chuỗi • UC-BM-05 &amp; UC-BM-06</span>
-            </div>
-            <h1 className="text-xl font-black text-white">
-              Kiểm Kho Serial, Xin Cấp Hàng &amp; Xuất Hàng Lỗi RMA
-            </h1>
-            <p className="text-xs text-slate-400 mt-0.5">
-              Đối chiếu tồn kho thực tế bằng mã IMEI/Serial, đề xuất điều chuyển từ HQ và gom xuất trả hàng lỗi RMA
-            </p>
-          </div>
-
-          <button
-            type="button"
-            onClick={() => setRefreshTick((t) => t + 1)}
-            disabled={isLoading}
-            className="self-start sm:self-auto px-3.5 py-2 bg-slate-900 hover:bg-slate-800 border border-slate-800 rounded-xl text-xs font-semibold text-slate-200 inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
-          >
-            <RefreshCw className={`w-3.5 h-3.5 text-cyan-400 ${isLoading ? 'animate-spin' : ''}`} />
-            <span>Làm mới</span>
-          </button>
-        </div>
+        <PageHeader
+          title="Kiểm Kho Serial, Xin Cấp Hàng & Xuất Hàng Lỗi RMA"
+          subtitle="Đối chiếu tồn kho thực tế bằng mã IMEI/Serial, đề xuất điều chuyển từ HQ và gom xuất trả hàng lỗi RMA."
+          badge="Kiểm Soát Kho Chuỗi • UC-BM-05 & UC-BM-06"
+          badgeVariant="info"
+          actions={
+            <Button
+              type="button"
+              variant="secondary"
+              theme="dark"
+              size="sm"
+              loading={isLoading}
+              disabled={isLoading}
+              leftIcon={RefreshCw}
+              onClick={() => setRefreshTick((t) => t + 1)}
+            >
+              Làm mới
+            </Button>
+          }
+        />
       ) : (
         <div className="flex items-center justify-between gap-3">
           <p className="text-xs text-slate-400">
@@ -749,15 +751,19 @@ export const BranchStocktakePage = ({ embedded = false, forcedTab = null, extern
               ? 'Tạo phiếu đề xuất cấp hàng Multi-SKU hoặc duyệt xuất chuyển kho 1 chạm.'
               : 'Báo hỏng máy tại kho, gom xuất lô hàng lỗi RMA và xác nhận hoàn tất.'}
           </p>
-          <button
+          <Button
             type="button"
-            onClick={() => setRefreshTick((t) => t + 1)}
+            variant="secondary"
+            theme="dark"
+            size="sm"
+            loading={isLoading}
             disabled={isLoading}
-            className="px-3.5 py-2 bg-slate-900 hover:bg-slate-800 border border-slate-800 rounded-xl text-xs font-semibold text-slate-200 inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50 shrink-0"
+            leftIcon={RefreshCw}
+            onClick={() => setRefreshTick((t) => t + 1)}
+            className="shrink-0"
           >
-            <RefreshCw className={`w-3.5 h-3.5 text-cyan-400 ${isLoading ? 'animate-spin' : ''}`} />
-            <span>Làm mới</span>
-          </button>
+            Làm mới
+          </Button>
         </div>
       )}
 
@@ -841,44 +847,47 @@ export const BranchStocktakePage = ({ embedded = false, forcedTab = null, extern
               </div>
             )}
 
-            <div className="space-y-2 max-h-96 overflow-y-auto">
-              <p className="text-[11px] font-bold uppercase text-slate-400">Danh sách phiên kiểm kê</p>
+            <div className="space-y-2 max-h-96 overflow-y-auto scrollbar-thin">
+              <p className="text-xs font-bold uppercase text-slate-400">Danh sách phiên kiểm kê</p>
               {stocktakes.map((s) => (
                 <button
                   key={s._id}
                   type="button"
                   onClick={() => handleOpenStocktake(s._id)}
-                  className={`w-full text-left p-3 rounded-xl border transition-all cursor-pointer space-y-1 ${
+                  className={`w-full text-left p-3 rounded-xl border transition-all cursor-pointer space-y-1.5 ${
                     selectedStocktake?._id === s._id
                       ? 'bg-blue-950/40 border-blue-500/60'
                       : 'bg-slate-950/70 border-slate-800 hover:border-slate-700'
                   }`}
                 >
-                  <div className="flex items-center justify-between">
-                    <span className="font-mono text-xs font-bold text-cyan-400">{s.stocktakeCode}</span>
-                    <span
-                      className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
-                        s.status === 'COMPLETED'
-                          ? 'bg-emerald-500/15 text-emerald-400'
-                          : 'bg-amber-500/15 text-amber-300'
-                      }`}
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-mono text-xs font-bold text-cyan-400 truncate">{s.stocktakeCode}</span>
+                    <Badge
+                      variant={s.status === 'COMPLETED' ? 'success' : 'warning'}
+                      theme="dark"
+                      size="sm"
                     >
                       {s.status === 'COMPLETED' ? 'Đã chốt' : 'Đang quét'}
-                    </span>
+                    </Badge>
                   </div>
-                  <p className="text-[11px] text-slate-300">
+                  <p className="text-xs text-slate-300 tabular-nums">
                     Serial: {s.summary?.matchedCount || 0}/{s.summary?.expectedCount || 0} • Thiếu:{' '}
                     <span className="text-rose-400 font-bold">{s.summary?.missingCount || 0}</span>
                   </p>
                   {(s.summary?.quantitySkuCount || 0) > 0 && (
-                    <p className="text-[10px] text-slate-400">
+                    <p className="text-xs text-slate-400 tabular-nums">
                       Hàng số lượng: {s.summary.quantitySkuCount} SKU (Lệch {s.summary.quantityDiscrepancyCount || 0})
                     </p>
                   )}
                 </button>
               ))}
               {stocktakes.length === 0 && (
-                <p className="text-xs text-slate-500 text-center py-6">Chưa có phiên kiểm kho nào.</p>
+                <EmptyState
+                  icon={ClipboardCheck}
+                  title="Chưa có phiên kiểm kho"
+                  description="Tạo snapshot mới để bắt đầu kiểm kê."
+                  theme="dark"
+                />
               )}
             </div>
           </div>
@@ -976,7 +985,7 @@ export const BranchStocktakePage = ({ embedded = false, forcedTab = null, extern
                         <button
                           type="button"
                           onClick={() => setSerialFilterTab('MISSING')}
-                          className={`px-2.5 py-1.5 rounded-lg text-[11px] font-bold cursor-pointer ${
+                          className={`px-3 py-1.5 rounded-lg text-xs font-bold cursor-pointer whitespace-nowrap ${
                             serialFilterTab === 'MISSING'
                               ? 'bg-rose-600 text-white'
                               : 'bg-slate-950 border border-slate-800 text-rose-300 hover:border-rose-500/40'
@@ -987,7 +996,7 @@ export const BranchStocktakePage = ({ embedded = false, forcedTab = null, extern
                         <button
                           type="button"
                           onClick={() => setSerialFilterTab('MATCHED')}
-                          className={`px-2.5 py-1.5 rounded-lg text-[11px] font-bold cursor-pointer ${
+                          className={`px-3 py-1.5 rounded-lg text-xs font-bold cursor-pointer whitespace-nowrap ${
                             serialFilterTab === 'MATCHED'
                               ? 'bg-emerald-600 text-white'
                               : 'bg-slate-950 border border-slate-800 text-emerald-300 hover:border-emerald-500/40'
@@ -998,7 +1007,7 @@ export const BranchStocktakePage = ({ embedded = false, forcedTab = null, extern
                         <button
                           type="button"
                           onClick={() => setSerialFilterTab('SURPLUS')}
-                          className={`px-2.5 py-1.5 rounded-lg text-[11px] font-bold cursor-pointer ${
+                          className={`px-3 py-1.5 rounded-lg text-xs font-bold cursor-pointer whitespace-nowrap ${
                             serialFilterTab === 'SURPLUS'
                               ? 'bg-amber-600 text-white'
                               : 'bg-slate-950 border border-slate-800 text-amber-300 hover:border-amber-500/40'
@@ -1047,11 +1056,11 @@ export const BranchStocktakePage = ({ embedded = false, forcedTab = null, extern
                           Không có Serial thừa / ngoài danh sách nào.
                         </div>
                       ) : (
-                        <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-1.5 max-h-60 overflow-y-auto p-3 rounded-xl bg-amber-950/15 border border-amber-500/30">
+                        <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-1.5 max-h-60 overflow-y-auto scrollbar-thin p-3 rounded-xl bg-amber-950/15 border border-amber-500/30">
                           {surplusList.map((sn) => (
                             <div
                               key={sn}
-                              className="px-2.5 py-1.5 rounded-lg bg-slate-950 border border-amber-500/40 font-mono text-[11px] text-amber-200 flex items-center justify-between gap-1"
+                              className="px-2.5 py-1.5 rounded-lg bg-slate-950 border border-amber-500/40 font-mono text-xs text-amber-200 flex items-center justify-between gap-1"
                             >
                               <span className="truncate">{sn}</span>
                               {isEditable && (
@@ -1138,7 +1147,7 @@ export const BranchStocktakePage = ({ embedded = false, forcedTab = null, extern
                 </h3>
 
                 <div>
-                  <label className="text-[11px] text-slate-400 block mb-1">Kho nguồn cung cấp:</label>
+                  <label className="text-xs font-semibold text-slate-400 block mb-1">Kho nguồn cung cấp:</label>
                   <select
                     value={reqSourceBranchId}
                     onChange={(e) => setReqSourceBranchId(e.target.value)}
@@ -1157,7 +1166,7 @@ export const BranchStocktakePage = ({ embedded = false, forcedTab = null, extern
                 {/* N-level Category Filter (stacked vertically for clear N-level readability) */}
                 {reqCategoryLevels.length > 0 && (
                   <div className="space-y-1.5">
-                    <label className="text-[11px] text-slate-400 block">Lọc theo Danh mục:</label>
+                    <label className="text-xs font-semibold text-slate-400 block">Lọc theo Danh mục:</label>
                     <div className="grid grid-cols-1 gap-1.5">
                       {reqCategoryLevels.map((cats, lvlIdx) => (
                         <select
@@ -1195,7 +1204,7 @@ export const BranchStocktakePage = ({ embedded = false, forcedTab = null, extern
                               }
                             }
                           }}
-                          className="w-full px-2.5 py-1.5 bg-slate-950 border border-slate-700 rounded-xl text-[11px] text-slate-100"
+                          className="w-full px-2.5 py-1.5 bg-slate-950 border border-slate-700 rounded-xl text-xs text-slate-100"
                         >
                           <option value="">
                             {lvlIdx === 0 ? '-- Tất cả danh mục --' : `-- Chọn danh mục cấp ${lvlIdx + 1} --`}
@@ -1212,7 +1221,7 @@ export const BranchStocktakePage = ({ embedded = false, forcedTab = null, extern
                 )}
 
                 <div>
-                  <label className="text-[11px] text-slate-400 block mb-1">Sản phẩm:</label>
+                  <label className="text-xs font-semibold text-slate-400 block mb-1">Sản phẩm:</label>
                   <select
                     value={reqProductId}
                     onChange={(e) => {
@@ -1233,7 +1242,7 @@ export const BranchStocktakePage = ({ embedded = false, forcedTab = null, extern
 
                 <div className="grid grid-cols-3 gap-2">
                   <div className="col-span-2">
-                    <label className="text-[11px] text-slate-400 block mb-1">Biến thể SKU:</label>
+                    <label className="text-xs font-semibold text-slate-400 block mb-1">Biến thể SKU:</label>
                     <select
                       value={reqSkuId}
                       onChange={(e) => setReqSkuId(e.target.value)}
@@ -1247,39 +1256,42 @@ export const BranchStocktakePage = ({ embedded = false, forcedTab = null, extern
                     </select>
                   </div>
                   <div>
-                    <label className="text-[11px] text-slate-400 block mb-1">Số lượng:</label>
+                    <label className="text-xs font-semibold text-slate-400 block mb-1">Số lượng:</label>
                     <input
                       type="number"
                       min={1}
                       value={reqQty}
                       onChange={(e) => setReqQty(e.target.value)}
-                      className="w-full px-3 py-2 bg-slate-950 border border-slate-700 rounded-xl text-xs font-mono text-white"
+                      className="w-full px-3 py-2 bg-slate-950 border border-slate-700 rounded-xl text-xs font-mono text-white tabular-nums"
                     />
                   </div>
                 </div>
 
-                <button
+                <Button
                   type="button"
+                  variant="secondary"
+                  theme="dark"
+                  size="sm"
+                  leftIcon={Plus}
                   onClick={handleAddReqDraftItem}
-                  className="w-full py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-cyan-300 font-bold text-xs inline-flex items-center justify-center gap-1 cursor-pointer"
+                  className="w-full text-cyan-300"
                 >
-                  <Plus className="w-3.5 h-3.5" />
-                  <span>Thêm sản phẩm vào phiếu</span>
-                </button>
+                  Thêm sản phẩm vào phiếu
+                </Button>
 
                 {reqDraftItems.length > 0 && (
                   <div className="p-2.5 rounded-xl bg-slate-950 border border-slate-800 space-y-1.5">
-                    <p className="text-[11px] font-bold text-slate-300">
+                    <p className="text-xs font-bold text-slate-300">
                       Sản phẩm trong phiếu đề xuất ({reqDraftItems.length}):
                     </p>
                     {reqDraftItems.map((it) => (
                       <div
                         key={it.productSkuId}
-                        className="flex items-center justify-between gap-2 text-[11px] bg-slate-900 px-2.5 py-1.5 rounded-lg"
+                        className="flex items-center justify-between gap-2 text-xs bg-slate-900 px-2.5 py-1.5 rounded-lg"
                       >
                         <div className="min-w-0">
                           <p className="text-white font-semibold truncate">{it.productName}</p>
-                          <p className="font-mono text-cyan-300 text-[10px]">
+                          <p className="font-mono text-cyan-300 text-xs tabular-nums">
                             {it.sku} • Số lượng: {it.quantity}
                           </p>
                         </div>
@@ -1296,7 +1308,7 @@ export const BranchStocktakePage = ({ embedded = false, forcedTab = null, extern
                 )}
 
                 <div>
-                  <label className="text-[11px] text-slate-400 block mb-1">Lý do đề xuất:</label>
+                  <label className="text-xs font-semibold text-slate-400 block mb-1">Lý do đề xuất:</label>
                   <input
                     type="text"
                     required
@@ -1306,13 +1318,17 @@ export const BranchStocktakePage = ({ embedded = false, forcedTab = null, extern
                     className="w-full px-3 py-2 bg-slate-950 border border-slate-700 rounded-xl text-xs text-slate-100"
                   />
                 </div>
-                <button
+                <Button
                   type="submit"
+                  variant="primary"
+                  theme="dark"
+                  size="sm"
+                  loading={busy}
                   disabled={busy}
-                  className="w-full py-2.5 bg-blue-600 hover:bg-blue-500 text-white font-bold rounded-xl text-xs cursor-pointer disabled:opacity-50"
+                  className="w-full"
                 >
                   Gửi phiếu đề xuất
-                </button>
+                </Button>
               </form>
             )}
 
@@ -1323,11 +1339,11 @@ export const BranchStocktakePage = ({ embedded = false, forcedTab = null, extern
                     ? 'Phiếu đề xuất từ chi nhánh khác chờ duyệt'
                     : 'Danh sách phiếu đề xuất đã gửi đi'}
                 </span>
-                <div className="flex items-center gap-1.5 bg-slate-950 p-1 rounded-xl border border-slate-800 text-[11px] font-bold">
+                <div className="flex items-center gap-1.5 bg-slate-950 p-1 rounded-xl border border-slate-800 text-xs font-bold">
                   <button
                     type="button"
                     onClick={() => setRequestDirectionTab('INCOMING')}
-                    className={`px-2.5 py-1 rounded-lg cursor-pointer ${
+                    className={`px-3 py-1.5 rounded-lg cursor-pointer whitespace-nowrap ${
                       requestDirectionTab === 'INCOMING'
                         ? 'bg-blue-600 text-white'
                         : 'text-slate-400 hover:text-white'
@@ -1338,7 +1354,7 @@ export const BranchStocktakePage = ({ embedded = false, forcedTab = null, extern
                   <button
                     type="button"
                     onClick={() => setRequestDirectionTab('OUTGOING')}
-                    className={`px-2.5 py-1 rounded-lg cursor-pointer ${
+                    className={`px-3 py-1.5 rounded-lg cursor-pointer whitespace-nowrap ${
                       requestDirectionTab === 'OUTGOING'
                         ? 'bg-blue-600 text-white'
                         : 'text-slate-400 hover:text-white'
@@ -1362,11 +1378,16 @@ export const BranchStocktakePage = ({ embedded = false, forcedTab = null, extern
                   handleCancelTransferRequest={handleCancelTransferRequest}
                 />
                 {displayedRequests.length === 0 && (
-                  <div className="py-12 text-center text-xs text-slate-500">
-                    {requestDirectionTab === 'INCOMING'
-                      ? 'Hiện chưa có phiếu đề xuất nào chờ chi nhánh duyệt.'
-                      : 'Chưa có phiếu đề xuất cấp hàng nào được gửi đi.'}
-                  </div>
+                  <EmptyState
+                    icon={PackagePlus}
+                    title="Chưa có phiếu đề xuất"
+                    description={
+                      requestDirectionTab === 'INCOMING'
+                        ? 'Hiện chưa có phiếu đề xuất nào chờ chi nhánh duyệt.'
+                        : 'Chưa có phiếu đề xuất cấp hàng nào được gửi đi.'
+                    }
+                    theme="dark"
+                  />
                 )}
               </div>
             </div>
@@ -1397,18 +1418,23 @@ export const BranchStocktakePage = ({ embedded = false, forcedTab = null, extern
                 </h3>
                 <div className="flex flex-wrap items-center gap-2">
                   {isManagerOrAdmin && (
-                    <button
+                    <Button
                       type="button"
+                      variant="danger"
+                      theme="dark"
+                      size="sm"
+                      leftIcon={Plus}
                       onClick={handleOpenMarkDefectiveModal}
-                      className="px-2.5 py-1 rounded-lg bg-rose-500/15 hover:bg-rose-500/25 border border-rose-500/40 text-rose-300 text-[11px] font-bold inline-flex items-center gap-1 cursor-pointer"
                     >
-                      <Plus className="w-3.5 h-3.5" />
-                      <span>Báo hỏng máy tại kho</span>
-                    </button>
+                      Báo hỏng máy tại kho
+                    </Button>
                   )}
                   {filteredDefectives.length > 0 && isManagerOrAdmin && (
-                    <button
+                    <Button
                       type="button"
+                      variant="secondary"
+                      theme="dark"
+                      size="sm"
                       onClick={() => {
                         if (allFilteredSelected) {
                           const filteredSet = new Set(filteredDefectives.map((s) => s.serialNumber));
@@ -1419,10 +1445,10 @@ export const BranchStocktakePage = ({ embedded = false, forcedTab = null, extern
                           );
                         }
                       }}
-                      className="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-cyan-300 text-[11px] font-bold cursor-pointer"
+                      className="text-cyan-300"
                     >
                       {allFilteredSelected ? 'Bỏ chọn tất cả' : `Chọn tất cả (${filteredDefectives.length})`}
-                    </button>
+                    </Button>
                   )}
                 </div>
               </div>
@@ -1438,36 +1464,41 @@ export const BranchStocktakePage = ({ embedded = false, forcedTab = null, extern
                 />
               </div>
 
-              <div className="divide-y divide-slate-800/70 max-h-96 overflow-y-auto">
+              <div className="divide-y divide-slate-800/70 max-h-96 overflow-y-auto scrollbar-thin">
                 {filteredDefectives.map((sn) => {
                   const checked = selectedDefective.includes(sn.serialNumber);
                   return (
                     <label
                       key={sn._id}
-                      className="flex items-center justify-between py-2.5 px-2 hover:bg-slate-800/40 rounded-lg cursor-pointer text-xs"
+                      className="flex items-center justify-between gap-2 py-2.5 px-2 hover:bg-slate-800/40 rounded-lg cursor-pointer text-xs"
                     >
-                      <div className="flex items-center gap-3">
+                      <div className="flex items-center gap-3 min-w-0">
                         <input
                           type="checkbox"
                           checked={checked}
                           onChange={() => handleToggleDefective(sn.serialNumber)}
-                          className="rounded border-slate-600"
+                          className="rounded border-slate-600 shrink-0"
                         />
-                        <div>
-                          <span className="font-mono font-bold text-rose-300">{sn.serialNumber}</span>
-                          <p className="text-slate-200 font-semibold">{sn.productName}</p>
+                        <div className="min-w-0">
+                          <span className="font-mono font-bold text-rose-300 whitespace-nowrap">{sn.serialNumber}</span>
+                          <p className="text-slate-200 font-semibold truncate" title={sn.productName}>{sn.productName}</p>
                         </div>
                       </div>
-                      <span className="font-mono text-[11px] text-slate-400">{sn.sku}</span>
+                      <span className="font-mono text-xs text-slate-400 whitespace-nowrap shrink-0">{sn.sku}</span>
                     </label>
                   );
                 })}
                 {filteredDefectives.length === 0 && (
-                  <p className="py-10 text-center text-xs text-slate-500">
-                    {defectiveSerials.length === 0
-                      ? 'Hiện không có Serial lỗi (DEFECTIVE) nào cần gom xuất RMA.'
-                      : 'Không tìm thấy máy lỗi nào khớp từ khóa.'}
-                  </p>
+                  <EmptyState
+                    icon={Wrench}
+                    title="Không có máy lỗi cần xuất RMA"
+                    description={
+                      defectiveSerials.length === 0
+                        ? 'Hiện không có Serial lỗi (DEFECTIVE) nào cần gom xuất RMA.'
+                        : 'Không tìm thấy máy lỗi nào khớp từ khóa.'
+                    }
+                    theme="dark"
+                  />
                 )}
               </div>
             </div>
