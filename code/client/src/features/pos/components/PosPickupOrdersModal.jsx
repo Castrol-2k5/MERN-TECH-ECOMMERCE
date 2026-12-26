@@ -1,22 +1,14 @@
 import { formatVND as formatVnd } from '../../../utils/formatters.js';
 import { useState, useEffect, useMemo } from 'react';
 import {
-  X,
   Search,
-  PackageCheck,
   RefreshCw,
   AlertCircle,
   ArrowRight
 } from 'lucide-react';
 import { orderService } from '../../orders/services/orderService.js';
-
-
-const STATUS_LABEL = {
-  PENDING: 'Chờ xử lý',
-  PROCESSING: 'Đang chuẩn bị',
-  READY_FOR_PICKUP: 'Chờ khách lấy',
-  READY_FOR_SHIPPING: 'Sẵn sàng giao'
-};
+import Modal from '../../../components/common/Modal.jsx';
+import StatusBadge from '../../../components/common/StatusBadge.jsx';
 
 export const PosPickupOrdersModal = ({
   isOpen,
@@ -98,56 +90,25 @@ export const PosPickupOrdersModal = ({
   if (!isOpen) return null;
 
   return (
-    <div
-      onMouseDown={(e) => {
-        if (e.target === e.currentTarget) onClose?.();
-      }}
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/85 backdrop-blur-sm"
+    <Modal
+      isOpen={isOpen}
+      onClose={onClose}
+      theme="dark"
+      size="lg"
+      title="Chọn Đơn Click & Collect Mở Lên Tab POS"
+      subtitle="Chọn đơn để nạp vào Tab POS — tự do đổi biến thể, mua thêm phụ kiện, quét Serial & thanh toán"
     >
-      <div className="bg-slate-900 border border-slate-800 rounded-3xl max-w-2xl w-full overflow-hidden shadow-2xl text-xs flex flex-col max-h-[82vh]">
-        {/* Header */}
-        <div className="px-5 py-4 border-b border-slate-800 bg-slate-950/80 flex items-center justify-between gap-3 shrink-0">
-          <div className="flex items-center gap-2.5">
-            <div className="w-8 h-8 rounded-xl bg-cyan-500/20 text-cyan-400 flex items-center justify-center">
-              <PackageCheck className="w-4 h-4" />
-            </div>
-            <div>
-              <h3 className="text-sm font-black text-white">Chọn Đơn Click &amp; Collect Mở Lên Tab POS</h3>
-              <p className="text-[11px] text-slate-400">
-                Chọn đơn để nạp vào Tab POS — tự do đổi biến thể, mua thêm phụ kiện, quét Serial &amp; thanh toán
-              </p>
-            </div>
-          </div>
-
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={refreshList}
-              className="p-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 cursor-pointer"
-              title="Làm mới danh sách"
-            >
-              <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
-            </button>
-            <button
-              type="button"
-              onClick={onClose}
-              className="p-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 cursor-pointer"
-            >
-              <X className="w-4 h-4" />
-            </button>
-          </div>
-        </div>
-
+      <div className="space-y-3 text-xs">
         {errorMsg && (
-          <div className="mx-5 mt-3 p-3 rounded-xl bg-rose-950/80 border border-rose-500/50 text-rose-200 flex items-center gap-2 shrink-0">
+          <div className="p-3 rounded-xl bg-rose-950/80 border border-rose-500/50 text-rose-200 flex items-center gap-2">
             <AlertCircle className="w-4 h-4 text-rose-400 shrink-0" />
             <span>{errorMsg}</span>
           </div>
         )}
 
-        <div className="p-4 border-b border-slate-800 shrink-0">
-          <div className="relative">
-            <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-2.5" />
+        <div className="flex items-center gap-2 pb-3 border-b border-slate-800">
+          <div className="relative flex-1">
+            <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-2.5 pointer-events-none" />
             <input
               value={search}
               onChange={(e) => setSearch(e.target.value)}
@@ -155,9 +116,18 @@ export const PosPickupOrdersModal = ({
               className="w-full pl-8 pr-3 py-2 bg-slate-950 border border-slate-700 rounded-xl text-slate-100 focus:outline-none focus:border-cyan-500"
             />
           </div>
+          <button
+            type="button"
+            onClick={refreshList}
+            aria-label="Làm mới danh sách"
+            className="p-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 cursor-pointer shrink-0"
+            title="Làm mới danh sách"
+          >
+            <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
+          </button>
         </div>
 
-        <div className="flex-1 overflow-y-auto p-4 space-y-2.5">
+        <div className="space-y-2.5">
           {filteredOrders.length === 0 ? (
             <div className="py-12 text-center text-slate-500">
               Không có đơn Click &amp; Collect nào đang chờ nhận tại chi nhánh.
@@ -181,7 +151,7 @@ export const PosPickupOrdersModal = ({
                     <div className="flex flex-wrap items-center gap-2">
                       <span className="font-mono font-bold text-cyan-300 text-xs">{ord.orderCode}</span>
                       <span
-                        className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                        className={`px-2 py-0.5 rounded-full text-xs font-bold whitespace-nowrap ${
                           ord.paymentStatus === 'PAID'
                             ? 'bg-emerald-500/20 text-emerald-300'
                             : 'bg-amber-500/20 text-amber-300'
@@ -189,22 +159,20 @@ export const PosPickupOrdersModal = ({
                       >
                         {ord.paymentStatus === 'PAID' ? 'Đã thanh toán' : waitsForVnpay ? 'Chờ xác nhận VNPay' : 'Thu tại quầy'}
                       </span>
-                      <span className="px-2 py-0.5 rounded-full text-[10px] bg-slate-800 text-slate-300">
-                        {STATUS_LABEL[ord.orderStatus] || ord.orderStatus}
-                      </span>
+                      <StatusBadge domain="order" status={ord.orderStatus} theme="dark" size="sm" />
                     </div>
                     <div className="text-slate-200 font-semibold">
                       {ord.customerInfo?.fullName || 'Khách hàng'} •{' '}
-                      <span className="font-mono text-slate-400">{ord.customerInfo?.phone}</span>
+                      <span className="font-mono text-slate-400 tabular-nums">{ord.customerInfo?.phone}</span>
                     </div>
-                    <div className="text-[11px] text-slate-400 truncate">
+                    <div className="text-xs text-slate-400 truncate">
                       {items.map((it) => `${it.productName} (x${it.quantity})`).join(', ')}
                     </div>
                   </div>
 
                   <div className="text-right shrink-0 space-y-1">
-                    <div className="font-mono font-black text-sm text-blue-400">{formatVnd(ord.totalAmount)}</div>
-                    <div className="inline-flex items-center gap-1 text-[11px] font-bold text-cyan-400">
+                    <div className="font-mono font-black text-sm text-blue-400 tabular-nums">{formatVnd(ord.totalAmount)}</div>
+                    <div className="inline-flex items-center gap-1 text-xs font-bold text-cyan-400 whitespace-nowrap">
                       <span>{waitsForVnpay ? 'Chưa thể bàn giao' : 'Mở lên POS'}</span>
                       {!waitsForVnpay && <ArrowRight className="w-3.5 h-3.5" />}
                     </div>
@@ -215,7 +183,7 @@ export const PosPickupOrdersModal = ({
           )}
         </div>
       </div>
-    </div>
+    </Modal>
   );
 };
 

@@ -13,7 +13,8 @@ import {
   Coins,
   PackageCheck,
   Keyboard,
-  RotateCcw
+  RotateCcw,
+  TicketPercent
 } from 'lucide-react';
 import { logout } from '../../../store/slices/authSlice.js';
 import { resetAllPosOrders } from '../../../store/slices/posCartSlice.js';
@@ -28,9 +29,11 @@ export const PosHeader = ({
   onSelectBranch,
   isSuperAdmin = false,
   currentShift = null,
+  posOffersCount = 0,
   onOpenShiftModal,
   onOpenPickupModal,
-  onOpenReturnModal
+  onOpenReturnModal,
+  onOpenPromotionsModal
 }) => {
   const dispatch = useDispatch();
   const navigate = useNavigate();
@@ -135,8 +138,8 @@ export const PosHeader = ({
           <div>
             <div className="flex items-center gap-2">
               <span className="font-extrabold tracking-wider text-base text-white">TECHONE POS</span>
-              <span className="px-2 py-0.5 text-[10px] font-bold tracking-wider bg-emerald-500/20 text-emerald-400 border border-emerald-500/30 rounded-full flex items-center gap-1">
-                <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse"></span>
+              <span className="px-2 py-0.5 text-xs font-bold tracking-wider bg-emerald-500/20 text-emerald-400 border border-emerald-500/30 rounded-full flex items-center gap-1 whitespace-nowrap">
+                <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 shrink-0"></span>
                 ONLINE
               </span>
             </div>
@@ -177,12 +180,12 @@ export const PosHeader = ({
             </div>
             <div>
               <p className="font-semibold text-slate-200">{staffName}</p>
-              <p className="text-[11px] text-slate-400">{roleLabel}</p>
+              <p className="text-xs text-slate-400">{roleLabel}</p>
             </div>
           </div>
           <div className="flex items-center gap-1.5 text-slate-400 bg-slate-800/60 px-2.5 py-1 rounded-md border border-slate-700/50">
             <Clock className="w-3.5 h-3.5 text-blue-400" />
-            <span className="font-mono text-slate-200">
+            <span className="font-mono text-slate-200 tabular-nums">
               {currentTime.toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' })} •{' '}
               {currentTime.toLocaleDateString('vi-VN', { day: '2-digit', month: '2-digit' })}
             </span>
@@ -210,24 +213,24 @@ export const PosHeader = ({
           <>
             <div className="fixed inset-0 z-40" onClick={() => setShowShortcuts(false)} />
             <div className="absolute right-0 mt-2 w-60 z-50 rounded-2xl border border-slate-700 bg-slate-900 p-3 shadow-2xl space-y-2 text-xs">
-              <div className="text-[11px] font-bold uppercase tracking-wider text-slate-400 pb-1 border-b border-slate-800">
+              <div className="text-xs font-bold uppercase tracking-wider text-slate-400 pb-1 border-b border-slate-800">
                 Phím tắt quầy thu ngân
               </div>
               <div className="flex items-center justify-between">
                 <span className="text-slate-300">Quét mã / Tìm sản phẩm</span>
-                <kbd className="px-1.5 py-0.5 rounded bg-slate-800 border border-slate-700 font-mono text-[11px] text-blue-400">F2</kbd>
+                <kbd className="px-1.5 py-0.5 rounded bg-slate-800 border border-slate-700 font-mono text-xs text-blue-400">F2</kbd>
               </div>
               <div className="flex items-center justify-between">
                 <span className="text-slate-300">Chọn / Nhập khách hàng</span>
-                <kbd className="px-1.5 py-0.5 rounded bg-slate-800 border border-slate-700 font-mono text-[11px] text-blue-400">F4</kbd>
+                <kbd className="px-1.5 py-0.5 rounded bg-slate-800 border border-slate-700 font-mono text-xs text-blue-400">F4</kbd>
               </div>
               <div className="flex items-center justify-between">
                 <span className="text-slate-300">Nhập chiết khấu / giảm giá</span>
-                <kbd className="px-1.5 py-0.5 rounded bg-slate-800 border border-slate-700 font-mono text-[11px] text-blue-400">F8</kbd>
+                <kbd className="px-1.5 py-0.5 rounded bg-slate-800 border border-slate-700 font-mono text-xs text-blue-400">F8</kbd>
               </div>
               <div className="flex items-center justify-between">
                 <span className="text-slate-300">Thanh toán đơn hàng</span>
-                <kbd className="px-1.5 py-0.5 rounded bg-slate-800 border border-slate-700 font-mono text-[11px] text-blue-400">F9</kbd>
+                <kbd className="px-1.5 py-0.5 rounded bg-slate-800 border border-slate-700 font-mono text-xs text-blue-400">F9</kbd>
               </div>
             </div>
           </>
@@ -236,6 +239,24 @@ export const PosHeader = ({
 
       {/* Control Actions & Status */}
       <div className="flex flex-wrap items-center gap-2 [&>button]:whitespace-nowrap">
+        {/* Ưu đãi & Mã giảm giá kênh POS */}
+        {onOpenPromotionsModal && (
+          <button
+            type="button"
+            onClick={onOpenPromotionsModal}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold border bg-emerald-500/15 border-emerald-500/35 text-emerald-300 hover:bg-emerald-500/25 transition-all cursor-pointer"
+            title="Xem các chương trình khuyến mãi & mã giảm giá kênh POS"
+          >
+            <TicketPercent className="w-3.5 h-3.5" />
+            <span>Ưu đãi</span>
+            {posOffersCount > 0 && (
+              <span className="px-1.5 py-0.5 rounded-full bg-emerald-500/25 text-emerald-200 text-[11px] font-mono tabular-nums leading-none">
+                {posOffersCount}
+              </span>
+            )}
+          </button>
+        )}
+
         {/* Đơn đặt trước Click & Collect Button */}
         {onOpenPickupModal && (
           <button
@@ -274,7 +295,7 @@ export const PosHeader = ({
           title="Quản lý két tiền và chốt ca thu ngân"
         >
           <Coins className="w-3.5 h-3.5" />
-          <span>{currentShift ? `Ca: ${currentShift.shiftCode}` : '⚠️ Mở ca bán hàng'}</span>
+          <span className="tabular-nums">{currentShift ? `Ca: ${currentShift.shiftCode}` : 'Mở ca bán hàng'}</span>
         </button>
 
         {/* Privilege Approval Alert Bell (UC-BM-04 - only shown to Managers/Admin) */}
@@ -287,6 +308,7 @@ export const PosHeader = ({
         <button
           onClick={toggleFullscreen}
           title="Toàn màn hình quầy thu ngân"
+          aria-label={isFullscreen ? 'Thoát toàn màn hình' : 'Toàn màn hình'}
           className="p-2 text-slate-400 hover:text-white rounded-lg hover:bg-slate-800 transition-colors cursor-pointer"
         >
           {isFullscreen ? <Minimize2 className="w-4 h-4" /> : <Maximize2 className="w-4 h-4" />}

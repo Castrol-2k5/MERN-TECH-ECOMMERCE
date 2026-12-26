@@ -1,5 +1,22 @@
 import apiClient from '../../../services/axiosClient.js';
 
+const resolvePricing = (sku = {}, prod = {}) => {
+  const rawPrice = Number(sku.price || prod.price || 0);
+  const rawSale = Number(sku.salePrice || 0);
+  const price = rawSale > 0 ? rawSale : rawPrice;
+  const originalPrice = rawPrice > price ? rawPrice : price;
+  const discountPercentage =
+    originalPrice > price && originalPrice > 0
+      ? Math.round(((originalPrice - price) / originalPrice) * 100)
+      : 0;
+  return { price, originalPrice, discountPercentage };
+};
+
+const resolveCategoryId = (prod = {}) =>
+  typeof prod.categoryId === 'object'
+    ? String(prod.categoryId?._id || '')
+    : String(prod.categoryId || '');
+
 export const posService = {
   // Quét barcode (có thể là Serial/IMEI cụ thể hoặc mã SKU sản phẩm)
   scanBarcode: async (barcode, branchId = '') => {
@@ -12,6 +29,7 @@ export const posService = {
       if (data && data.serialNumber) {
         const sku = data.sku || {};
         const prod = data.product || {};
+        const pricing = resolvePricing(sku, prod);
         return {
           type: 'SERIAL',
           serialNumber: data.serialNumber,
@@ -21,7 +39,10 @@ export const posService = {
             name: prod.name,
             sku: sku.sku || 'SKU-GEN',
             productSkuId: sku._id,
-            price: sku.salePrice || sku.price || 0,
+            price: pricing.price,
+            originalPrice: pricing.originalPrice,
+            discountPercentage: pricing.discountPercentage,
+            categoryId: resolveCategoryId(prod),
             hasSerial: true,
             brand: prod.brand || '',
             unit: prod.unit || 'Cái',
@@ -55,6 +76,9 @@ export const posService = {
               sku: matchedSku.sku,
               productSkuId: matchedSku.skuId,
               price: matchedSku.price,
+              originalPrice: matchedSku.originalPrice,
+              discountPercentage: matchedSku.discountPercentage,
+              categoryId: matchedSku.categoryId,
               hasSerial: matchedSku.hasSerial,
               image: matchedSku.image,
               availableSerials: matchedSku.availableSerials || []
@@ -107,6 +131,7 @@ export const posService = {
               ? matchedSku.optionValues.map((ov) => ov.value).join(' / ')
               : '';
 
+            const pricing = resolvePricing(matchedSku, p);
             return {
               _id: p._id,
               skuId: matchedSku._id || inv.productSkuId,
@@ -117,7 +142,10 @@ export const posService = {
               optionLabel,
               optionValues: Array.isArray(matchedSku.optionValues) ? matchedSku.optionValues : [],
               unit: p.unit || 'Cái',
-              price: matchedSku.salePrice || matchedSku.price || p.price || 0,
+              price: pricing.price,
+              originalPrice: pricing.originalPrice,
+              discountPercentage: pricing.discountPercentage,
+              categoryId: resolveCategoryId(p),
               costPrice: Math.round((matchedSku.price || 0) * 0.85),
               stock: Number(inv.quantity ?? 0),
               hasSerial,
@@ -162,13 +190,17 @@ export const posService = {
         return rawProducts.map((p) => {
           const skus = Array.isArray(p.skus) ? p.skus : [];
           const primarySku = skus[0] || {};
+          const pricing = resolvePricing(primarySku, p);
           return {
             _id: p._id,
             skuId: primarySku._id || p._id,
             sku: primarySku.sku || primarySku.code || 'SKU-GEN',
             barcode: primarySku.sku || primarySku.code || '8938500000000',
             name: p.name,
-            price: primarySku.salePrice || primarySku.price || p.price || 0,
+            price: pricing.price,
+            originalPrice: pricing.originalPrice,
+            discountPercentage: pricing.discountPercentage,
+            categoryId: resolveCategoryId(p),
             costPrice: Math.round((primarySku.price || 0) * 0.85),
             stock: 0,
             hasSerial: p.isSerialManaged !== undefined ? p.isSerialManaged : true,
@@ -215,6 +247,15 @@ export const posService = {
       params: { phone: cleanPhone }
     });
     return res?.data || { found: false };
+  },
+
+  // Danh sách CTKM & Mã giảm giá kênh POS đang hoạt động tại chi nhánh
+  getPosOffers: async (branchId = '', signal) => {
+    const res = await apiClient.get('/promotions/pos-offers', {
+      params: branchId ? { branchId } : undefined,
+      signal
+    });
+    return res?.data?.offers || [];
   }
 };
 

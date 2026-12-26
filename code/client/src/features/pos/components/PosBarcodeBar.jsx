@@ -57,12 +57,13 @@ export const PosBarcodeBar = ({
               <button
                 type="button"
                 onClick={handleClear}
-                className="p-1 text-slate-400 hover:text-white rounded-md transition-colors"
+                aria-label="Xóa từ khóa tìm kiếm"
+                className="p-1 text-slate-400 hover:text-white rounded-md transition-colors cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>
             )}
-            <kbd className="hidden sm:inline-block px-1.5 py-0.5 text-[10px] font-bold text-slate-400 bg-slate-800 rounded border border-slate-700">
+            <kbd className="hidden sm:inline-block px-1.5 py-0.5 text-xs font-bold text-slate-400 bg-slate-800 rounded border border-slate-700">
               F2
             </kbd>
           </div>
@@ -79,8 +80,8 @@ export const PosBarcodeBar = ({
       </form>
 
       {/* Quick Category Chips */}
-      <div className="flex items-center gap-2 overflow-x-auto no-scrollbar py-0.5">
-        <span className="text-xs font-semibold text-slate-400 shrink-0">Danh mục:</span>
+      <div className="flex items-center gap-2 overflow-x-auto scrollbar-thin py-0.5 pb-1">
+        <span className="text-xs font-semibold text-slate-400 shrink-0 whitespace-nowrap">Danh mục:</span>
         {CATEGORIES.map((cat) => {
           const isActive = selectedCategory === cat;
           return (
@@ -88,7 +89,7 @@ export const PosBarcodeBar = ({
               key={cat}
               type="button"
               onClick={() => onSelectCategory(cat)}
-              className={`px-3 py-1 rounded-lg text-xs font-medium transition-all shrink-0 cursor-pointer ${
+              className={`px-3 py-1 rounded-lg text-xs font-medium whitespace-nowrap transition-all shrink-0 cursor-pointer ${
                 isActive
                   ? 'bg-blue-600 text-white font-semibold shadow-md shadow-blue-500/20'
                   : 'bg-slate-800/80 text-slate-300 hover:bg-slate-700 hover:text-white border border-slate-700/50'
