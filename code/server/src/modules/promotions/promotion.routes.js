@@ -12,6 +12,13 @@ const validateId = validateDto(z.object({ id: promotionIdSchema }), 'params');
 
 router.get('/campaigns', PromotionController.listCampaigns);
 
+router.get(
+  '/pos-offers',
+  protect,
+  authorize(USER_ROLES.STAFF, USER_ROLES.BRANCH_MANAGER, USER_ROLES.SUPER_ADMIN),
+  PromotionController.listPosOffers
+);
+
 router.post('/quote', optionalProtect, validateDto(promotionQuoteSchema), PromotionController.quote);
 
 router.use('/admin', protect, authorize(USER_ROLES.SUPER_ADMIN));
