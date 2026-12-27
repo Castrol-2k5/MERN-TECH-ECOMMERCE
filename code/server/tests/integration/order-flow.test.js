@@ -508,6 +508,36 @@ describe('Order & POS Checkout Module Integration Tests', () => {
       expect(res.body.data.order.paymentMethod).toBe(PAYMENT_METHODS.CASH);
       expect(res.body.data.order.paymentStatus).toBe(PAYMENT_STATUS.PENDING);
     });
+
+    test('Security / RBAC: Tài khoản nhân sự nội bộ (STAFF) bị chặn đặt hàng B2C trực tuyến (HTTP 403) và không trừ tồn kho', async () => {
+      const beforeInv = await BranchInventory.findOne({ branchId: branchA._id, productSkuId: skuIpad._id }).lean();
+
+      const res = await request(app)
+        .post('/api/v1/orders/b2c/checkout')
+        .set('Authorization', `Bearer ${staffAToken}`)
+        .send({
+          branchId: branchA._id.toString(),
+          items: [
+            {
+              productId: productIpad._id.toString(),
+              productSkuId: skuIpad._id.toString(),
+              quantity: 1
+            }
+          ],
+          shippingAddress: {
+            fullName: 'Nhân viên thử đặt online',
+            phone: '0977111222',
+            address: '100 Lê Duẩn, Q1'
+          },
+          paymentMethod: PAYMENT_METHODS.CASH
+        });
+
+      expect(res.status).toBe(403);
+      expect(res.body.errorCode).toBe('INTERNAL_ROLE_B2C_FORBIDDEN');
+
+      const afterInv = await BranchInventory.findOne({ branchId: branchA._id, productSkuId: skuIpad._id }).lean();
+      expect(afterInv.quantity).toBe(beforeInv.quantity);
+    });
   });
 
   describe('RACE CONDITION SIMULATION TEST (Core TC2.1 & TC2.2 Zero Overselling)', () => {

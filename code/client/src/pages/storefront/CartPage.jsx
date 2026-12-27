@@ -92,8 +92,9 @@ export const CartPage = () => {
     const price = liveItemMap.get(String(item.productSkuId))?.unitPrice ?? item.price;
     return sum + price * item.quantity;
   }, 0);
+  const isInternalAccount = Boolean(isAuthenticated && authUser?.role && authUser.role !== 'CUSTOMER');
   const hasStockIssue = selected.some((item) => liveItemMap.get(String(item.productSkuId))?.isExceedingStock);
-  const checkoutDisabled = !selected.length || hasStockIssue || checkingStock;
+  const checkoutDisabled = !selected.length || hasStockIssue || checkingStock || isInternalAccount;
 
   const handleProceedToCheckout = () => {
     if (checkoutDisabled) return;
@@ -164,6 +165,20 @@ export const CartPage = () => {
         <span>/</span>
         <span className="text-slate-800 font-bold">Giỏ hàng của bạn</span>
       </nav>
+
+      {isInternalAccount && (
+        <div className="mb-6 p-4 rounded-2xl bg-amber-50 border border-amber-200 flex flex-wrap items-center justify-between gap-3 text-xs text-amber-900">
+          <span>
+            Bạn đang đăng nhập bằng tài khoản nội bộ (<strong>{authUser.role}</strong>) — chỉ dùng để xem sản phẩm và tồn kho. Vui lòng đăng xuất hoặc dùng tài khoản <strong>Khách hàng</strong> để đặt mua trực tuyến.
+          </span>
+          <Link
+            to={authUser.role === 'SHIPPER' ? '/portal/delivery' : '/portal'}
+            className="px-3 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-700 text-white font-bold whitespace-nowrap"
+          >
+            Về Cổng Quản Lý
+          </Link>
+        </div>
+      )}
 
       <div className="flex items-center justify-between pb-6 border-b border-slate-200 mb-8">
         <div className="flex items-center gap-3">
@@ -363,7 +378,7 @@ export const CartPage = () => {
               }`}
             >
               <CreditCard className="w-4 h-4" />
-              <span>{!selected.length ? 'CHỌN SẢN PHẨM ĐỂ THANH TOÁN' : hasStockIssue ? 'KHÔNG ĐỦ TỒN KHO' : 'TIẾN HÀNH THANH TOÁN'}</span>
+              <span>{isInternalAccount ? 'TÀI KHOẢN NỘI BỘ KHÔNG ĐẶT MUA' : !selected.length ? 'CHỌN SẢN PHẨM ĐỂ THANH TOÁN' : hasStockIssue ? 'KHÔNG ĐỦ TỒN KHO' : 'TIẾN HÀNH THANH TOÁN'}</span>
             </button>
 
             <div className="flex items-center justify-center gap-1.5 text-xs text-slate-500">

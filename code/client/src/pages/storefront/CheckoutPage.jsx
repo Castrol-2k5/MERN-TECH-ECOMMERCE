@@ -116,6 +116,7 @@ export const CheckoutPage = () => {
   const promotion = usePromotionQuote({ items, branchId: selectedBranchId, phone });
   const checkoutTotal = promotion.quote?.totalAmount ?? totalAmount;
   const rewardDiscount = promotion.quote?.applied?.reward?.amount ?? 0;
+  const isInternalAccount = Boolean(authUser?.role && authUser.role !== 'CUSTOMER');
   const [loyaltyProgram, setLoyaltyProgram] = useState(null);
 
   useEffect(() => {
@@ -358,6 +359,10 @@ export const CheckoutPage = () => {
   const handleCheckoutSubmit = async (e) => {
     e.preventDefault();
     setError('');
+    if (isInternalAccount) {
+      setError('Tài khoản nhân sự nội bộ không được đặt hàng trực tuyến. Vui lòng đăng xuất hoặc dùng tài khoản Khách hàng.');
+      return;
+    }
     if (promotion.loading || (promotion.couponCode && promotion.error)) return;
 
     if (items.length === 0) {
@@ -506,6 +511,21 @@ export const CheckoutPage = () => {
           Hoàn tất các bước dưới đây để nhân viên xuất kho và bàn giao thiết bị công nghệ chính hãng đến bạn.
         </p>
       </div>
+
+      {/* Internal Account Read-Only Warning */}
+      {isInternalAccount && (
+        <div className="mb-6 p-4 rounded-2xl bg-amber-50 border border-amber-200 flex flex-wrap items-center justify-between gap-3 text-xs text-amber-900">
+          <span>
+            Bạn đang đăng nhập bằng tài khoản nội bộ (<strong>{authUser.role}</strong>) — không được phép đặt hàng trực tuyến để tránh tạo đơn ảo/trừ kho thật. Vui lòng đăng xuất hoặc đăng nhập tài khoản <strong>Khách hàng</strong>.
+          </span>
+          <Link
+            to={authUser.role === 'SHIPPER' ? '/portal/delivery' : '/portal'}
+            className="px-3 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-700 text-white font-bold whitespace-nowrap"
+          >
+            Về Cổng Quản Lý
+          </Link>
+        </div>
+      )}
 
       {/* Error Alert */}
       {(error || branchStockWarning) && (
@@ -1083,8 +1103,8 @@ export const CheckoutPage = () => {
               {/* Submit Button */}
               <button
                 type="submit"
-                disabled={loading || Boolean(branchStockWarning) || promotion.loading || Boolean(promotion.couponCode && promotion.error)}
-                className="w-full py-4 rounded-2xl bg-blue-600 hover:bg-blue-700 text-white font-black text-sm uppercase tracking-wider transition-all cursor-pointer shadow-lg shadow-blue-600/25 flex items-center justify-center gap-2 disabled:opacity-60"
+                disabled={isInternalAccount || loading || Boolean(branchStockWarning) || promotion.loading || Boolean(promotion.couponCode && promotion.error)}
+                className="w-full py-4 rounded-2xl bg-blue-600 hover:bg-blue-700 text-white font-black text-sm uppercase tracking-wider transition-all cursor-pointer shadow-lg shadow-blue-600/25 flex items-center justify-center gap-2 disabled:opacity-60 disabled:cursor-not-allowed"
               >
                 {loading ? (
                   <>

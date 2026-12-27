@@ -26,6 +26,8 @@ function OfferHint({ offer }) {
 export const ProductCard = ({ product, campaigns = [] }) => {
   const dispatch = useDispatch();
   const compareList = useSelector((state) => state.compare.products);
+  const role = useSelector((s) => s.auth?.user?.role);
+  const isInternal = Boolean(role && role !== 'CUSTOMER');
   const isCompared = compareList.some((p) => (p._id || p.id) === (product._id || product.id));
 
   const activeSku = defaultSku(product.skus);
@@ -36,7 +38,7 @@ export const ProductCard = ({ product, campaigns = [] }) => {
   const handleAddToCart = (e) => {
     e.preventDefault();
     e.stopPropagation();
-    if (!activeSku) return;
+    if (!activeSku || isInternal) return;
     const item = createCartItem({
       product,
       activeSku,
@@ -127,9 +129,9 @@ export const ProductCard = ({ product, campaigns = [] }) => {
 
           <button
             onClick={handleAddToCart}
-            disabled={isOutOfStock}
+            disabled={isOutOfStock || isInternal}
             className="w-9 h-9 rounded-xl bg-blue-50 hover:bg-blue-600 text-blue-600 hover:text-white flex items-center justify-center transition-all cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed shadow-xs"
-            title="Thêm vào giỏ"
+            title={isInternal ? 'Tài khoản nội bộ không đặt mua' : 'Thêm vào giỏ'}
           >
             <ShoppingCart className="w-4 h-4" />
           </button>
