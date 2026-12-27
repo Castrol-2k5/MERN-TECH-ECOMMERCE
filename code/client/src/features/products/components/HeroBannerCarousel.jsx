@@ -1,8 +1,11 @@
+import { lazy, Suspense } from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowRight, ShieldCheck, Zap, Sparkles } from 'lucide-react';
 
-export const HeroBannerCarousel = () => {
-  return (
+const SeasonalHeroBanner = lazy(() => import('../../seasonal/SeasonalHeroBanner.jsx'));
+
+export const HeroBannerCarousel = ({ theme = 'default' }) => {
+  const defaultBanner = (
     <section className="relative overflow-hidden rounded-3xl bg-slate-950 text-white my-6 shadow-2xl border border-slate-800">
       <div className="absolute top-0 right-0 -mr-20 -mt-20 w-96 h-96 bg-blue-600/25 rounded-full blur-3xl pointer-events-none" />
       <div className="absolute bottom-0 left-1/3 w-80 h-80 bg-cyan-500/15 rounded-full blur-3xl pointer-events-none" />
@@ -75,6 +78,16 @@ export const HeroBannerCarousel = () => {
       </div>
     </section>
   );
+
+  if (theme === 'noel' || theme === 'tet') {
+    return (
+      <Suspense fallback={defaultBanner}>
+        <SeasonalHeroBanner theme={theme} />
+      </Suspense>
+    );
+  }
+
+  return defaultBanner;
 };
 
 export default HeroBannerCarousel;

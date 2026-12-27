@@ -30,7 +30,7 @@ function CampaignTicket({ campaign }) {
 
   return (
     <li className="flex min-w-0 flex-col overflow-hidden rounded-2xl bg-white shadow-sm ring-1 ring-slate-200 hover:ring-blue-300 transition-shadow sm:flex-row">
-      <div className={`relative isolate flex shrink-0 flex-wrap items-center gap-x-2 gap-y-1 overflow-hidden bg-linear-to-br ${color} px-5 py-4 text-white sm:w-40 sm:flex-col sm:justify-center sm:px-3 sm:py-6 sm:text-center`}>
+      <div className={`relative isolate flex shrink-0 flex-wrap items-center gap-x-2 gap-y-1 overflow-hidden bg-linear-to-br ${color} ${percent ? 'sf-offer-left' : 'sf-offer-left-alt'} px-5 py-4 text-white sm:w-40 sm:flex-col sm:justify-center sm:px-3 sm:py-6 sm:text-center`}>
         <Icon aria-hidden="true" strokeWidth={1.2} className="absolute -right-5 -bottom-8 -z-10 size-32 -rotate-12 text-white/10" />
         <span className="text-sm font-semibold">Giảm</span>
         <strong className="text-2xl leading-tight font-extrabold tracking-tight tabular-nums wrap-anywhere">

@@ -66,10 +66,10 @@ export const ProductCard = ({ product, campaigns = [] }) => {
       (typeof product.totalStock === 'number' && product.totalStock > 0 && product.totalStock <= 5));
 
   return (
-    <div className="group relative bg-white rounded-2xl border border-slate-200 p-4 transition-all duration-200 hover:shadow-lg hover:border-blue-300 flex flex-col justify-between">
+    <div className="sf-product-card group relative bg-white rounded-2xl border border-slate-200 p-4 transition-all duration-200 hover:shadow-lg hover:border-blue-300 flex flex-col justify-between">
       <div className="relative w-full aspect-4/3 rounded-xl bg-slate-50 overflow-hidden mb-3.5 flex items-center justify-center">
         {product.discountPercentage > 0 && (
-          <span className="absolute top-2.5 left-2.5 z-10 px-2 py-0.5 bg-rose-600 text-white text-xs font-bold tabular-nums whitespace-nowrap rounded-lg shadow-xs">
+          <span className="sf-disc-badge absolute top-2.5 left-2.5 z-10 px-2 py-0.5 bg-rose-600 text-white text-xs font-bold tabular-nums whitespace-nowrap rounded-lg shadow-xs">
             -{product.discountPercentage}%
           </span>
         )}
@@ -122,7 +122,7 @@ export const ProductCard = ({ product, campaigns = [] }) => {
                 {formatPrice(product.originalPrice)}
               </span>
             )}
-            <span className="text-base font-extrabold text-blue-600 leading-tight tabular-nums">
+            <span className="sf-price-now text-base font-extrabold text-blue-600 leading-tight tabular-nums">
               {formatPrice(product.price)}
             </span>
           </div>

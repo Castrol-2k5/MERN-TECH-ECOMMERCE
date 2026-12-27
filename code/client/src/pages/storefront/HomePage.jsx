@@ -1,17 +1,27 @@
+import { lazy, Suspense, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowRight } from 'lucide-react';
 import HeroBannerCarousel from '../../features/products/components/HeroBannerCarousel.jsx';
 import ActiveCampaigns from '../../features/promotions/components/ActiveCampaigns.jsx';
 import useCampaigns from '../../features/promotions/hooks/useCampaigns.js';
 import CategoryHighlights from '../../features/products/components/CategoryHighlights.jsx';
-import ClickAndCollectBanner from '../../features/products/components/ClickAndCollectBanner.jsx';
 import ProductCard from '../../features/products/components/ProductCard.jsx';
 import useProducts from '../../features/products/hooks/useProducts.js';
+import { getSeasonalPrefs, getSeasonalTheme, subscribeSeasonal } from '../../features/seasonal/seasonalStorage.js';
+
+const ClickAndCollectBanner = lazy(() => import('../../features/products/components/ClickAndCollectBanner.jsx'));
+const SeasonalHomeStage = lazy(() => import('../../features/seasonal/SeasonalHomeStage.jsx'));
 
 export const HomePage = () => {
   const { campaigns, cardCampaigns } = useCampaigns();
   const { products, isLoading, error, refetch } = useProducts({ sortBy: 'popular', limit: 12 });
+  const [seasonal, setSeasonal] = useState(() => ({
+    theme: getSeasonalTheme(),
+    prefs: getSeasonalPrefs(),
+  }));
   const isDev = import.meta.env.DEV;
+
+  useEffect(() => subscribeSeasonal((next) => setSeasonal(next)), []);
 
   const partnerBrands = [
     'Apple',
@@ -25,8 +35,13 @@ export const HomePage = () => {
   ];
 
   return (
-    <div className="max-w-7xl mx-auto px-4 md:px-12 py-4">
-      <HeroBannerCarousel />
+    <div className="max-w-7xl mx-auto px-4 md:px-12 py-4 relative z-10">
+      <HeroBannerCarousel theme={seasonal.theme} />
+      {seasonal.theme !== 'default' && (
+        <Suspense fallback={null}>
+          <SeasonalHomeStage theme={seasonal.theme} prefs={seasonal.prefs} campaigns={campaigns} />
+        </Suspense>
+      )}
       <ActiveCampaigns campaigns={campaigns.slice(0, 6)} />
       <CategoryHighlights />
 
@@ -94,7 +109,9 @@ export const HomePage = () => {
         )}
       </section>
 
-      <ClickAndCollectBanner />
+      <Suspense fallback={null}>
+        <ClickAndCollectBanner />
+      </Suspense>
 
       <section className="my-16 py-10 px-6 rounded-3xl bg-white border border-slate-200 text-center shadow-xs">
         <h3 className="text-xs font-bold text-slate-500 uppercase tracking-widest mb-6">

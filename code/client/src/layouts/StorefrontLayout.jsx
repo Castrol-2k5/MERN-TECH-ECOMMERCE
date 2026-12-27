@@ -40,8 +40,23 @@ import categoryService from '../features/categories/services/categoryService.js'
 import productService from '../features/products/services/productService.js';
 import ErrorBoundary from '../components/common/ErrorBoundary.jsx';
 import { getSelectedBranchId, saveSelectedBranch } from '../utils/selectedBranch.js';
+import {
+  getSeasonalTheme,
+  getSeasonalPrefs,
+  applySeasonalDocumentAttrs,
+  clearSeasonalDocumentAttrs,
+  subscribeSeasonal
+} from '../features/seasonal/seasonalStorage.js';
 
 const CartAddedToast = lazy(() => import('../features/cart/components/CartAddedToast.jsx'));
+const SeasonalTopbarControl = lazy(() => import('../features/seasonal/SeasonalTopbarControl.jsx'));
+const SeasonalHeaderDecor = lazy(() => import('../features/seasonal/SeasonalHeaderDecor.jsx'));
+const SeasonalLogoPin = lazy(() =>
+  import('../features/seasonal/SeasonalHeaderDecor.jsx').then((m) => ({ default: m.SeasonalLogoPin }))
+);
+const SeasonalAmbientEffects = lazy(() => import('../features/seasonal/SeasonalAmbientEffects.jsx'));
+
+const CLEAN_SEASONAL_PREFIXES = ['/cart', '/checkout', '/login', '/register', '/forgot-password', '/reset-password'];
 
 const FOOTER_PILLARS = [
   { Icon: Truck, title: 'Giao nhanh 2 giờ', desc: 'Áp dụng đơn nội thành TP.HCM' },
@@ -70,6 +85,24 @@ export const StorefrontLayout = () => {
   const megaMenuRef = useRef(null);
   const [isBranchDropdownOpen, setIsBranchDropdownOpen] = useState(false);
   const [activeHeaderMapBranch, setActiveHeaderMapBranch] = useState(null);
+  const [seasonal, setSeasonal] = useState(() => ({
+    theme: getSeasonalTheme(),
+    prefs: getSeasonalPrefs(),
+  }));
+
+  useEffect(() => {
+    applySeasonalDocumentAttrs(seasonal.theme, seasonal.prefs);
+  }, [seasonal]);
+
+  useEffect(() => {
+    const unsub = subscribeSeasonal((next) => setSeasonal(next));
+    return () => {
+      unsub();
+      clearSeasonalDocumentAttrs();
+    };
+  }, []);
+
+  const isCleanSeasonalRoute = CLEAN_SEASONAL_PREFIXES.some((p) => location.pathname.startsWith(p));
 
   const { rootCategories, subCategoriesByParent } = useMemo(() => {
     const roots = categories.filter((c) => !c.parentId);
@@ -371,9 +404,17 @@ export const StorefrontLayout = () => {
 
 
   return (
-    <div className="min-h-screen flex flex-col bg-slate-50 text-slate-900 font-sans">
+    <div className="sf-shell min-h-screen flex flex-col bg-slate-50 text-slate-900 font-sans">
+      {seasonal.theme !== 'default' && (
+        <Suspense fallback={null}>
+          <SeasonalAmbientEffects
+            theme={seasonal.theme}
+            showFalling={!isCleanSeasonalRoute && seasonal.prefs.falling}
+          />
+        </Suspense>
+      )}
       {/* 1. UTILITY BAR (FIGMA #11:1092) */}
-      <div className="bg-slate-900 text-slate-300 text-xs py-2 px-4 md:px-12 border-b border-slate-800">
+      <div className="sf-topbar bg-slate-900 text-slate-300 text-xs py-2 px-4 md:px-12 border-b border-slate-800 relative z-45">
         <div className="max-w-7xl mx-auto flex flex-col sm:flex-row justify-between items-center gap-2">
           <div className="flex items-center gap-3 text-slate-300">
             <span className="flex items-center gap-1.5 text-blue-400 font-medium">
@@ -382,28 +423,34 @@ export const StorefrontLayout = () => {
             <span className="hidden sm:inline text-slate-600">•</span>
             <span className="hidden sm:inline">Đổi trả trong 30 ngày tận nơi</span>
           </div>
-          <div className="flex items-center gap-4 text-slate-400">
+          <div className="flex flex-wrap items-center justify-center gap-3 text-slate-400">
             <Link to="/order-tracking" className={`${lookupLinkStyle} hover:text-blue-400 transition-colors flex items-center gap-1.5 text-xs`}>
               <Package className="w-3.5 h-3.5 text-blue-400" />
               <span>Tra cứu đơn hàng</span>
             </Link>
-            <span>•</span>
-            <span>
+            <span className="hidden md:inline">•</span>
+            <span className="hidden md:inline">
               Hotline: <strong className="text-white hover:text-blue-400 cursor-pointer">1800 6868</strong>
             </span>
-            <span>•</span>
-            <span>Hệ thống 48 cửa hàng toàn quốc</span>
+            <Suspense fallback={null}>
+              <SeasonalTopbarControl theme={seasonal.theme} prefs={seasonal.prefs} />
+            </Suspense>
           </div>
         </div>
       </div>
 
       {/* 2. MAIN HEADER (FIGMA #11:1095) */}
-      <header className="bg-white border-b border-slate-200 sticky top-0 z-40 shadow-xs">
+      <header className="sf-header bg-white border-b border-slate-200 sticky top-0 z-40 shadow-xs">
         <div className="max-w-7xl mx-auto px-3 sm:px-4 lg:px-6 xl:px-12 flex flex-wrap md:flex-nowrap items-center justify-between gap-3 md:gap-4 py-3 md:py-0 md:h-20">
           {/* Brand Mark */}
           <Link to="/" className="flex items-center gap-2.5 shrink-0 group">
-            <div className="w-10 h-10 rounded-xl bg-blue-600 text-white flex items-center justify-center font-black text-xl shadow-md group-hover:bg-blue-700 transition-colors">
+            <div className="sf-brand-icon relative w-10 h-10 rounded-xl bg-blue-600 text-white flex items-center justify-center font-black text-xl shadow-md group-hover:bg-blue-700 transition-colors">
               T
+              {seasonal.theme !== 'default' && (
+                <Suspense fallback={null}>
+                  <SeasonalLogoPin theme={seasonal.theme} />
+                </Suspense>
+              )}
             </div>
             <div className="flex flex-col">
               <span className="text-2xl font-bold tracking-tight text-slate-900 leading-none">
@@ -447,7 +494,7 @@ export const StorefrontLayout = () => {
                 )}
                 <button
                   type="submit"
-                  className="absolute right-1.5 px-3 py-1.5 text-xs font-semibold text-white bg-blue-600 hover:bg-blue-700 rounded-lg transition-colors cursor-pointer"
+                  className="sf-search-btn absolute right-1.5 px-3 py-1.5 text-xs font-semibold text-white bg-blue-600 hover:bg-blue-700 rounded-lg transition-colors cursor-pointer"
                 >
                   Tìm kiếm
                 </button>
@@ -767,7 +814,7 @@ export const StorefrontLayout = () => {
             {/* Cart Icon & Badge */}
             <Link
               to="/cart"
-              className="relative p-2.5 bg-blue-50 hover:bg-blue-100 text-blue-600 rounded-xl flex items-center justify-center transition-colors cursor-pointer"
+              className="sf-cart-pill relative p-2.5 bg-blue-50 hover:bg-blue-100 text-blue-600 rounded-xl flex items-center justify-center transition-colors cursor-pointer"
             >
               <ShoppingBag className="w-5 h-5" />
               {totalCartQuantity > 0 && (
@@ -792,7 +839,7 @@ export const StorefrontLayout = () => {
                 type="button"
                 onClick={() => setIsMegaMenuOpen((prev) => !prev)}
                 onMouseEnter={() => setIsMegaMenuOpen(true)}
-                className="flex items-center gap-2 text-blue-600 hover:text-blue-700 h-12 pr-3 font-bold text-sm whitespace-nowrap cursor-pointer"
+                className="sf-cat-trigger flex items-center gap-2 text-blue-600 hover:text-blue-700 h-12 pr-3 font-bold text-sm whitespace-nowrap cursor-pointer"
               >
                 <span>☰</span>
                 <span>Danh mục sản phẩm</span>
@@ -957,6 +1004,11 @@ export const StorefrontLayout = () => {
             </div>
           </div>
         </nav>
+        {seasonal.theme !== 'default' && (
+          <Suspense fallback={null}>
+            <SeasonalHeaderDecor theme={seasonal.theme} />
+          </Suspense>
+        )}
       </header>
 
       {/* 4. MAIN CONTENT AREA */}
