@@ -7,7 +7,7 @@
 - **Tiêu chuẩn áp dụng:** Chuẩn quốc tế **IEEE 829 / ISO/IEC/IEEE 29119** & **Rubric Đồ án Tốt nghiệp / Chuyên ngành CNPM (TC2.5 - Mức 5 Xuất sắc)**
 - **Vai trò thực hiện:** Chuyên gia Đảm bảo Chất lượng Phần mềm (Lead QA / Software Testing Architect)
 - **Phiên bản tài liệu:** v2.0.0 (Cập nhật đồng bộ thực tế nghiệm thu)
-- **Ngày lập / Cập nhật:** Tháng 10/2026 — Cập nhật lần cuối: 21/12/2026
+- **Ngày lập / Cập nhật:** Tháng 10/2026 — Cập nhật lần cuối: 25/12/2026
 
 ---
 
@@ -16,7 +16,7 @@
 1. [Mục tiêu Kiểm thử & Cam kết Rubric Mức 5 (TC2.5)](#1-mục-tiêu-kiểm-thử--cam-kết-rubric-mức-5-tc25)
 2. [Phạm vi Kiểm thử (Scope of Testing: In-Scope vs Out-of-Scope)](#2-phạm-vi-kiểm-thử-scope-of-testing)
 3. [Chiến lược 4 Mức độ Kiểm thử (4 Test Levels Architecture)](#3-chiến-lược-4-mức-độ-kiểm-thử-4-test-levels-architecture)
-4. [Phân định Ranh giới: Automated Testing vs Manual Testing (Tỷ lệ 96,61% / 3,39%)](#4-phân-định-ranh-giới-automated-testing-vs-manual-testing)
+4. [Phân định Ranh giới: Automated Testing vs Manual Testing (Tỷ lệ 96,62% / 3,38%)](#4-phân-định-ranh-giới-automated-testing-vs-manual-testing)
 5. [Môi trường Kiểm thử & Chiến lược Dữ liệu (Environment & Test Data Strategy)](#5-môi-trường-kiểm-thử--chiến-lược-dữ-liệu)
 6. [Quy trình Quản lý Lỗi & Đảm bảo Chất lượng (Defect Lifecycle & Quality Gates)](#6-quy-trình-quản-lý-lỗi--đảm-bảo-chất-lượng)
 7. [Tiêu chí Nghiệm thu, Đình chỉ và Phục hồi (Suspension & Resumption Criteria)](#7-tiêu-chí-nghiệm-thu-đình-chỉ-và-phục-hồi)
@@ -38,9 +38,9 @@ Kế hoạch này được thiết kế để đảm bảo hệ thống đạt m
 | :--- | :--- | :--- |
 | **≥ 4 tầng kiểm thử** | Đạt **5 tầng kiểm thử**: Unit, Integration/API, E2E UI, Phi chức năng (Performance/Security), và Manual OAT (cộng thêm UAT người dùng thực tế TC2.7). | Cấu trúc thư mục test, kịch bản CI 6 chặng và hồ sơ minh chứng tại `docs/minh_chung/`. |
 | **Độ phủ dòng lệnh (Code Coverage)** | $\ge 70\%$ dòng lệnh trên toàn bộ các mô-đun nghiệp vụ cốt lõi (Thực tế đạt **81,79% Lines / 80,79% Statements**). | Jest HTML Coverage Report (`code/server/coverage/lcov-report/index.html`). |
-| **Tỷ lệ Test tự động (Automated Test Ratio)** | $\ge 70\%$ tổng số test cases (Thực tế đạt **96,61% Tự động / 3,39% Thủ công**). | **370/383 test cases tự động** (328 Jest + 19 Vitest + 7 Node `--test` + 12 Playwright E2E + 4 Autocannon) & 13 ca thủ công. |
+| **Tỷ lệ Test tự động (Automated Test Ratio)** | $\ge 70\%$ tổng số test cases (Thực tế đạt **96,62% Tự động / 3,38% Thủ công**). | **372/385 test cases tự động** (328 Jest + 19 Vitest + 9 Node `--test` + 12 Playwright E2E + 4 Autocannon) & 13 ca thủ công. |
 | **Tỷ lệ Pass CI cuối cùng** | **100% Test Pass** trên nhánh `main` và `develop`. | GitHub Actions Workflow `.github/workflows/ci.yml` chạy tự động không có lỗi fail. |
-| **Quản lý Lỗi (Defect Management)** | **0 Bug mức Critical/Blocker** tồn tại tại thời điểm bảo vệ. | Nhật ký Defect khép kín (`04_NHAT_KY_DEFECT_VA_REGRESSION.md`) — 0 Critical/Blocker, 0 Major còn tồn. |
+| **Quản lý Lỗi (Defect Management)** | **0 Bug mức Critical/Blocker** tồn tại tại thời điểm bảo vệ. | Nhật ký Defect khép kín (`04_NHAT_KY_DEFECT_VA_REGRESSION.md`) — **0 defect mở ở mọi mức độ** (kể cả Minor sau commit `7c75c33`). |
 | **Tính truy vết (Traceability)** | **100% Test Case** liên kết trực tiếp với Acceptance Criteria (AC), bao phủ ca dương, ca âm và ca biên. | Bảng RTM (`02_RTM_TRUY_VET_KIEM_THU.md`) & đối soát 28 User Story Chương 6. |
 
 ---
@@ -100,7 +100,7 @@ flowchart TD
 - **Đối tượng:** Các hàm xử lý độc lập, quy tắc nghiệp vụ nhỏ, DTO Validation (Zod), Middleware xác thực RBAC, Custom Hook React.
 - **Mục tiêu:** Phát hiện lỗi cú pháp, tính toán sai, hoặc validation hổng ngay khi viết code.
 - **Kỹ thuật:** Phân vùng tương đương (Equivalence Partitioning), Phân tích giá trị biên (Boundary Value Analysis).
-- **Công cụ:** Backend dùng **Jest**, Frontend dùng **Vitest** (6 files, 19 cases) kết hợp **Node `--test`** (2 files, 7 cases).
+- **Công cụ:** Backend dùng **Jest**, Frontend dùng **Vitest** (6 files, 19 cases) kết hợp **Node `--test`** (3 files, 9 cases: `auth-cart.test.js`, `storefront-pos.test.js`, `variants.test.js`).
 
 ### 3.2. Mức độ 2: Integration Testing (Kiểm thử Tích hợp)
 - **Đối tượng:** Sự tương tác giữa Express Router ➔ Middleware ➔ Controller ➔ Service ➔ MongoDB Model.
@@ -123,17 +123,17 @@ flowchart TD
 
 ## 4. PHÂN ĐỊNH RANH GIỚI: AUTOMATED TESTING VS MANUAL TESTING
 
-Dự án đạt tỷ lệ thực tế **96,61% Tự động hóa (370/383 cases) / 3,39% Kiểm thử Thủ công (13/383 cases)** nhằm tối ưu hóa nguồn lực và độ tin cậy trên CI/CD:
+Dự án đạt tỷ lệ thực tế **96,62% Tự động hóa (372/385 cases) / 3,38% Kiểm thử Thủ công (13/385 cases)** nhằm tối ưu hóa nguồn lực và độ tin cậy trên CI/CD:
 
 ```
 ┌────────────────────────────────────────────────────────────────────────┐
-│              TỔNG SỐ TEST CASES TOÀN HỆ THỐNG (383 CASES)             │
+│              TỔNG SỐ TEST CASES TOÀN HỆ THỐNG (385 CASES)             │
 ├────────────────────────────────────────┬───────────────────────────────┤
-│   AUTOMATED TESTING (370 Cases - 96,6%)│ MANUAL TESTING (13 Cases - 3%)│
+│   AUTOMATED TESTING (372 Cases - 96,6%)│ MANUAL TESTING (13 Cases - 3%)│
 ├────────────────────────────────────────┼───────────────────────────────┤
 │ • Backend Jest: 46 suites / 328 cases  │ • Mô phỏng USB HID Barcode    │
 │ • Frontend Vitest: 6 files / 19 cases  │   (PosBarcodeBar + phím F2)   │
-│ • Frontend Node --test: 2 files / 7    │ • Print Preview hóa đơn K80 & │
+│ • Frontend Node --test: 3 files / 9    │ • Print Preview hóa đơn K80 & │
 │ • Playwright E2E: 5 specs / 12 cases   │   phiếu bàn giao ca POS       │
 │ • Autocannon Perf: 4 APIs (< 200ms)    │ • VNPay Sandbox (00 & 24) &   │
 │ • k6 Load Test (2 scenarios Staging)   │   VietQR tại quầy POS         │
@@ -371,7 +371,7 @@ stateDiagram-v2
 
 ## 10. KẾT LUẬN & HƯỚNG DẪN THỰC THI
 
-Kế hoạch kiểm thử này đã được triển khai và nghiệm thu thực tế với tỷ lệ **96,61% Tự động (370 cases) / 3,39% Thủ công (13 cases)**, bảo đảm:
-1. Đạt điểm tối đa **Mức 5 (4.5 - 5.0 / 5 điểm)** tại tiêu chí **TC2.5 (Kiểm thử phần mềm)** với 5 tầng kiểm thử, **81,79% Lines Coverage** Backend và **0 defect Critical/Blocker/Major** còn tồn.
-2. Pipeline CI/CD 6 chặng (`.github/workflows/ci.yml`) tự động chạy **370 test cases** (Jest + Vitest + Node `--test` + Playwright + Autocannon) cùng Gitleaks, Trivy và Docker build/deploy mỗi khi có commit/PR mới.
+Kế hoạch kiểm thử này đã được triển khai và nghiệm thu thực tế với tỷ lệ **96,62% Tự động (372 cases) / 3,38% Thủ công (13 cases)**, bảo đảm:
+1. Đạt điểm tối đa **Mức 5 (4.5 - 5.0 / 5 điểm)** tại tiêu chí **TC2.5 (Kiểm thử phần mềm)** với 5 tầng kiểm thử, **81,79% Lines Coverage** Backend và **0 defect mở ở mọi mức độ** (Critical/Blocker/Major/Minor).
+2. Pipeline CI/CD 6 chặng (`.github/workflows/ci.yml`) tự động chạy **372 test cases** (Jest + Vitest + Node `--test` + Playwright + Autocannon) cùng strict ESLint (0 errors), Gitleaks, Trivy và Docker build/deploy mỗi khi có commit/PR mới.
 3. Bộ hồ sơ minh chứng lưu trữ đầy đủ tại `docs/minh_chung/` và `docs/Báo cáo cuối cùng/Chương 6 Kiểm thử phần mềm/`.

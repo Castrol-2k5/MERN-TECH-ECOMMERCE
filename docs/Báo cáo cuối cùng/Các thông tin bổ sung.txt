@@ -1,0 +1,5 @@
+Source code: https://github.com/Castrol-2k5/MERN-TECH-ECOMMERCE.git
+Data Database: chạy lệnh npm run seed
+Link deploy: https://mern-tech-ecommerce.vercel.app/
+Hướng dẫn setup: Phụ Lục K trong báo cáo
+Dữ lieu AI: Phụ lục B trong báo cáo

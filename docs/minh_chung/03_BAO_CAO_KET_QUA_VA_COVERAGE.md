@@ -1,6 +1,6 @@
 # MỤC 3: BÁO CÁO KẾT QUẢ KIỂM THỬ, ĐỘ PHỦ MÃ NGUỒN & HIỆU NĂNG
 > **Phục vụ tiêu chí Rubric:** TC2.5 (Mức 5 – Xuất sắc), TC2.4 (Chất lượng mã nguồn) & TC2.6 (CI/CD)  
-> **Ngày ghi nhận số liệu thực tế:** 21/12/2026 (Đồng bộ Chương 6 – Kiểm thử phần mềm)
+> **Ngày ghi nhận số liệu thực tế:** 25/12/2026 (Đồng bộ Chương 6, Phụ lục F & mã nguồn hiện tại)
 
 ---
 
@@ -9,11 +9,11 @@
 | Tầng kiểm thử | Công cụ | Phạm vi thực thi | Kết quả chạy thực tế | Đánh giá Rubric (TC2.5 Mức 5) |
 | :--- | :--- | :--- | :--- | :--- |
 | **1. Backend Unit & Integration/API** | Jest + Supertest + `mongodb-memory-server` | 5 Unit suites + 41 Integration suites | **46/46 suites PASS — 328/328 tests PASS (100%)** | ✅ Đạt (100% pass ở lần chạy cuối) |
-| **2. Frontend Unit & Component** | Vitest + React Testing Library + `node --test` | 6 files Vitest (19 cases) + 2 files Node test (7 cases) | **8/8 files PASS — 26/26 tests PASS (100%)** | ✅ Đạt |
+| **2. Frontend Unit & Component** | Vitest + React Testing Library + `node --test` | 6 files Vitest (19 cases) + 3 files Node test (9 cases: `auth-cart`, `storefront-pos`, `variants`) | **9/9 files PASS — 28/28 tests PASS (100%)** | ✅ Đạt |
 | **3. End-to-End (E2E UI)** | Playwright (Chromium) + `startDemo.js` + Vite | 5 spec files (`auth-rbac`, `warranty-lookup`, `storefront-checkout`, `pos-flow`, `operations-workflows` — phủ đủ 6 Sơ đồ Chương 4) | **12/12 tests PASS (100%)** trong 28,3s | ✅ Đạt |
-| **4. Performance & Static Analysis** | Autocannon + k6 + ESLint + Vite Build + `npm audit` + Gitleaks | 4 API endpoints trọng tâm (20 connections, 5s/endpoint); kiểm tra lint & build | **4/4 endpoints PASS**, avg **1,72–51,79 ms** (< 200 ms), **0 lỗi**; Vite build **1,33s** | ✅ Đạt KPI NFR (`T_avg < 200ms`) |
+| **4. Performance & Static Analysis** | Autocannon + k6 + ESLint + Vite Build + `npm audit` + Gitleaks | 4 API endpoints trọng tâm (20 connections, 5s/endpoint); strict ESLint Server & Client | **4/4 endpoints PASS**, avg **1,72–51,79 ms** (< 200 ms), **0 lỗi lint**; Vite build **932ms** | ✅ Đạt KPI NFR (`T_avg < 200ms`) |
 | **5. Kiểm thử Thủ công (Manual OAT / UI)** | Chrome DevTools, Print Preview K80, VNPay Sandbox, HID Simulator | 13 ca thủ công (`MAN-01` → `MAN-13`) kèm ảnh minh chứng `man01.png`–`man12.png`, `man14.png` | **13/13 ca PASS (100%)** | ✅ Đạt |
-| **TỔNG HỢP TOÀN DỰ ÁN** | **5 tầng kiểm thử** | **383 test cases** (328 Jest + 19 Vitest + 7 Node + 12 Playwright + 4 Autocannon + 13 Manual) | **370/383 tự động (96,61%) — 100% PASS** | ✅ Vượt chuẩn Mức 5 (≥ 70%) |
+| **TỔNG HỢP TOÀN DỰ ÁN** | **5 tầng kiểm thử** | **385 test cases** (328 Jest + 19 Vitest + 9 Node + 12 Playwright + 4 Autocannon + 13 Manual) | **372/385 tự động (96,62%) — 100% PASS** | ✅ Vượt chuẩn Mức 5 (≥ 70%) |
 
 ---
 
