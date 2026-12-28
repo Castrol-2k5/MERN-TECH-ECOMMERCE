@@ -1,6 +1,7 @@
 import { useState } from 'react';
-import { ShieldAlert, Wrench, RotateCcw, MessageSquareWarning, X, Send } from 'lucide-react';
+import { Wrench, RotateCcw, MessageSquareWarning, Send } from 'lucide-react';
 import complaintService from '../services/complaintService.js';
+import Modal from '../../../components/common/Modal.jsx';
 
 const REQUEST_TYPE_OPTIONS = [
   {
@@ -69,29 +70,15 @@ export const CustomerSupportModal = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/60 backdrop-blur-xs">
-      <div className="bg-white rounded-3xl shadow-2xl border border-slate-200 w-full max-w-lg p-6 space-y-5">
-        <div className="flex items-center justify-between pb-3 border-b border-slate-100">
-          <div className="flex items-center gap-2">
-            <ShieldAlert className="w-5 h-5 text-blue-600" />
-            <div>
-              <h3 className="font-black text-slate-900 text-sm sm:text-base">
-                Gửi Yêu cầu Bảo hành / Hỗ trợ Trực tuyến
-              </h3>
-              {deviceName && (
-                <p className="text-[11px] text-slate-500 mt-0.5 line-clamp-1">{deviceName}</p>
-              )}
-            </div>
-          </div>
-          <button
-            type="button"
-            onClick={onClose}
-            className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 cursor-pointer"
-          >
-            <X className="w-4 h-4" />
-          </button>
-        </div>
-
+    <Modal
+      isOpen={open}
+      onClose={onClose}
+      theme="light"
+      size="md"
+      title="Gửi Yêu cầu Bảo hành / Hỗ trợ Trực tuyến"
+      subtitle={deviceName || undefined}
+    >
+      <div className="space-y-4">
         {error && (
           <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-semibold">
             {error}
@@ -117,12 +104,12 @@ export const CustomerSupportModal = ({
                     }`}
                   >
                     <Icon className={`w-4 h-4 ${active ? 'text-blue-600' : 'text-slate-400'}`} />
-                    <span className="font-bold text-[11px] leading-tight">{opt.label}</span>
+                    <span className="font-bold text-xs leading-tight">{opt.label}</span>
                   </button>
                 );
               })}
             </div>
-            <p className="text-[11px] text-slate-500 mt-1.5">
+            <p className="text-xs text-slate-500 mt-1.5">
               {REQUEST_TYPE_OPTIONS.find((o) => o.value === requestType)?.hint}
             </p>
           </div>
@@ -184,7 +171,7 @@ export const CustomerSupportModal = ({
           </div>
         </form>
       </div>
-    </div>
+    </Modal>
   );
 };
 

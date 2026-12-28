@@ -7,6 +7,10 @@ export class PromotionController {
     sendSuccess(res, { data: { campaigns: await PromotionService.activeCampaigns() } })
   );
 
+  static listPosOffers = catchAsync(async (req, res) =>
+    sendSuccess(res, { data: { offers: await PromotionService.activePosOffers(req.query.branchId, req.user) } })
+  );
+
   static quote = catchAsync(async (req, res) => {
     const quote = await PromotionService.quoteCart(req.body, req.user);
     return sendSuccess(res, { data: { quote } });

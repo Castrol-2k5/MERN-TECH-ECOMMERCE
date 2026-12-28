@@ -18,6 +18,7 @@ import {
   ChevronRight
 } from 'lucide-react';
 import { orderService } from '../../features/orders/services/orderService.js';
+import StatusBadge from '../../components/common/StatusBadge.jsx';
 
 const ORDER_STEPS = [
   { key: 'PENDING', label: 'Tiếp nhận đơn', desc: 'Đã nhận yêu cầu đặt hàng' },
@@ -137,7 +138,7 @@ export const OrderTrackingPage = () => {
   return (
     <div className="max-w-5xl mx-auto px-4 md:px-8 py-10 space-y-8">
       {/* Breadcrumb Navigation */}
-      <nav className="text-xs text-slate-400 flex items-center gap-1.5">
+      <nav className="text-xs text-slate-500 flex items-center gap-1.5">
         <Link to="/" className="hover:text-blue-600 transition-colors">
           Trang chủ
         </Link>
@@ -146,7 +147,7 @@ export const OrderTrackingPage = () => {
       </nav>
 
       {/* Header Banner */}
-      <div className="bg-gradient-to-br from-slate-900 via-slate-800 to-blue-950 rounded-3xl p-8 sm:p-10 text-white shadow-xl flex flex-col md:flex-row items-center justify-between gap-6 relative overflow-hidden">
+      <div className="bg-gradient-to-br from-slate-950 via-slate-900 to-blue-950 rounded-3xl p-8 sm:p-10 text-white shadow-xl flex flex-col md:flex-row items-center justify-between gap-6 relative overflow-hidden">
         <div className="space-y-3 max-w-xl z-10 text-center md:text-left">
           <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-blue-500/20 text-blue-300 border border-blue-400/30">
             <Package className="w-3.5 h-3.5" />
@@ -243,45 +244,27 @@ export const OrderTrackingPage = () => {
                 <h2 className="text-xl sm:text-2xl font-black text-slate-900 font-mono tracking-tight">
                   {order.orderCode}
                 </h2>
-                <span
-                  className={`px-3 py-1 rounded-full text-xs font-bold uppercase tracking-wider ${
-                    order.orderStatus === 'COMPLETED'
-                      ? 'bg-emerald-100 text-emerald-800'
-                      : order.orderStatus === 'CANCELLED'
-                        ? 'bg-rose-100 text-rose-800'
-                        : 'bg-blue-100 text-blue-800'
-                  }`}
-                >
-                  {order.orderStatus === 'PENDING' && 'Tiếp nhận đơn'}
-                  {order.orderStatus === 'PROCESSING' && 'Đang chuẩn bị hàng'}
-                  {order.orderStatus === 'READY_FOR_SHIPPING' && 'Sẵn sàng giao / nhận'}
-                  {order.orderStatus === 'READY_FOR_PICKUP' && 'Sẵn sàng nhận tại cửa hàng'}
-                  {order.orderStatus === 'SHIPPING' && 'Đang vận chuyển'}
-                  {order.orderStatus === 'COMPLETED' && 'Đã hoàn tất'}
-                  {order.orderStatus === 'PARTIALLY_RETURNED' && 'Đã trả một phần'}
-                  {order.orderStatus === 'RETURNED' && 'Đã hoàn trả hàng'}
-                  {order.orderStatus === 'CANCELLED' && 'Đã hủy đơn'}
-                </span>
-                <span className="px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-slate-100 text-slate-700">
+                <StatusBadge domain="order" status={order.orderStatus} theme="light" />
+                <span className="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-slate-100 text-slate-700 whitespace-nowrap">
                   {isClickAndCollect ? 'Nhận tại cửa hàng' : 'Giao hàng tận nơi'}
                 </span>
               </div>
-              <p className="text-xs text-slate-400 mt-1 flex items-center gap-1.5">
+              <p className="text-xs text-slate-500 mt-1 flex items-center gap-1.5 tabular-nums">
                 <Calendar className="w-3.5 h-3.5" />
                 <span>Thời gian đặt: {formatDate(order.createdAt)}</span>
               </p>
             </div>
 
             <div className="text-left sm:text-right">
-              <span className="text-xs text-slate-400 block font-medium">Tổng giá trị đơn hàng</span>
-              <span className="text-2xl font-black text-blue-600">{formatPrice(order.totalAmount)}</span>
+              <span className="text-xs text-slate-500 block font-medium">Tổng giá trị đơn hàng</span>
+              <span className="text-2xl font-black text-blue-600 tabular-nums">{formatPrice(order.totalAmount)}</span>
             </div>
           </div>
 
           {/* Stepper Progress Bar */}
           {order.orderStatus !== 'CANCELLED' ? (
             <div className="space-y-4">
-              <h3 className="text-xs font-bold uppercase tracking-wider text-slate-400">
+              <h3 className="text-xs font-bold uppercase tracking-wider text-slate-500">
                 Tiến độ xử lý đơn hàng
               </h3>
               <div className="grid grid-cols-1 sm:grid-cols-5 gap-3">
@@ -295,16 +278,16 @@ export const OrderTrackingPage = () => {
                           ? 'bg-emerald-50/60 border-emerald-200 text-emerald-900'
                           : status === 'current'
                             ? 'bg-blue-50/80 border-blue-400 text-blue-900 ring-2 ring-blue-500/20'
-                            : 'bg-slate-50 border-slate-200 text-slate-400'
+                            : 'bg-slate-50 border-slate-200 text-slate-500'
                       }`}
                     >
                       <div className="flex items-center gap-2 mb-1.5">
                         <div
-                          className={`w-6 h-6 rounded-full flex items-center justify-center text-xs font-bold ${
+                          className={`w-6 h-6 rounded-full flex items-center justify-center text-xs font-bold tabular-nums shrink-0 ${
                             status === 'completed'
                               ? 'bg-emerald-600 text-white'
                               : status === 'current'
-                                ? 'bg-blue-600 text-white animate-pulse'
+                                ? 'bg-blue-600 text-white ring-4 ring-blue-100'
                                 : 'bg-slate-200 text-slate-500'
                           }`}
                         >
@@ -312,7 +295,7 @@ export const OrderTrackingPage = () => {
                         </div>
                         <span className="text-xs font-bold leading-tight truncate">{step.label}</span>
                       </div>
-                      <p className="text-[11px] leading-relaxed line-clamp-2">{step.desc}</p>
+                      <p className="text-xs leading-relaxed line-clamp-2">{step.desc}</p>
                     </div>
                   );
                 })}
@@ -323,7 +306,7 @@ export const OrderTrackingPage = () => {
               <AlertCircle className="w-5 h-5 shrink-0 text-rose-600" />
               <div>
                 <p className="font-bold">Đơn hàng này đã bị hủy</p>
-                <p className="text-rose-600 text-[11px]">
+                <p className="text-rose-700 text-xs">
                   Vui lòng liên hệ tổng đài 1800 6868 nếu quý khách cần hỗ trợ thêm thông tin.
                 </p>
               </div>
@@ -352,7 +335,7 @@ export const OrderTrackingPage = () => {
           <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
             {/* Customer & Shipping info */}
             <div className="p-5 rounded-2xl bg-slate-50 border border-slate-200 space-y-3 text-xs">
-              <h4 className="font-bold text-slate-900 uppercase text-[11px] tracking-wider flex items-center gap-2">
+              <h4 className="font-bold text-slate-900 uppercase text-xs tracking-wider flex items-center gap-2">
                 <MapPin className="w-4 h-4 text-blue-600" />
                 <span>Thông tin nhận hàng</span>
               </h4>
@@ -360,7 +343,7 @@ export const OrderTrackingPage = () => {
                 <p>
                   <strong className="text-slate-900">Người nhận:</strong> {order.customerInfo?.fullName}
                 </p>
-                <p>
+                <p className="tabular-nums">
                   <strong className="text-slate-900">Số điện thoại:</strong> {order.customerInfo?.phone}
                 </p>
                 <p>
@@ -371,7 +354,7 @@ export const OrderTrackingPage = () => {
 
             {/* Branch and Payment info */}
             <div className="p-5 rounded-2xl bg-slate-50 border border-slate-200 space-y-3 text-xs">
-              <h4 className="font-bold text-slate-900 uppercase text-[11px] tracking-wider flex items-center gap-2">
+              <h4 className="font-bold text-slate-900 uppercase text-xs tracking-wider flex items-center gap-2">
                 <Store className="w-4 h-4 text-blue-600" />
                 <span>Chi nhánh & Thanh toán</span>
               </h4>
@@ -411,7 +394,7 @@ export const OrderTrackingPage = () => {
 
           {/* Purchased Items Table */}
           <div className="space-y-3">
-            <h4 className="text-xs font-bold uppercase tracking-wider text-slate-400">
+            <h4 className="text-xs font-bold uppercase tracking-wider text-slate-500 tabular-nums">
               Chi tiết sản phẩm ({order.items?.length || 0})
             </h4>
             <div className="border border-slate-200 rounded-2xl overflow-hidden divide-y divide-slate-100">
@@ -421,12 +404,12 @@ export const OrderTrackingPage = () => {
                   <div key={idx} className="p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4 text-xs">
                     <div className="space-y-1.5 flex-1">
                       <p className="font-bold text-slate-900 text-sm">{it.productName}</p>
-                      <p className="text-slate-400 font-mono text-[11px]">SKU: {it.sku}</p>
+                      <p className="text-slate-500 font-mono text-xs">SKU: {it.sku}</p>
 
                       {/* Display Assigned Serial / IMEI for Guest & Logged-in Customer */}
                       {serials.length > 0 ? (
                         <div className="pt-1 flex flex-wrap items-center gap-2">
-                          <span className="text-[11px] font-semibold text-slate-600">
+                          <span className="text-xs font-semibold text-slate-600">
                             Mã Serial / IMEI máy của bạn:
                           </span>
                           {serials.map((sn) => (
@@ -434,11 +417,11 @@ export const OrderTrackingPage = () => {
                               key={sn}
                               to={`/warranty-check?serial=${encodeURIComponent(sn)}`}
                               title="Bấm để kiểm tra bảo hành điện tử chính hãng"
-                              className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-emerald-50 hover:bg-emerald-100 border border-emerald-300 font-mono font-bold text-emerald-700 text-xs transition-colors shadow-2xs"
+                              className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-emerald-50 hover:bg-emerald-100 border border-emerald-300 font-mono font-bold text-emerald-700 text-xs whitespace-nowrap transition-colors shadow-2xs"
                             >
                               <ShieldCheck className="w-3.5 h-3.5 text-emerald-600" />
                               <span>{sn}</span>
-                              <span className="text-[10px] text-emerald-600 font-sans font-normal ml-0.5 underline">
+                              <span className="text-xs text-emerald-700 font-sans font-normal ml-0.5 underline">
                                 Tra cứu bảo hành ➔
                               </span>
                             </Link>
@@ -446,13 +429,13 @@ export const OrderTrackingPage = () => {
                         </div>
                       ) : (
                         order.orderStatus === 'PROCESSING' && (
-                          <p className="text-[11px] text-amber-600 italic">
+                          <p className="text-xs text-amber-700 italic">
                             * Nhân viên chi nhánh đang kiểm tra máy và đóng gói xuất Serial.
                           </p>
                         )
                       )}
                     </div>
-                    <div className="text-left sm:text-right shrink-0">
+                    <div className="text-left sm:text-right shrink-0 tabular-nums">
                       <p className="font-bold text-slate-900">
                         {it.quantity} x {formatPrice(it.unitPrice)}
                       </p>

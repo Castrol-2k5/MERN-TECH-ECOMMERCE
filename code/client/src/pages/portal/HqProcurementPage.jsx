@@ -9,7 +9,13 @@ import { formatVND as formatVnd } from '../../utils/formatters.js';
 import { useState, useEffect, useCallback, useMemo } from 'react';
 import { useLocation } from 'react-router-dom';
 import * as XLSX from 'xlsx';
-import { Building, PackagePlus, Plus, X, RefreshCw, Truck, Trash2, Ban, AlertCircle, Search, Sparkles } from 'lucide-react';
+import { Building, PackagePlus, Plus, RefreshCw, Truck, Trash2, Ban, AlertCircle, Search, Sparkles } from 'lucide-react';
+import {
+  Button,
+  KpiCard,
+  Modal,
+  PageHeader
+} from '../../components/common/index.js';
 import { procurementService } from '../../features/procurement/services/procurementService.js';
 import { productService } from '../../features/products/services/productService.js';
 import { branchService } from '../../features/branches/services/branchService.js';
@@ -689,66 +695,75 @@ export const HqProcurementPage = () => {
       )}
 
       {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div>
-          <div className="flex items-center gap-2 text-xs font-bold text-cyan-400 uppercase tracking-wider mb-1">
-            <Truck className="w-4 h-4" />
-            <span>Nhập Hàng &amp; Công Nợ Kho Tổng</span>
-          </div>
-          <h1 className="text-2xl font-extrabold text-white">Kho Tổng &amp; Nhà Cung Cấp</h1>
-          <p className="text-xs text-slate-400 mt-1">
-            Quản lý nhà cung cấp, lập phiếu nhập hàng vào kho tổng, quét mã Serial nhập kho và theo dõi công nợ thanh toán.
-          </p>
-        </div>
-
-        <div className="flex items-center gap-2">
-          <button
-            type="button"
-            onClick={fetchAll}
-            className="p-2 bg-slate-800 hover:bg-slate-700 border border-slate-700 rounded-xl text-slate-200 cursor-pointer"
-            title="Làm mới"
-          >
-            <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
-          </button>
-          <button
-            type="button"
-            onClick={openCreateVendor}
-            className="px-3.5 py-2 bg-slate-800 hover:bg-slate-700 border border-slate-700 rounded-xl text-xs font-bold text-slate-100 flex items-center gap-1.5 cursor-pointer"
-          >
-            <Plus className="w-3.5 h-3.5 text-cyan-400" />
-            <span>Thêm nhà cung cấp</span>
-          </button>
-          <button
-            type="button"
-            onClick={openCreatePoModal}
-            className="px-3.5 py-2 bg-blue-600 hover:bg-blue-500 rounded-xl text-xs font-bold text-white flex items-center gap-1.5 cursor-pointer shadow-md shadow-blue-600/20"
-          >
-            <PackagePlus className="w-3.5 h-3.5" />
-            <span>Tạo Phiếu Nhập PO</span>
-          </button>
-        </div>
-      </div>
+      <PageHeader
+        title="Kho Tổng & Nhà Cung Cấp"
+        subtitle="Quản lý nhà cung cấp, lập phiếu nhập hàng vào kho tổng, quét mã Serial nhập kho và theo dõi công nợ thanh toán."
+        badge="Nhập Hàng & Công Nợ Kho Tổng"
+        badgeVariant="info"
+        actions={
+          <>
+            <Button
+              type="button"
+              variant="secondary"
+              theme="dark"
+              size="sm"
+              loading={loading}
+              leftIcon={RefreshCw}
+              onClick={fetchAll}
+              title="Làm mới"
+            >
+              Làm mới
+            </Button>
+            <Button
+              type="button"
+              variant="secondary"
+              theme="dark"
+              size="sm"
+              leftIcon={Plus}
+              onClick={openCreateVendor}
+            >
+              Thêm nhà cung cấp
+            </Button>
+            <Button
+              type="button"
+              variant="primary"
+              theme="dark"
+              size="sm"
+              leftIcon={PackagePlus}
+              onClick={openCreatePoModal}
+            >
+              Tạo Phiếu Nhập PO
+            </Button>
+          </>
+        }
+      />
 
       {/* KPIs */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        <div className={`bg-slate-900 border rounded-2xl p-4 ${dueOrOverduePoCount > 0 ? 'border-amber-500/40' : 'border-slate-800'}`}>
-          <div className="text-[11px] font-semibold text-amber-300 uppercase">PO quá hạn / sắp đến hạn thanh toán</div>
-          <div className={`text-2xl font-black mt-1 ${dueOrOverduePoCount > 0 ? 'text-amber-400' : 'text-white'}`}>
-            {dueOrOverduePoCount}
-          </div>
-        </div>
-        <div className="bg-slate-900 border border-rose-500/30 rounded-2xl p-4">
-          <div className="text-[11px] font-semibold text-rose-300 uppercase">Tổng công nợ phải trả nhà cung cấp</div>
-          <div className="text-2xl font-black text-rose-400 mt-1">{formatVnd(totalDebt)}</div>
-        </div>
-        <div className="bg-slate-900 border border-blue-500/30 rounded-2xl p-4">
-          <div className="text-[11px] font-semibold text-blue-300 uppercase">Phiếu PO chờ nhập kho</div>
-          <div className="text-2xl font-black text-blue-400 mt-1">{pendingPoCount}</div>
-        </div>
-        <div className="bg-slate-900 border border-slate-800 rounded-2xl p-4">
-          <div className="text-[11px] font-semibold text-emerald-300 uppercase">Tổng giá trị đã nhập HQ</div>
-          <div className="text-2xl font-black text-emerald-400 mt-1">{formatVnd(totalPurchasedValue)}</div>
-        </div>
+        <KpiCard
+          title="PO quá hạn / sắp đến hạn TT"
+          value={dueOrOverduePoCount}
+          icon={AlertCircle}
+          tone={dueOrOverduePoCount > 0 ? 'warning' : 'neutral'}
+        />
+        <KpiCard
+          title="Tổng công nợ phải trả NCC"
+          value={formatVnd(totalDebt)}
+          icon={Building}
+          tone="danger"
+        />
+        <KpiCard
+          title="Phiếu PO chờ nhập kho"
+          value={pendingPoCount}
+          icon={Truck}
+          tone="info"
+        />
+        <KpiCard
+          title="Tổng giá trị đã nhập HQ"
+          value={formatVnd(totalPurchasedValue)}
+          icon={PackagePlus}
+          tone="success"
+        />
       </div>
 
       {/* Tabs + PO Filter */}
@@ -882,265 +897,257 @@ export const HqProcurementPage = () => {
       />
 
       {/* Modal Create PO */}
-      {showPoModal && (
-        <div
-          onMouseDown={(e) => {
-            if (e.target === e.currentTarget) setShowPoModal(false);
-          }}
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-sm"
-        >
-          <div className="bg-slate-900 border border-slate-700 rounded-2xl w-full max-w-3xl p-5 space-y-4 max-h-[90vh] overflow-y-auto">
-            <div className="flex items-center justify-between border-b border-slate-800 pb-3">
-              <h3 className="font-bold text-sm text-white">Tạo Phiếu Nhập Mua Kho Tổng (PO)</h3>
-              <button type="button" onClick={() => setShowPoModal(false)} className="cursor-pointer">
-                <X className="w-4 h-4 text-slate-400" />
-              </button>
+      <Modal
+        isOpen={showPoModal}
+        onClose={() => setShowPoModal(false)}
+        title="Tạo Phiếu Nhập Mua Kho Tổng (PO)"
+        size="xl"
+        theme="dark"
+      >
+        <div className="space-y-4">
+          {modalError && (
+            <div className="p-3 rounded-xl bg-rose-950/80 border border-rose-500/50 text-rose-200 text-xs flex items-start gap-2">
+              <AlertCircle className="w-4 h-4 text-rose-400 shrink-0 mt-0.5" />
+              <span>{modalError}</span>
+            </div>
+          )}
+
+          <form onSubmit={handleCreatePo} className="space-y-3 text-xs">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label className="text-slate-300 block mb-1">Nhà cung cấp *</label>
+                <select
+                  required
+                  value={poForm.vendorId}
+                  onChange={(e) => setPoForm({ ...poForm, vendorId: e.target.value })}
+                  className="w-full px-3 py-1.5 bg-slate-950 border border-slate-700 rounded-lg"
+                >
+                  <option value="">-- Chọn Nhà cung cấp --</option>
+                  {vendors
+                    .filter((v) => v.isActive !== false)
+                    .map((v) => (
+                      <option key={v._id} value={v._id}>
+                        {v.vendorCode} - {v.name}
+                      </option>
+                    ))}
+                </select>
+              </div>
+              <div>
+                <label className="text-slate-300 block mb-1">Kho nhận hàng (HQ)</label>
+                <select
+                  value={poForm.warehouseBranchId}
+                  onChange={(e) => setPoForm({ ...poForm, warehouseBranchId: e.target.value })}
+                  className="w-full px-3 py-1.5 bg-slate-950 border border-slate-700 rounded-lg"
+                >
+                  <option value="">Tự động chọn Kho Tổng HQ</option>
+                  {warehouses.map((w) => (
+                    <option key={w._id} value={w._id}>
+                      {w.branchCode} - {w.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
             </div>
 
-            {modalError && (
-              <div className="p-3 rounded-xl bg-rose-950/80 border border-rose-500/50 text-rose-200 text-xs flex items-start gap-2">
-                <AlertCircle className="w-4 h-4 text-rose-400 shrink-0 mt-0.5" />
-                <span>{modalError}</span>
-              </div>
-            )}
-
-            <form onSubmit={handleCreatePo} className="space-y-3 text-xs">
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div>
-                  <label className="text-slate-300 block mb-1">Nhà cung cấp *</label>
+            <div className="space-y-2">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="font-bold text-slate-200">
+                  Mặt hàng đặt nhập ({products.length} sản phẩm khả dụng)
+                </span>
+                <div className="flex flex-wrap items-center gap-2">
                   <select
-                    required
-                    value={poForm.vendorId}
-                    onChange={(e) => setPoForm({ ...poForm, vendorId: e.target.value })}
-                    className="w-full px-3 py-1.5 bg-slate-950 border border-slate-700 rounded-lg"
+                    value={poCategoryFilter}
+                    onChange={(e) => setPoCategoryFilter(e.target.value)}
+                    className="px-2.5 py-1 bg-slate-950 border border-slate-700 rounded-lg text-xs text-slate-200 cursor-pointer"
                   >
-                    <option value="">-- Chọn Nhà cung cấp --</option>
-                    {vendors
-                      .filter((v) => v.isActive !== false)
-                      .map((v) => (
-                        <option key={v._id} value={v._id}>
-                          {v.vendorCode} - {v.name}
-                        </option>
-                      ))}
-                  </select>
-                </div>
-                <div>
-                  <label className="text-slate-300 block mb-1">Kho nhận hàng (HQ)</label>
-                  <select
-                    value={poForm.warehouseBranchId}
-                    onChange={(e) => setPoForm({ ...poForm, warehouseBranchId: e.target.value })}
-                    className="w-full px-3 py-1.5 bg-slate-950 border border-slate-700 rounded-lg"
-                  >
-                    <option value="">Tự động chọn Kho Tổng HQ</option>
-                    {warehouses.map((w) => (
-                      <option key={w._id} value={w._id}>
-                        {w.branchCode} - {w.name}
+                    <option value="ALL">Tất cả danh mục</option>
+                    {categories.map((c) => (
+                      <option key={c._id} value={c._id}>
+                        {c.parentId ? `↳ ${c.name}` : c.name}
                       </option>
                     ))}
                   </select>
+                  <div className="relative">
+                    <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-2" />
+                    <input
+                      value={productSearch}
+                      onChange={(e) => setProductSearch(e.target.value)}
+                      placeholder="Lọc nhanh SP / SKU..."
+                      className="pl-8 pr-2.5 py-1 bg-slate-950 border border-slate-700 rounded-lg text-xs w-40"
+                    />
+                  </div>
+                  <button
+                    type="button"
+                    onClick={handleLoadLowStockSuggestions}
+                    disabled={loadingLowStock}
+                    className="px-2.5 py-1 bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/35 rounded-lg text-amber-300 font-bold inline-flex items-center gap-1 cursor-pointer disabled:opacity-50"
+                    title="Nạp nhanh các SKU đang thiếu dưới định mức Min/Max"
+                  >
+                    <Sparkles className="w-3 h-3" />
+                    <span>{loadingLowStock ? 'Đang nạp...' : 'Nạp hàng sắp hết'}</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setPoForm({
+                        ...poForm,
+                        items: [...poForm.items, { productId: '', productSkuId: '', orderedQty: 5, unitCost: 0 }]
+                      })
+                    }
+                    className="px-2.5 py-1 bg-cyan-500/15 border border-cyan-500/30 rounded-lg text-cyan-300 font-bold cursor-pointer"
+                  >
+                    + Thêm dòng SKU
+                  </button>
                 </div>
               </div>
 
-              <div className="space-y-2">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <span className="font-bold text-slate-200">
-                    Mặt hàng đặt nhập ({products.length} sản phẩm khả dụng)
-                  </span>
-                  <div className="flex flex-wrap items-center gap-2">
-                    <select
-                      value={poCategoryFilter}
-                      onChange={(e) => setPoCategoryFilter(e.target.value)}
-                      className="px-2.5 py-1 bg-slate-950 border border-slate-700 rounded-lg text-[11px] text-slate-200 cursor-pointer"
-                    >
-                      <option value="ALL">Tất cả danh mục</option>
-                      {categories.map((c) => (
-                        <option key={c._id} value={c._id}>
-                          {c.parentId ? `↳ ${c.name}` : c.name}
-                        </option>
-                      ))}
-                    </select>
-                    <div className="relative">
-                      <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-2" />
+              {poForm.items.map((item, idx) => {
+                const selectedProd = products.find((p) => String(p._id) === String(item.productId));
+                const skus = selectedProd?.skus || [];
+                const dropdownProds = selectedProd && !filteredProducts.some((p) => p._id === selectedProd._id)
+                  ? [selectedProd, ...filteredProducts]
+                  : filteredProducts;
+
+                return (
+                  <div key={idx} className="grid grid-cols-12 gap-2 items-end bg-slate-950 p-2.5 rounded-xl border border-slate-800">
+                    <div className="col-span-4">
+                      <label className="text-xs text-slate-400 block mb-1">
+                        Sản phẩm{' '}
+                        {selectedProd && (
+                          <span className={selectedProd.isSerialManaged !== false ? 'text-cyan-400' : 'text-amber-300'}>
+                            ({selectedProd.isSerialManaged !== false ? 'Serial/IMEI' : 'Số lượng'})
+                          </span>
+                        )}
+                      </label>
+                      <select
+                        required
+                        value={item.productId}
+                        onChange={(e) => {
+                          const prodId = e.target.value;
+                          const p = products.find((x) => String(x._id) === String(prodId));
+                          const firstSku = p?.skus?.[0];
+                          const next = [...poForm.items];
+                          next[idx] = {
+                            ...next[idx],
+                            productId: prodId,
+                            productSkuId: firstSku?._id || '',
+                            unitCost: firstSku?.costPrice || 0
+                          };
+                          setPoForm({ ...poForm, items: next });
+                        }}
+                        className="w-full px-2 py-1.5 bg-slate-900 text-slate-100 border border-slate-700 rounded-lg"
+                      >
+                        <option value="" className="bg-slate-900 text-slate-300">-- Chọn sản phẩm --</option>
+                        {dropdownProds.map((p) => (
+                          <option key={p._id} value={p._id} className="bg-slate-900 text-slate-100">
+                            {p.brand ? `[${p.brand}] ` : ''}{p.name}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                    <div className="col-span-3">
+                      <label className="text-xs text-slate-400 block mb-1">SKU</label>
+                      <select
+                        required
+                        value={item.productSkuId}
+                        onChange={(e) => {
+                          const sId = e.target.value;
+                          const s = skus.find((x) => String(x._id) === String(sId));
+                          const next = [...poForm.items];
+                          next[idx] = {
+                            ...next[idx],
+                            productSkuId: sId,
+                            unitCost: s?.costPrice || next[idx].unitCost
+                          };
+                          setPoForm({ ...poForm, items: next });
+                        }}
+                        className="w-full px-2 py-1.5 bg-slate-900 text-slate-100 border border-slate-700 rounded-lg font-mono"
+                      >
+                        <option value="" className="bg-slate-900 text-slate-300">-- SKU --</option>
+                        {skus.map((s) => (
+                          <option key={s._id} value={s._id} className="bg-slate-900 text-slate-100">
+                            {s.sku || s.code}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                    <div className="col-span-2">
+                      <label className="text-xs text-slate-400 block mb-1">Số lượng</label>
                       <input
-                        value={productSearch}
-                        onChange={(e) => setProductSearch(e.target.value)}
-                        placeholder="Lọc nhanh SP / SKU..."
-                        className="pl-8 pr-2.5 py-1 bg-slate-950 border border-slate-700 rounded-lg text-[11px] w-40"
+                        type="number"
+                        min="1"
+                        required
+                        value={item.orderedQty}
+                        onChange={(e) => {
+                          const next = [...poForm.items];
+                          next[idx] = { ...next[idx], orderedQty: e.target.value };
+                          setPoForm({ ...poForm, items: next });
+                        }}
+                        className="w-full px-2 py-1.5 bg-slate-900 border border-slate-700 rounded-lg font-mono tabular-nums"
                       />
                     </div>
-                    <button
-                      type="button"
-                      onClick={handleLoadLowStockSuggestions}
-                      disabled={loadingLowStock}
-                      className="px-2.5 py-1 bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/35 rounded-lg text-amber-300 font-bold inline-flex items-center gap-1 cursor-pointer disabled:opacity-50"
-                      title="Nạp nhanh các SKU đang thiếu dưới định mức Min/Max"
-                    >
-                      <Sparkles className="w-3 h-3" />
-                      <span>{loadingLowStock ? 'Đang nạp...' : 'Nạp hàng sắp hết'}</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() =>
-                        setPoForm({
-                          ...poForm,
-                          items: [...poForm.items, { productId: '', productSkuId: '', orderedQty: 5, unitCost: 0 }]
-                        })
-                      }
-                      className="px-2.5 py-1 bg-cyan-500/15 border border-cyan-500/30 rounded-lg text-cyan-300 font-bold cursor-pointer"
-                    >
-                      + Thêm dòng SKU
-                    </button>
-                  </div>
-                </div>
-
-                {poForm.items.map((item, idx) => {
-                  const selectedProd = products.find((p) => String(p._id) === String(item.productId));
-                  const skus = selectedProd?.skus || [];
-                  const dropdownProds = selectedProd && !filteredProducts.some((p) => p._id === selectedProd._id)
-                    ? [selectedProd, ...filteredProducts]
-                    : filteredProducts;
-
-                  return (
-                    <div key={idx} className="grid grid-cols-12 gap-2 items-end bg-slate-950 p-2.5 rounded-xl border border-slate-800">
-                      <div className="col-span-4">
-                        <label className="text-[10px] text-slate-400 block mb-1">
-                          Sản phẩm{' '}
-                          {selectedProd && (
-                            <span className={selectedProd.isSerialManaged !== false ? 'text-cyan-400' : 'text-amber-300'}>
-                              ({selectedProd.isSerialManaged !== false ? 'Serial/IMEI' : 'Số lượng'})
-                            </span>
-                          )}
-                        </label>
-                        <select
-                          required
-                          value={item.productId}
-                          onChange={(e) => {
-                            const prodId = e.target.value;
-                            const p = products.find((x) => String(x._id) === String(prodId));
-                            const firstSku = p?.skus?.[0];
-                            const next = [...poForm.items];
-                            next[idx] = {
-                              ...next[idx],
-                              productId: prodId,
-                              productSkuId: firstSku?._id || '',
-                              unitCost: firstSku?.costPrice || 0
-                            };
-                            setPoForm({ ...poForm, items: next });
-                          }}
-                          className="w-full px-2 py-1.5 bg-slate-900 text-slate-100 border border-slate-700 rounded-lg"
-                        >
-                          <option value="" className="bg-slate-900 text-slate-300">-- Chọn sản phẩm --</option>
-                          {dropdownProds.map((p) => (
-                            <option key={p._id} value={p._id} className="bg-slate-900 text-slate-100">
-                              {p.brand ? `[${p.brand}] ` : ''}{p.name}
-                            </option>
-                          ))}
-                        </select>
-                      </div>
-                      <div className="col-span-3">
-                        <label className="text-[10px] text-slate-400 block mb-1">SKU</label>
-                        <select
-                          required
-                          value={item.productSkuId}
-                          onChange={(e) => {
-                            const sId = e.target.value;
-                            const s = skus.find((x) => String(x._id) === String(sId));
-                            const next = [...poForm.items];
-                            next[idx] = {
-                              ...next[idx],
-                              productSkuId: sId,
-                              unitCost: s?.costPrice || next[idx].unitCost
-                            };
-                            setPoForm({ ...poForm, items: next });
-                          }}
-                          className="w-full px-2 py-1.5 bg-slate-900 text-slate-100 border border-slate-700 rounded-lg font-mono"
-                        >
-                          <option value="" className="bg-slate-900 text-slate-300">-- SKU --</option>
-                          {skus.map((s) => (
-                            <option key={s._id} value={s._id} className="bg-slate-900 text-slate-100">
-                              {s.sku || s.code}
-                            </option>
-                          ))}
-                        </select>
-                      </div>
-                      <div className="col-span-2">
-                        <label className="text-[10px] text-slate-400 block mb-1">Số lượng</label>
-                        <input
-                          type="number"
-                          min="1"
-                          required
-                          value={item.orderedQty}
-                          onChange={(e) => {
-                            const next = [...poForm.items];
-                            next[idx] = { ...next[idx], orderedQty: e.target.value };
-                            setPoForm({ ...poForm, items: next });
-                          }}
-                          className="w-full px-2 py-1.5 bg-slate-900 border border-slate-700 rounded-lg font-mono"
-                        />
-                      </div>
-                      <div className="col-span-2">
-                        <label className="text-[10px] text-slate-400 block mb-1">Giá nhập (VND)</label>
-                        <MoneyInput
-                          min="0"
-                          step="1000"
-                          required
-                          value={item.unitCost}
-                          onValueChange={(raw) => {
-                            const next = [...poForm.items];
-                            next[idx] = { ...next[idx], unitCost: raw };
-                            setPoForm({ ...poForm, items: next });
-                          }}
-                          className="w-full px-2 py-1.5 bg-slate-900 border border-slate-700 rounded-lg font-mono text-amber-300"
-                        />
-                      </div>
-                      <div className="col-span-1 flex justify-end">
-                        {poForm.items.length > 1 && (
-                          <button
-                            type="button"
-                            onClick={() =>
-                              setPoForm({
-                                ...poForm,
-                                items: poForm.items.filter((_, i) => i !== idx)
-                              })
-                            }
-                            className="p-1.5 bg-rose-500/15 hover:bg-rose-500/30 text-rose-300 rounded-lg cursor-pointer"
-                            title="Xóa dòng"
-                          >
-                            <Trash2 className="w-3.5 h-3.5" />
-                          </button>
-                        )}
-                      </div>
+                    <div className="col-span-2">
+                      <label className="text-xs text-slate-400 block mb-1">Giá nhập (VND)</label>
+                      <MoneyInput
+                        min="0"
+                        step="1000"
+                        required
+                        value={item.unitCost}
+                        onValueChange={(raw) => {
+                          const next = [...poForm.items];
+                          next[idx] = { ...next[idx], unitCost: raw };
+                          setPoForm({ ...poForm, items: next });
+                        }}
+                        className="w-full px-2 py-1.5 bg-slate-900 border border-slate-700 rounded-lg font-mono text-amber-300"
+                      />
                     </div>
-                  );
-                })}
-              </div>
+                    <div className="col-span-1 flex justify-end">
+                      {poForm.items.length > 1 && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setPoForm({
+                              ...poForm,
+                              items: poForm.items.filter((_, i) => i !== idx)
+                            })
+                          }
+                          className="p-1.5 bg-rose-500/15 hover:bg-rose-500/30 text-rose-300 rounded-lg cursor-pointer"
+                          title="Xóa dòng"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
 
-              <div className="flex items-center justify-between bg-slate-950 border border-slate-800 rounded-xl px-3.5 py-2.5">
-                <span className="text-slate-400 font-semibold">Tổng giá trị phiếu nhập dự kiến:</span>
-                <span className="font-mono font-black text-sm text-cyan-300">{formatVnd(poEstimatedTotal)}</span>
-              </div>
+            <div className="flex items-center justify-between bg-slate-950 border border-slate-800 rounded-xl px-3.5 py-2.5 tabular-nums">
+              <span className="text-slate-400 font-semibold">Tổng giá trị phiếu nhập dự kiến:</span>
+              <span className="font-mono font-black text-sm text-cyan-300">{formatVnd(poEstimatedTotal)}</span>
+            </div>
 
-              <div>
-                <label className="text-slate-300 block mb-1">Ghi chú phiếu nhập</label>
-                <input
-                  value={poForm.notes}
-                  onChange={(e) => setPoForm({ ...poForm, notes: e.target.value })}
-                  className="w-full px-3 py-1.5 bg-slate-950 border border-slate-700 rounded-lg"
-                />
-              </div>
+            <div>
+              <label className="text-slate-300 block mb-1">Ghi chú phiếu nhập</label>
+              <input
+                value={poForm.notes}
+                onChange={(e) => setPoForm({ ...poForm, notes: e.target.value })}
+                className="w-full px-3 py-1.5 bg-slate-950 border border-slate-700 rounded-lg"
+              />
+            </div>
 
-              <div className="flex justify-end gap-2 pt-2">
-                <button type="button" onClick={() => setShowPoModal(false)} className="px-4 py-1.5 bg-slate-800 rounded-xl cursor-pointer">
-                  Hủy
-                </button>
-                <button type="submit" className="px-4 py-1.5 bg-blue-600 hover:bg-blue-500 text-white rounded-xl font-bold cursor-pointer">
-                  Tạo Phiếu Nhập PO
-                </button>
-              </div>
-            </form>
-          </div>
+            <div className="flex justify-end gap-2 pt-2">
+              <Button type="button" variant="secondary" theme="dark" size="sm" onClick={() => setShowPoModal(false)}>
+                Hủy
+              </Button>
+              <Button type="submit" variant="primary" theme="dark" size="sm">
+                Tạo Phiếu Nhập PO
+              </Button>
+            </div>
+          </form>
         </div>
-      )}
+      </Modal>
 
       {/* Modal Receive PO & Scan Serials */}
       <ReceivePurchaseModal
@@ -1175,44 +1182,34 @@ export const HqProcurementPage = () => {
         purchaseOrders={purchaseOrders}
       />
       {/* Modal Confirm Cancel PO */}
-      {confirmCancelPo && (
-        <div
-          onMouseDown={(e) => {
-            if (e.target === e.currentTarget) setConfirmCancelPo(null);
-          }}
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-sm"
-        >
-          <div className="bg-slate-900 border border-slate-700 rounded-2xl w-full max-w-md p-5 space-y-4 shadow-2xl">
+      <Modal
+        isOpen={Boolean(confirmCancelPo)}
+        onClose={() => setConfirmCancelPo(null)}
+        title="Xác nhận hủy phiếu nhập?"
+        size="sm"
+        theme="dark"
+      >
+        {confirmCancelPo && (
+          <div className="space-y-4">
             <div className="flex items-start gap-3">
-              <div className="p-2 rounded-xl bg-rose-500/15 border border-rose-500/30 text-rose-400">
+              <div className="p-2 rounded-xl bg-rose-500/15 border border-rose-500/30 text-rose-400 shrink-0">
                 <Ban className="w-5 h-5" />
               </div>
-              <div className="space-y-1">
-                <h3 className="font-bold text-sm text-white">Xác nhận hủy phiếu nhập?</h3>
-                <p className="text-xs text-slate-400 leading-relaxed">
-                  Bạn có chắc chắn muốn hủy phiếu nhập <strong className="text-cyan-300 font-mono">{confirmCancelPo.poCode}</strong> của nhà cung cấp <strong className="text-slate-200">{confirmCancelPo.vendorId?.name || '--'}</strong> không? Thao tác này không thể hoàn tác.
-                </p>
-              </div>
+              <p className="text-xs text-slate-300 leading-relaxed">
+                Bạn có chắc chắn muốn hủy phiếu nhập <strong className="text-cyan-300 font-mono">{confirmCancelPo.poCode}</strong> của nhà cung cấp <strong className="text-white">{confirmCancelPo.vendorId?.name || '--'}</strong> không? Thao tác này không thể hoàn tác.
+              </p>
             </div>
             <div className="flex justify-end gap-2 pt-2 border-t border-slate-800">
-              <button
-                type="button"
-                onClick={() => setConfirmCancelPo(null)}
-                className="px-4 py-1.5 bg-slate-800 hover:bg-slate-700 rounded-xl text-xs font-bold text-slate-200 cursor-pointer"
-              >
+              <Button type="button" variant="secondary" theme="dark" size="sm" onClick={() => setConfirmCancelPo(null)}>
                 Đóng
-              </button>
-              <button
-                type="button"
-                onClick={handleCancelPo}
-                className="px-4 py-1.5 bg-rose-600 hover:bg-rose-500 rounded-xl text-xs font-bold text-white cursor-pointer"
-              >
+              </Button>
+              <Button type="button" variant="danger" theme="dark" size="sm" onClick={handleCancelPo}>
                 Xác nhận hủy PO
-              </button>
+              </Button>
             </div>
           </div>
-        </div>
-      )}
+        )}
+      </Modal>
     </div>
   );
 };

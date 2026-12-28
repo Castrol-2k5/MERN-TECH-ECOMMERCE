@@ -12,7 +12,6 @@ import {
   Truck,
   CheckCircle2,
   Barcode,
-  X,
   AlertCircle,
   Loader2,
   Layers,
@@ -30,7 +29,16 @@ import axiosClient from '../../services/axiosClient.js';
 import inventoryService from '../../features/inventory/services/inventoryService.js';
 import { categoryService } from '../../features/categories/services/categoryService.js';
 import usePosAudio from '../../features/pos/hooks/usePosAudio.js';
-import DataTablePagination from '../../components/common/DataTablePagination';
+import {
+  Badge,
+  Button,
+  DataTablePagination,
+  EmptyState,
+  KpiCard,
+  Modal,
+  PageHeader,
+  StatusBadge
+} from '../../components/common/index.js';
 
 export const StockTransferPage = ({ embedded = false, externalBranchId = null }) => {
   const authUser = useSelector((state) => state.auth?.user);
@@ -709,49 +717,72 @@ export const StockTransferPage = ({ embedded = false, externalBranchId = null })
     branches.find((b) => String(b._id) === String(effectiveBranchFilter))?.name || '';
 
   return (
-    <div className={embedded ? 'space-y-5' : 'space-y-6 max-w-7xl mx-auto'}>
+    <div className={embedded ? 'space-y-5' : 'space-y-6'}>
       {/* Top Header */}
-      <div
-        className={`flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 ${
-          embedded ? '' : 'pb-4 border-b border-slate-800'
-        }`}
-      >
-        {!embedded ? (
-          <div>
-            <h1 className="text-xl sm:text-2xl font-black text-white flex items-center gap-2.5">
-              <ArrowLeftRight className="w-6 h-6 text-blue-500" />
-              <span>Điều Chuyển Tồn Kho Liên Chi Nhánh</span>
-            </h1>
-            <p className="text-xs text-slate-400 mt-1">
-              Quản lý luân chuyển hàng hóa giữa các chi nhánh, theo dõi trạng thái vận chuyển và xác nhận nhập kho
-            </p>
-          </div>
-        ) : (
+      {!embedded ? (
+        <PageHeader
+          title="Điều Chuyển Tồn Kho Liên Chi Nhánh"
+          subtitle="Quản lý luân chuyển hàng hóa giữa các chi nhánh, theo dõi trạng thái vận chuyển và xác nhận nhập kho."
+          badge="Luân chuyển đa chi nhánh"
+          badgeVariant="info"
+          actions={
+            authUser?.role !== 'STAFF' && (
+              <Button
+                type="button"
+                variant="primary"
+                theme="dark"
+                size="sm"
+                leftIcon={Plus}
+                onClick={() => {
+                  setIsCreateModalOpen(true);
+                  setCreateError('');
+                  setDraftItems([]);
+                  setSelectedCategoryPath([]);
+                  setSelectedProductId('');
+                  setSelectedSkuId('');
+                  setDraftQty(1);
+                  setDraftSerials([]);
+                  if (!isChainWideView && effectiveBranchFilter !== 'ALL') {
+                    setSourceBranchId(effectiveBranchFilter);
+                  }
+                }}
+              >
+                Tạo phiếu điều chuyển
+              </Button>
+            )
+          }
+        />
+      ) : (
+        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
           <p className="text-xs text-slate-400">
             Quản trị luân chuyển nhiều mặt hàng giữa các chi nhánh, theo dõi TRANSIT và kiểm đếm nhập kho
           </p>
-        )}
-
-        <button
-          onClick={() => {
-            setIsCreateModalOpen(true);
-            setCreateError('');
-            setDraftItems([]);
-            setSelectedCategoryPath([]);
-            setSelectedProductId('');
-            setSelectedSkuId('');
-            setDraftQty(1);
-            setDraftSerials([]);
-            if (!isChainWideView && effectiveBranchFilter !== 'ALL') {
-              setSourceBranchId(effectiveBranchFilter);
-            }
-          }}
-          className={`${authUser?.role === 'STAFF' ? 'hidden ' : ''}inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-xs font-bold transition-all shadow-lg shadow-blue-600/30 cursor-pointer`}
-        >
-          <Plus className="w-4 h-4" />
-          <span>TẠO PHIẾU ĐIỀU CHUYỂN</span>
-        </button>
-      </div>
+          {authUser?.role !== 'STAFF' && (
+            <Button
+              type="button"
+              variant="primary"
+              theme="dark"
+              size="sm"
+              leftIcon={Plus}
+              onClick={() => {
+                setIsCreateModalOpen(true);
+                setCreateError('');
+                setDraftItems([]);
+                setSelectedCategoryPath([]);
+                setSelectedProductId('');
+                setSelectedSkuId('');
+                setDraftQty(1);
+                setDraftSerials([]);
+                if (!isChainWideView && effectiveBranchFilter !== 'ALL') {
+                  setSourceBranchId(effectiveBranchFilter);
+                }
+              }}
+            >
+              Tạo phiếu điều chuyển
+            </Button>
+          )}
+        </div>
+      )}
 
       {successMsg && (
         <div className="p-4 rounded-2xl bg-emerald-950/60 border border-emerald-500/50 text-emerald-300 text-xs flex items-center gap-3 animate-fade-in">
@@ -768,38 +799,31 @@ export const StockTransferPage = ({ embedded = false, externalBranchId = null })
       )}
 
       {/* KPI Cards */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-        <div className="bg-slate-900/90 border border-slate-800 rounded-2xl p-5 shadow-xs">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-bold uppercase text-slate-400">Tổng phiếu</span>
-            <Layers className="w-4 h-4 text-slate-500" />
-          </div>
-          <p className="text-2xl font-black text-white mt-2">{totalCount}</p>
-        </div>
-
-        <div className="bg-slate-900/90 border border-cyan-500/30 rounded-2xl p-5 shadow-xs">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-bold uppercase text-cyan-400">Chờ soạn &amp; quét xuất</span>
-            <Clock className="w-4 h-4 text-cyan-400" />
-          </div>
-          <p className="text-2xl font-black text-cyan-300 mt-2">{pendingPickCount}</p>
-        </div>
-
-        <div className="bg-slate-900/90 border border-slate-800 rounded-2xl p-5 shadow-xs">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-bold uppercase text-amber-400">Đang vận chuyển</span>
-            <Truck className="w-4 h-4 text-amber-400" />
-          </div>
-          <p className="text-2xl font-black text-amber-300 mt-2">{inTransitCount}</p>
-        </div>
-
-        <div className="bg-slate-900/90 border border-slate-800 rounded-2xl p-5 shadow-xs">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-bold uppercase text-emerald-400">Đã nhập kho</span>
-            <CheckCircle2 className="w-4 h-4 text-emerald-400" />
-          </div>
-          <p className="text-2xl font-black text-emerald-300 mt-2">{completedCount}</p>
-        </div>
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        <KpiCard
+          title="Tổng phiếu"
+          value={totalCount}
+          icon={Layers}
+          tone="neutral"
+        />
+        <KpiCard
+          title="Chờ soạn & quét xuất"
+          value={pendingPickCount}
+          icon={Clock}
+          tone="info"
+        />
+        <KpiCard
+          title="Đang vận chuyển"
+          value={inTransitCount}
+          icon={Truck}
+          tone="warning"
+        />
+        <KpiCard
+          title="Đã nhập kho"
+          value={completedCount}
+          icon={CheckCircle2}
+          tone="success"
+        />
       </div>
 
       {/* Tabs & Search / Status Filters */}
@@ -909,30 +933,35 @@ export const StockTransferPage = ({ embedded = false, externalBranchId = null })
       </div>
 
       {/* Transfers List Table */}
-      <div className="bg-slate-900/70 border border-slate-800 rounded-2xl overflow-hidden">
+      <div className="bg-slate-900/80 border border-slate-800 rounded-2xl overflow-hidden shadow-xs">
         {loading ? (
           <div className="p-12 text-center text-slate-400 text-xs flex flex-col items-center gap-2">
             <Loader2 className="w-6 h-6 animate-spin text-blue-500" />
             <span>Đang tải danh sách điều chuyển...</span>
           </div>
         ) : filteredTransfers.length === 0 ? (
-          <div className="p-12 text-center text-slate-500 text-xs">
-            Không có phiếu điều chuyển nào trong mục này.
+          <div className="p-4">
+            <EmptyState
+              icon={ArrowLeftRight}
+              title="Không có phiếu điều chuyển"
+              description="Chưa có phiếu điều chuyển nào phù hợp với tab và bộ lọc hiện tại."
+              theme="dark"
+            />
           </div>
         ) : (
           <>
-            <div className="overflow-x-auto">
-              <table className="w-full text-left text-xs text-slate-300">
-                <thead className="bg-slate-950/90 text-slate-400 uppercase tracking-wider text-[11px] font-bold border-b border-slate-800">
+            <div className="overflow-x-auto scrollbar-thin">
+              <table className="w-full border-separate border-spacing-0 text-left text-xs text-slate-300">
+                <thead className="sticky top-0 z-10 bg-slate-950/95 backdrop-blur-sm text-slate-400 uppercase tracking-wider text-xs font-bold">
                   <tr>
-                    <th className="py-3 px-4">Mã phiếu</th>
-                    <th className="py-3 px-4">Chi nhánh xuất</th>
-                    <th className="py-3 px-4">Chi nhánh nhận</th>
-                    <th className="py-3 px-4">Sản phẩm &amp; SKU</th>
-                    <th className="py-3 px-4 text-center">Số lượng</th>
-                    <th className="py-3 px-4">Trạng thái</th>
-                    <th className="py-3 px-4">Ngày tạo</th>
-                    <th className="py-3 px-4 text-right">Thao tác</th>
+                    <th className="border-b border-slate-800 py-3.5 px-4 whitespace-nowrap">Mã phiếu</th>
+                    <th className="border-b border-slate-800 py-3.5 px-4 whitespace-nowrap">Chi nhánh xuất</th>
+                    <th className="border-b border-slate-800 py-3.5 px-4 whitespace-nowrap">Chi nhánh nhận</th>
+                    <th className="border-b border-slate-800 py-3.5 px-4 whitespace-nowrap">Sản phẩm &amp; SKU</th>
+                    <th className="border-b border-slate-800 py-3.5 px-4 text-center whitespace-nowrap">Số lượng</th>
+                    <th className="border-b border-slate-800 py-3.5 px-4 whitespace-nowrap">Trạng thái</th>
+                    <th className="border-b border-slate-800 py-3.5 px-4 whitespace-nowrap">Ngày tạo</th>
+                    <th className="border-b border-slate-800 py-3.5 px-4 text-right whitespace-nowrap">Thao tác</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-800/60 font-medium">
@@ -976,7 +1005,7 @@ export const StockTransferPage = ({ embedded = false, externalBranchId = null })
                             isExpanded ? 'bg-slate-800/35' : ''
                           }`}
                         >
-                          <td className="py-3.5 px-4 font-mono font-bold text-blue-400">
+                          <td className="py-3.5 px-4 font-mono font-bold text-blue-400 whitespace-nowrap">
                             <div className="flex items-center gap-2">
                               {isExpanded ? (
                                 <ChevronDown className="w-4 h-4 text-slate-400 shrink-0" />
@@ -986,128 +1015,123 @@ export const StockTransferPage = ({ embedded = false, externalBranchId = null })
                               <span>{item.transferCode}</span>
                             </div>
                           </td>
-                          <td className="py-3.5 px-4 text-slate-300">
+                          <td className="py-3.5 px-4 text-slate-300 whitespace-nowrap">
                             {item.sourceBranchId?.name || '—'}
                           </td>
-                          <td className="py-3.5 px-4 text-slate-300">
+                          <td className="py-3.5 px-4 text-slate-300 whitespace-nowrap">
                             {item.destinationBranchId?.name || '—'}
                           </td>
                           <td className="py-3.5 px-4">
                             {multiCount > 1 ? (
                               <div>
-                                <p className="font-bold text-white">{multiCount} dòng sản phẩm</p>
-                                <p className="text-[10px] text-slate-400 font-mono truncate max-w-[220px]">
+                                <p className="font-bold text-white whitespace-nowrap">{multiCount} dòng sản phẩm</p>
+                                <p
+                                  className="text-xs text-slate-400 font-mono truncate max-w-[240px]"
+                                  title={transferItems.map((it) => `${it.sku} (x${it.quantity})`).join(', ')}
+                                >
                                   {transferItems.map((it) => `${it.sku} (x${it.quantity})`).join(', ')}
                                 </p>
                               </div>
                             ) : (
                               <div>
-                                <p className="font-bold text-white truncate max-w-[200px]">
+                                <p className="font-bold text-white truncate max-w-[220px]" title={item.productName}>
                                   {item.productName}
                                 </p>
-                                <p className="text-[10px] text-slate-400 font-mono">{item.sku}</p>
+                                <p className="text-xs text-slate-400 font-mono whitespace-nowrap">{item.sku}</p>
                               </div>
                             )}
                           </td>
-                          <td className="py-3.5 px-4 text-center font-bold text-white">
+                          <td className="py-3.5 px-4 text-center font-bold text-white whitespace-nowrap tabular-nums">
                             {item.quantity} máy
                           </td>
-                          <td className="py-3.5 px-4">
-                            {item.status === 'COMPLETED' ? (
-                              <div className="flex flex-col gap-1">
-                                <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-emerald-950/80 text-emerald-400 border border-emerald-500/40 w-fit">
-                                  <CheckCircle2 className="w-3 h-3" />
-                                  ĐÃ NHẬP KHO
-                                </span>
-                                {item.hasDiscrepancy && !item.discrepancyResolved && (
-                                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-rose-950/80 text-rose-300 border border-rose-500/40 w-fit">
-                                    <AlertTriangle className="w-3 h-3" />
-                                    Có sai lệch (Chờ xử lý)
-                                  </span>
-                                )}
-                                {item.hasDiscrepancy && item.discrepancyResolved && (
-                                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-teal-950/80 text-teal-300 border border-teal-500/40 w-fit">
-                                    <ShieldCheck className="w-3 h-3" />
-                                    Đã xử lý sai lệch
-                                  </span>
-                                )}
-                              </div>
-                            ) : item.status === 'CANCELLED' ? (
-                              <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-rose-950/80 text-rose-300 border border-rose-500/40">
-                                <Ban className="w-3 h-3" />
-                                ĐÃ HỦY
-                              </span>
-                            ) : item.status === 'PENDING_PICK' ? (
-                              <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-cyan-950/80 text-cyan-300 border border-cyan-500/40">
-                                <Barcode className="w-3 h-3" />
-                                CHỜ SOẠN &amp; QUÉT XUẤT
-                              </span>
-                            ) : (
-                              <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-amber-950/80 text-amber-400 border border-amber-500/40">
-                                <Truck className="w-3 h-3" />
-                                ĐANG TRANSIT
-                              </span>
-                            )}
+                          <td className="py-3.5 px-4 whitespace-nowrap">
+                            <div className="flex flex-col gap-1">
+                              <StatusBadge domain="transfer" status={item.status} theme="dark" size="sm" />
+                              {item.status === 'COMPLETED' && item.hasDiscrepancy && !item.discrepancyResolved && (
+                                <Badge variant="danger" theme="dark" size="sm" dot={false}>
+                                  <AlertTriangle className="w-3 h-3 shrink-0" />
+                                  Có sai lệch (Chờ xử lý)
+                                </Badge>
+                              )}
+                              {item.status === 'COMPLETED' && item.hasDiscrepancy && item.discrepancyResolved && (
+                                <Badge variant="success" theme="dark" size="sm" dot={false}>
+                                  <ShieldCheck className="w-3 h-3 shrink-0" />
+                                  Đã xử lý sai lệch
+                                </Badge>
+                              )}
+                            </div>
                           </td>
-                          <td className="py-3.5 px-4 text-[11px] text-slate-400">
+                          <td className="py-3.5 px-4 text-xs text-slate-400 whitespace-nowrap tabular-nums">
                             {new Date(item.createdAt).toLocaleDateString('vi-VN')}
                           </td>
-                          <td className="py-3.5 px-4 text-right" onClick={(e) => e.stopPropagation()}>
+                          <td className="py-3.5 px-4 text-right whitespace-nowrap" onClick={(e) => e.stopPropagation()}>
                             {canDispatchPending || canCancelOutbound || canReceiveInbound ? (
-                              <div className="flex items-center justify-end gap-1.5 flex-wrap">
+                              <div className="flex items-center justify-end gap-1.5">
                                 {canDispatchPending && (
-                                  <button
+                                  <Button
                                     type="button"
+                                    variant="secondary"
+                                    theme="dark"
+                                    size="sm"
+                                    leftIcon={Barcode}
                                     onClick={() => handleOpenDispatchModal(item)}
-                                    className="px-3 py-1.5 rounded-xl bg-cyan-600 hover:bg-cyan-500 text-white font-bold text-[11px] inline-flex items-center gap-1 cursor-pointer"
+                                    className="!bg-cyan-600 hover:!bg-cyan-500 !border-cyan-500 !text-white whitespace-nowrap"
                                   >
-                                    <Barcode className="w-3.5 h-3.5" />
-                                    <span>Soạn &amp; Quét xuất</span>
-                                  </button>
+                                    Soạn &amp; Quét xuất
+                                  </Button>
                                 )}
                                 {canReceiveInbound && (
-                                  <button
+                                  <Button
                                     type="button"
+                                    variant="primary"
+                                    theme="dark"
+                                    size="sm"
                                     onClick={() => handleOpenReceiveModal(item)}
-                                    className="px-3 py-1.5 rounded-xl bg-blue-600 hover:bg-blue-500 text-white font-bold text-[11px] transition-colors cursor-pointer"
+                                    className="whitespace-nowrap"
                                   >
                                     Xác nhận nhập kho
-                                  </button>
+                                  </Button>
                                 )}
                                 {canCancelOutbound && (
-                                  <button
+                                  <Button
                                     type="button"
+                                    variant="danger"
+                                    theme="dark"
+                                    size="sm"
+                                    leftIcon={Ban}
                                     onClick={() => {
                                       setCancelTarget(item);
                                       setCancelReason('');
                                       setCancelError('');
                                     }}
-                                    className="px-3 py-1.5 rounded-xl bg-rose-500/15 hover:bg-rose-500/25 border border-rose-500/40 text-rose-300 font-bold text-[11px] inline-flex items-center gap-1 cursor-pointer"
+                                    className="whitespace-nowrap"
                                   >
-                                    <Ban className="w-3 h-3" />
                                     Hủy phiếu
-                                  </button>
+                                  </Button>
                                 )}
                               </div>
                             ) : (isChainWideView || activeTab === 'inbound') && item.status === 'IN_TRANSIT' ? (
-                              <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-slate-800/80 border border-slate-700 text-[11px] text-amber-300 font-semibold">
+                              <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-slate-800/80 border border-slate-700 text-xs text-amber-300 font-semibold whitespace-nowrap">
                                 Chờ chi nhánh đích nhận hàng
                               </span>
                             ) : canResolveDiscrepancy ? (
-                              <button
+                              <Button
                                 type="button"
+                                variant="secondary"
+                                theme="dark"
+                                size="sm"
+                                leftIcon={ShieldCheck}
                                 onClick={() => {
                                   setResolveTarget(item);
                                   setResolutionNote('');
                                   setResolveError('');
                                 }}
-                                className="px-2.5 py-1.5 rounded-lg bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/40 text-amber-300 font-semibold text-[11px] inline-flex items-center gap-1 cursor-pointer transition-colors"
+                                className="text-amber-300 border-amber-500/40 whitespace-nowrap"
                               >
-                                <ShieldCheck className="w-3 h-3" />
                                 Xử lý sai lệch
-                              </button>
+                              </Button>
                             ) : (
-                              <span className="text-[11px] text-slate-500">
+                              <span className="text-xs text-slate-500 whitespace-nowrap">
                                 {item.status === 'COMPLETED'
                                   ? 'Đã hoàn tất'
                                   : item.status === 'CANCELLED'
@@ -1145,310 +1169,288 @@ export const StockTransferPage = ({ embedded = false, externalBranchId = null })
                 setCurrentPage(1);
               }}
               variant="dark"
-              itemLabel="phiếu chuyển kho"
+              itemName="phiếu chuyển kho"
             />
           </>
         )}
       </div>
 
       {/* Modal 1: Create Transfer (Multi-SKU + N-level Category -> Product -> SKU) */}
-      {isCreateModalOpen && (
-        <div
-          onMouseDown={(e) => {
-            if (e.target === e.currentTarget) setIsCreateModalOpen(false);
-          }}
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-xs animate-fade-in"
-        >
-          <div className="bg-slate-900 border border-slate-800 rounded-3xl max-w-2xl w-full p-6 shadow-2xl text-xs space-y-4 max-h-[92vh] overflow-y-auto">
-            <div className="flex items-center justify-between pb-3 border-b border-slate-800">
-              <h2 className="text-sm font-black text-white flex items-center gap-2">
-                <Plus className="w-4 h-4 text-blue-500" />
-                <span>Tạo phiếu điều chuyển tồn kho (Multi-SKU)</span>
-              </h2>
-              <button
-                onClick={() => setIsCreateModalOpen(false)}
-                className="p-1 rounded-lg text-slate-400 hover:text-white cursor-pointer"
-              >
-                <X className="w-5 h-5" />
-              </button>
+      <Modal
+        isOpen={isCreateModalOpen}
+        onClose={() => !createLoading && setIsCreateModalOpen(false)}
+        title="Tạo phiếu điều chuyển tồn kho (Multi-SKU)"
+        subtitle="Chọn chi nhánh nguồn/đích và thêm danh sách sản phẩm cần luân chuyển."
+        size="lg"
+        theme="dark"
+      >
+        <div className="text-xs space-y-4">
+          {createError && (
+            <div className="p-3 rounded-xl bg-red-950/80 border border-red-500/50 text-red-300 text-xs">
+              {createError}
             </div>
+          )}
 
-            {createError && (
-              <div className="p-3 rounded-xl bg-red-950/80 border border-red-500/50 text-red-300 text-xs">
-                {createError}
+          <form onSubmit={handleCreateSubmit} className="space-y-4">
+            {/* Branch Selection */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label className="block text-slate-400 font-bold mb-1">Chi nhánh xuất</label>
+                <select
+                  value={sourceBranchId}
+                  disabled={authUser?.role === 'BRANCH_MANAGER'}
+                  onChange={(e) => {
+                    const val = e.target.value;
+                    setSourceBranchId(val);
+                    setDraftItems([]);
+                    setSelectedProductId('');
+                    setSelectedSkuId('');
+                    setAvailableSerials([]);
+                    if (String(val) === String(destinationBranchId)) {
+                      const alt = branches.find((b) => String(b._id) !== String(val));
+                      setDestinationBranchId(alt?._id || '');
+                    }
+                  }}
+                  className="w-full p-2.5 rounded-xl bg-slate-950 border border-slate-800 text-white disabled:opacity-75 disabled:cursor-not-allowed"
+                  required
+                >
+                  {branches.map((b) => (
+                    <option key={b._id} value={b._id}>
+                      {b.name}
+                    </option>
+                  ))}
+                </select>
               </div>
-            )}
 
-            <form onSubmit={handleCreateSubmit} className="space-y-4">
-              {/* Branch Selection */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-slate-400 font-bold mb-1">Chi nhánh xuất</label>
-                  <select
-                    value={sourceBranchId}
-                    disabled={authUser?.role === 'BRANCH_MANAGER'}
-                    onChange={(e) => {
-                      const val = e.target.value;
-                      setSourceBranchId(val);
-                      setDraftItems([]);
-                      setSelectedProductId('');
-                      setSelectedSkuId('');
-                      setAvailableSerials([]);
-                      if (String(val) === String(destinationBranchId)) {
-                        const alt = branches.find((b) => String(b._id) !== String(val));
-                        setDestinationBranchId(alt?._id || '');
-                      }
-                    }}
-                    className="w-full p-2.5 rounded-xl bg-slate-950 border border-slate-800 text-white disabled:opacity-75 disabled:cursor-not-allowed"
-                    required
-                  >
-                    {branches.map((b) => (
+              <div>
+                <label className="block text-slate-400 font-bold mb-1">Chi nhánh nhận</label>
+                <select
+                  value={destinationBranchId}
+                  onChange={(e) => setDestinationBranchId(e.target.value)}
+                  className="w-full p-2.5 rounded-xl bg-slate-950 border border-slate-800 text-white"
+                  required
+                >
+                  <option value="">-- Chọn chi nhánh nhận --</option>
+                  {branches
+                    .filter((b) => String(b._id) !== String(sourceBranchId))
+                    .map((b) => (
                       <option key={b._id} value={b._id}>
                         {b.name}
+                      </option>
+                    ))}
+                </select>
+              </div>
+            </div>
+
+            {/* Hierarchical Category -> Product -> SKU Selector */}
+            <div className="p-4 rounded-2xl bg-slate-950/70 border border-slate-800 space-y-3">
+              <div className="flex items-center justify-between gap-2">
+                <span className="font-bold text-slate-200">Chọn mặt hàng cần xuất chuyển</span>
+                <span className="text-xs text-slate-400">
+                  Chỉ hiện sản phẩm còn tồn tại kho xuất
+                </span>
+              </div>
+
+              {/* N-level Category Tree */}
+              {categoryLevels.length > 0 && (
+                <div className="flex flex-wrap gap-2">
+                  {categoryLevels.map((lvl) => (
+                    <select
+                      key={lvl.depth}
+                      value={lvl.selectedId}
+                      onChange={(e) => {
+                        const val = e.target.value;
+                        const nextPath =
+                          val === 'ALL'
+                            ? selectedCategoryPath.slice(0, lvl.depth)
+                            : [...selectedCategoryPath.slice(0, lvl.depth), val];
+                        setSelectedCategoryPath(nextPath);
+                        setSelectedProductId('');
+                        setSelectedSkuId('');
+                        setAvailableSerials([]);
+                      }}
+                      className="p-2 rounded-xl bg-slate-900 border border-slate-700 text-slate-200 text-xs font-semibold"
+                    >
+                      <option value="ALL">
+                        {lvl.depth === 0 ? 'Tất cả danh mục' : `Tất cả trong ${lvl.parentName}`}
+                      </option>
+                      {lvl.options.map((cat) => (
+                        <option key={cat._id} value={cat._id}>
+                          {lvl.depth > 0 ? `↳ ${cat.name}` : cat.name}
+                        </option>
+                      ))}
+                    </select>
+                  ))}
+                </div>
+              )}
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-slate-400 font-bold mb-1">Sản phẩm</label>
+                  <select
+                    value={selectedProductId}
+                    onChange={(e) => handleSelectProduct(e.target.value)}
+                    className="w-full p-2.5 rounded-xl bg-slate-900 border border-slate-800 text-white"
+                  >
+                    <option value="">-- Chọn sản phẩm ({filteredProducts.length}) --</option>
+                    {filteredProducts.map((p) => (
+                      <option key={p.productId} value={p.productId}>
+                        {p.productName}
                       </option>
                     ))}
                   </select>
                 </div>
 
                 <div>
-                  <label className="block text-slate-400 font-bold mb-1">Chi nhánh nhận</label>
+                  <label className="block text-slate-400 font-bold mb-1">Biến thể SKU</label>
                   <select
-                    value={destinationBranchId}
-                    onChange={(e) => setDestinationBranchId(e.target.value)}
-                    className="w-full p-2.5 rounded-xl bg-slate-950 border border-slate-800 text-white"
-                    required
+                    value={selectedSkuId}
+                    onChange={(e) => handleSelectSku(e.target.value)}
+                    disabled={!selectedProductObj}
+                    className="w-full p-2.5 rounded-xl bg-slate-900 border border-slate-800 text-white disabled:opacity-50"
                   >
-                    <option value="">-- Chọn chi nhánh nhận --</option>
-                    {branches
-                      .filter((b) => String(b._id) !== String(sourceBranchId))
-                      .map((b) => (
-                        <option key={b._id} value={b._id}>
-                          {b.name}
-                        </option>
-                      ))}
+                    <option value="">-- Chọn biến thể SKU --</option>
+                    {(selectedProductObj?.skus || []).map((s) => (
+                      <option key={s.productSkuId} value={s.productSkuId}>
+                        {s.sku} (Tồn: {s.quantityAvailable})
+                      </option>
+                    ))}
                   </select>
                 </div>
               </div>
 
-              {/* Hierarchical Category -> Product -> SKU Selector */}
-              <div className="p-4 rounded-2xl bg-slate-950/70 border border-slate-800 space-y-3">
-                <div className="flex items-center justify-between">
-                  <span className="font-bold text-slate-200">Chọn mặt hàng cần xuất chuyển</span>
-                  <span className="text-[11px] text-slate-400">
-                    Chỉ hiện sản phẩm còn tồn tại kho xuất
+              <TransferStockSummary
+                selectedSkuInv={selectedSkuInv}
+                maxSelectableQty={maxSelectableQty}
+                draftQty={draftQty}
+                setDraftQty={setDraftQty}
+                setDraftSerials={setDraftSerials}
+                handleAddDraftItem={handleAddDraftItem}
+                draftSerials={draftSerials}
+                selectableSerials={selectableSerials}
+              />
+            </div>
+
+            {/* Multi-SKU Draft List */}
+            {draftItems.length > 0 && (
+              <div className="p-3.5 rounded-2xl bg-slate-950 border border-blue-500/30 space-y-2">
+                <div className="flex items-center justify-between font-bold text-blue-300">
+                  <span>Danh sách mặt hàng trong phiếu ({draftItems.length} dòng):</span>
+                  <span className="font-mono tabular-nums">
+                    Tổng: {draftItems.reduce((s, it) => s + it.quantity, 0)} máy
                   </span>
                 </div>
-
-                {/* N-level Category Tree */}
-                {categoryLevels.length > 0 && (
-                  <div className="flex flex-wrap gap-2">
-                    {categoryLevels.map((lvl) => (
-                      <select
-                        key={lvl.depth}
-                        value={lvl.selectedId}
-                        onChange={(e) => {
-                          const val = e.target.value;
-                          const nextPath =
-                            val === 'ALL'
-                              ? selectedCategoryPath.slice(0, lvl.depth)
-                              : [...selectedCategoryPath.slice(0, lvl.depth), val];
-                          setSelectedCategoryPath(nextPath);
-                          setSelectedProductId('');
-                          setSelectedSkuId('');
-                          setAvailableSerials([]);
-                        }}
-                        className="p-2 rounded-xl bg-slate-900 border border-slate-700 text-slate-200 text-xs font-semibold"
-                      >
-                        <option value="ALL">
-                          {lvl.depth === 0 ? 'Tất cả danh mục' : `Tất cả trong ${lvl.parentName}`}
-                        </option>
-                        {lvl.options.map((cat) => (
-                          <option key={cat._id} value={cat._id}>
-                            {lvl.depth > 0 ? `↳ ${cat.name}` : cat.name}
-                          </option>
-                        ))}
-                      </select>
-                    ))}
-                  </div>
-                )}
-
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  <div>
-                    <label className="block text-slate-400 font-bold mb-1">Sản phẩm</label>
-                    <select
-                      value={selectedProductId}
-                      onChange={(e) => handleSelectProduct(e.target.value)}
-                      className="w-full p-2.5 rounded-xl bg-slate-900 border border-slate-800 text-white"
+                <div className="space-y-1.5 max-h-36 overflow-y-auto scrollbar-thin">
+                  {draftItems.map((it, idx) => (
+                    <div
+                      key={`${it.productSkuId}-${idx}`}
+                      className="flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-slate-900 border border-slate-800"
                     >
-                      <option value="">-- Chọn sản phẩm ({filteredProducts.length}) --</option>
-                      {filteredProducts.map((p) => (
-                        <option key={p.productId} value={p.productId}>
-                          {p.productName}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-
-                  <div>
-                    <label className="block text-slate-400 font-bold mb-1">Biến thể SKU</label>
-                    <select
-                      value={selectedSkuId}
-                      onChange={(e) => handleSelectSku(e.target.value)}
-                      disabled={!selectedProductObj}
-                      className="w-full p-2.5 rounded-xl bg-slate-900 border border-slate-800 text-white disabled:opacity-50"
-                    >
-                      <option value="">-- Chọn biến thể SKU --</option>
-                      {(selectedProductObj?.skus || []).map((s) => (
-                        <option key={s.productSkuId} value={s.productSkuId}>
-                          {s.sku} (Tồn: {s.quantityAvailable})
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-                </div>
-
-                <TransferStockSummary
-                  selectedSkuInv={selectedSkuInv}
-                  maxSelectableQty={maxSelectableQty}
-                  draftQty={draftQty}
-                  setDraftQty={setDraftQty}
-                  setDraftSerials={setDraftSerials}
-                  handleAddDraftItem={handleAddDraftItem}
-                  draftSerials={draftSerials}
-                  selectableSerials={selectableSerials}
-                />
-              </div>
-
-              {/* Multi-SKU Draft List */}
-              {draftItems.length > 0 && (
-                <div className="p-3.5 rounded-2xl bg-slate-950 border border-blue-500/30 space-y-2">
-                  <div className="flex items-center justify-between font-bold text-blue-300">
-                    <span>Danh sách mặt hàng trong phiếu ({draftItems.length} dòng):</span>
-                    <span className="font-mono">
-                      Tổng: {draftItems.reduce((s, it) => s + it.quantity, 0)} máy
-                    </span>
-                  </div>
-                  <div className="space-y-1.5 max-h-36 overflow-y-auto">
-                    {draftItems.map((it, idx) => (
-                      <div
-                        key={`${it.productSkuId}-${idx}`}
-                        className="flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-slate-900 border border-slate-800"
-                      >
-                        <div className="min-w-0">
-                          <p className="font-bold text-white truncate">{it.productName}</p>
-                          <p className="text-[10px] text-slate-400 font-mono">
-                            {it.sku} • SL: {it.quantity}
-                            {it.serialNumbers.length > 0 ? ` • Serial: ${it.serialNumbers.join(', ')}` : ''}
-                          </p>
-                        </div>
-                        <button
-                          type="button"
-                          onClick={() => setDraftItems((prev) => prev.filter((_, i) => i !== idx))}
-                          className="p-1.5 rounded-lg text-rose-400 hover:bg-rose-500/15 cursor-pointer shrink-0"
-                          title="Xóa khỏi phiếu"
-                        >
-                          <Trash2 className="w-3.5 h-3.5" />
-                        </button>
+                      <div className="min-w-0">
+                        <p className="font-bold text-white truncate">{it.productName}</p>
+                        <p className="text-xs text-slate-400 font-mono">
+                          {it.sku} • SL: {it.quantity}
+                          {it.serialNumbers.length > 0 ? ` • Serial: ${it.serialNumbers.join(', ')}` : ''}
+                        </p>
                       </div>
-                    ))}
-                  </div>
-                </div>
-              )}
-
-              {/* Carrier Info & Notes */}
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                <div>
-                  <label className="block text-slate-400 font-bold mb-1">Đơn vị vận chuyển</label>
-                  <input
-                    type="text"
-                    value={carrierInfo.carrierName}
-                    onChange={(e) => setCarrierInfo((p) => ({ ...p, carrierName: e.target.value }))}
-                    className="w-full p-2.5 rounded-xl bg-slate-950 border border-slate-800 text-white"
-                  />
-                </div>
-                <div>
-                  <label className="block text-slate-400 font-bold mb-1">Tài xế / Giao nhận</label>
-                  <input
-                    type="text"
-                    value={carrierInfo.driverName}
-                    onChange={(e) => setCarrierInfo((p) => ({ ...p, driverName: e.target.value }))}
-                    placeholder="Tên tài xế..."
-                    className="w-full p-2.5 rounded-xl bg-slate-950 border border-slate-800 text-white"
-                  />
-                </div>
-                <div>
-                  <label className="block text-slate-400 font-bold mb-1">SĐT tài xế</label>
-                  <input
-                    type="text"
-                    value={carrierInfo.driverPhone}
-                    onChange={(e) => setCarrierInfo((p) => ({ ...p, driverPhone: e.target.value }))}
-                    placeholder="09xx..."
-                    className="w-full p-2.5 rounded-xl bg-slate-950 border border-slate-800 text-white"
-                  />
+                      <button
+                        type="button"
+                        onClick={() => setDraftItems((prev) => prev.filter((_, i) => i !== idx))}
+                        className="p-1.5 rounded-lg text-rose-400 hover:bg-rose-500/15 cursor-pointer shrink-0"
+                        title="Xóa khỏi phiếu"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  ))}
                 </div>
               </div>
+            )}
 
+            {/* Carrier Info & Notes */}
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
               <div>
-                <label className="block text-slate-400 font-bold mb-1">Ghi chú điều chuyển</label>
+                <label className="block text-slate-400 font-bold mb-1">Đơn vị vận chuyển</label>
                 <input
                   type="text"
-                  value={notes}
-                  onChange={(e) => setNotes(e.target.value)}
-                  placeholder="Lý do cân bằng tồn kho hoặc yêu cầu chi nhánh..."
+                  value={carrierInfo.carrierName}
+                  onChange={(e) => setCarrierInfo((p) => ({ ...p, carrierName: e.target.value }))}
                   className="w-full p-2.5 rounded-xl bg-slate-950 border border-slate-800 text-white"
                 />
               </div>
-
-              <div className="flex items-center justify-end gap-3 pt-3 border-t border-slate-800">
-                <button
-                  type="button"
-                  onClick={() => setIsCreateModalOpen(false)}
-                  className="px-4 py-2.5 rounded-xl border border-slate-800 text-slate-400 hover:text-white cursor-pointer"
-                >
-                  Hủy bỏ
-                </button>
-                <button
-                  type="submit"
-                  disabled={createLoading}
-                  className="px-5 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-500 text-white font-bold flex items-center gap-2 shadow-md shadow-blue-600/30 disabled:opacity-60 cursor-pointer"
-                >
-                  {createLoading ? (
-                    <>
-                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                      <span>Đang tạo phiếu...</span>
-                    </>
-                  ) : (
-                    <span>Xác nhận xuất chuyển</span>
-                  )}
-                </button>
+              <div>
+                <label className="block text-slate-400 font-bold mb-1">Tài xế / Giao nhận</label>
+                <input
+                  type="text"
+                  value={carrierInfo.driverName}
+                  onChange={(e) => setCarrierInfo((p) => ({ ...p, driverName: e.target.value }))}
+                  placeholder="Tên tài xế..."
+                  className="w-full p-2.5 rounded-xl bg-slate-950 border border-slate-800 text-white"
+                />
               </div>
-            </form>
-          </div>
-        </div>
-      )}
-
-      {/* Modal 2: Inbound Receiving Verification Modal (Discrepancy Reporting belongs ONLY here!) */}
-      {selectedTransferForReceive && (
-        <div
-          onMouseDown={(e) => {
-            if (e.target === e.currentTarget) setSelectedTransferForReceive(null);
-          }}
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-xs animate-fade-in"
-        >
-          <div className="bg-slate-900 border border-slate-800 rounded-3xl max-w-3xl w-full p-6 shadow-2xl text-xs space-y-4 max-h-[92vh] overflow-y-auto">
-            <div className="flex items-center justify-between pb-3 border-b border-slate-800">
-              <h2 className="text-sm font-black text-white flex items-center gap-2">
-                <Barcode className="w-4 h-4 text-emerald-400" />
-                <span>Kiểm đếm &amp; Xác nhận nhập kho</span>
-              </h2>
-              <button
-                onClick={() => setSelectedTransferForReceive(null)}
-                className="p-1 rounded-lg text-slate-400 hover:text-white cursor-pointer"
-              >
-                <X className="w-5 h-5" />
-              </button>
+              <div>
+                <label className="block text-slate-400 font-bold mb-1">SĐT tài xế</label>
+                <input
+                  type="text"
+                  value={carrierInfo.driverPhone}
+                  onChange={(e) => setCarrierInfo((p) => ({ ...p, driverPhone: e.target.value }))}
+                  placeholder="09xx..."
+                  className="w-full p-2.5 rounded-xl bg-slate-950 border border-slate-800 text-white"
+                />
+              </div>
             </div>
 
+            <div>
+              <label className="block text-slate-400 font-bold mb-1">Ghi chú điều chuyển</label>
+              <input
+                type="text"
+                value={notes}
+                onChange={(e) => setNotes(e.target.value)}
+                placeholder="Lý do cân bằng tồn kho hoặc yêu cầu chi nhánh..."
+                className="w-full p-2.5 rounded-xl bg-slate-950 border border-slate-800 text-white"
+              />
+            </div>
+
+            <div className="flex items-center justify-end gap-3 pt-3 border-t border-slate-800">
+              <Button
+                type="button"
+                variant="secondary"
+                theme="dark"
+                size="sm"
+                onClick={() => setIsCreateModalOpen(false)}
+              >
+                Hủy bỏ
+              </Button>
+              <Button
+                type="submit"
+                variant="primary"
+                theme="dark"
+                size="sm"
+                loading={createLoading}
+                disabled={createLoading}
+              >
+                Xác nhận xuất chuyển
+              </Button>
+            </div>
+          </form>
+        </div>
+      </Modal>
+
+      {/* Modal 2: Inbound Receiving Verification Modal (Discrepancy Reporting belongs ONLY here!) */}
+      <Modal
+        isOpen={Boolean(selectedTransferForReceive)}
+        onClose={() => !receiveLoading && setSelectedTransferForReceive(null)}
+        title="Kiểm đếm & Xác nhận nhập kho"
+        subtitle={
+          selectedTransferForReceive
+            ? `Phiếu ${selectedTransferForReceive.transferCode} • ${getTransferItems(selectedTransferForReceive).length} dòng sản phẩm`
+            : ''
+        }
+        size="xl"
+        theme="dark"
+      >
+        {selectedTransferForReceive && (
+          <div className="text-xs space-y-4">
             {receiveError && (
               <div className="p-3 rounded-xl bg-red-950/80 border border-red-500/50 text-red-300 text-xs">
                 {receiveError}
@@ -1462,12 +1464,15 @@ export const StockTransferPage = ({ embedded = false, externalBranchId = null })
                   ({getTransferItems(selectedTransferForReceive).length} dòng sản phẩm)
                 </span>
               </p>
-              <div className="flex items-center gap-3">
-                <span className="text-[11px] text-slate-400">
+              <div className="flex items-center gap-3 tabular-nums">
+                <span className="text-xs text-slate-400">
                   Tổng xuất: <strong className="text-white">{selectedTransferForReceive.quantity} máy</strong>
                 </span>
-                <button
+                <Button
                   type="button"
+                  variant="secondary"
+                  theme="dark"
+                  size="sm"
                   onClick={() => {
                     const allItems = getTransferItems(selectedTransferForReceive);
                     const allSerials = Array.from(
@@ -1483,10 +1488,10 @@ export const StockTransferPage = ({ embedded = false, externalBranchId = null })
                     setReceivedQuantities(fullQtys);
                     setReceiveError('');
                   }}
-                  className="px-2.5 py-1 rounded-lg bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/40 text-emerald-300 font-bold text-[11px] cursor-pointer"
+                  className="!border-emerald-500/40 !bg-emerald-500/15 !text-emerald-300 hover:!bg-emerald-500/25"
                 >
                   Nhận đủ tất cả
-                </button>
+                </Button>
               </div>
             </div>
 
@@ -1494,9 +1499,9 @@ export const StockTransferPage = ({ embedded = false, externalBranchId = null })
             <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
               {selectedTransferForReceive.serialNumbers?.length > 0 && (
                 <div className="space-y-1">
-                  <div className="flex items-center justify-between font-bold text-[11px]">
+                  <div className="flex items-center justify-between font-bold text-xs">
                     <span className="text-slate-300">Quét nhanh Serial:</span>
-                    <span className="text-emerald-400">
+                    <span className="text-emerald-400 tabular-nums">
                       Đã quét: {scannedSerials.length} / {selectedTransferForReceive.serialNumbers.length}
                     </span>
                   </div>
@@ -1514,19 +1519,21 @@ export const StockTransferPage = ({ embedded = false, externalBranchId = null })
                       placeholder="Quét mã vạch hoặc gõ Serial..."
                       className="flex-1 p-2 rounded-xl bg-slate-950 border border-slate-800 text-white font-mono text-xs focus:border-blue-500"
                     />
-                    <button
+                    <Button
                       type="button"
+                      variant="secondary"
+                      theme="dark"
+                      size="sm"
                       onClick={() => handleAddScannedSerial(scanInput)}
-                      className="px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-white font-bold cursor-pointer"
                     >
                       Quét
-                    </button>
+                    </Button>
                   </div>
                 </div>
               )}
 
               <div className={`space-y-1 ${selectedTransferForReceive.serialNumbers?.length > 0 ? '' : 'md:col-span-2'}`}>
-                <label className="block font-bold text-[11px] text-slate-300">
+                <label className="block font-bold text-xs text-slate-300">
                   Tìm nhanh sản phẩm / SKU / Serial trong phiếu:
                 </label>
                 <input
@@ -1540,7 +1547,7 @@ export const StockTransferPage = ({ embedded = false, externalBranchId = null })
             </div>
 
             {/* Per-Item Verification Cards */}
-            <div className="space-y-2.5 max-h-[44vh] overflow-y-auto pr-1">
+            <div className="space-y-2.5 max-h-[40vh] overflow-y-auto scrollbar-thin pr-1">
               <ReceiveTransferItems
                 getTransferItems={getTransferItems}
                 selectedTransferForReceive={selectedTransferForReceive}
@@ -1579,36 +1586,31 @@ export const StockTransferPage = ({ embedded = false, externalBranchId = null })
             </div>
 
             <div className="flex items-center justify-end gap-3 pt-3 border-t border-slate-800">
-              <button
+              <Button
                 type="button"
+                variant="secondary"
+                theme="dark"
+                size="sm"
                 onClick={() => setSelectedTransferForReceive(null)}
-                className="px-4 py-2.5 rounded-xl border border-slate-800 text-slate-400 hover:text-white cursor-pointer"
               >
                 Hủy bỏ
-              </button>
-
-              <button
+              </Button>
+              <Button
                 type="button"
-                onClick={handleConfirmReceive}
+                variant="success"
+                theme="dark"
+                size="sm"
+                loading={receiveLoading}
                 disabled={receiveLoading}
-                className="px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold flex items-center gap-2 shadow-md shadow-emerald-600/30 disabled:opacity-60 cursor-pointer"
+                leftIcon={CheckCircle2}
+                onClick={handleConfirmReceive}
               >
-                {receiveLoading ? (
-                  <>
-                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                    <span>Đang cập nhật tồn kho...</span>
-                  </>
-                ) : (
-                  <>
-                    <CheckCircle2 className="w-3.5 h-3.5" />
-                    <span>Xác nhận nhập kho chi nhánh</span>
-                  </>
-                )}
-              </button>
+                Xác nhận nhập kho chi nhánh
+              </Button>
             </div>
           </div>
-        </div>
-      )}
+        )}
+      </Modal>
 
       {/* Modal 3: Cancel Transfer (Outbound IN_TRANSIT) */}
       <CancelTransferModal

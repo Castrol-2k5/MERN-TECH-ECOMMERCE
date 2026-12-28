@@ -55,21 +55,21 @@ export const PosCartTable = ({
       </div>
 
       {/* Cart items list */}
-      <div className="flex-1 overflow-y-auto divide-y divide-slate-800/60">
+      <div className="flex-1 overflow-y-auto scrollbar-thin p-2 space-y-2">
         {tabMode === 'EXCHANGE_RETURN' && (
-          <div className="p-3 bg-amber-950/20 border-b border-amber-500/30 space-y-2.5">
+          <div className="p-3 rounded-xl bg-amber-950/20 border border-amber-500/30 space-y-2.5">
             <div className="space-y-1">
               <div className="flex items-center gap-1.5 whitespace-nowrap text-xs font-bold text-amber-300">
                 <RotateCcw className="w-3.5 h-3.5" />
                 <span>Hàng trả từ đơn gốc</span>
               </div>
-              <span className="block text-[11px] text-amber-400/80">
+              <span className="block text-xs text-amber-300/80">
                 Chọn sản phẩm hoặc serial cần trả. Nếu đổi hàng, thêm sản phẩm mới bên dưới.
               </span>
             </div>
 
             {returnItems.length === 0 ? (
-              <p className="text-[11px] text-slate-400 italic">Đơn hàng này không còn sản phẩm nào đủ điều kiện trả.</p>
+              <p className="text-xs text-slate-400 italic">Đơn hàng này không còn sản phẩm nào đủ điều kiện trả.</p>
             ) : (
               <div className="space-y-2">
                 {returnItems.map((ret) => {
@@ -86,7 +86,7 @@ export const PosCartTable = ({
                       <div className="flex items-start justify-between gap-3">
                         <div className="min-w-0 flex-1">
                           <div title={ret.productName} className="text-xs font-semibold text-slate-200 truncate">{ret.productName}</div>
-                          <div className="text-[11px] font-mono text-slate-400 mt-0.5">
+                          <div className="text-xs font-mono text-slate-400 mt-0.5 tabular-nums">
                             {ret.sku} • {formatPrice(ret.unitPrice)} • Tối đa: {ret.maxReturnQty}
                           </div>
                         </div>
@@ -101,7 +101,7 @@ export const PosCartTable = ({
                                 condition: e.target.value
                               })
                             }
-                            className="px-2 py-1 rounded-lg bg-slate-950 border border-slate-700 text-[11px] text-slate-200 focus:outline-none focus:border-amber-500"
+                            className="px-2 py-1 rounded-lg bg-slate-950 border border-slate-700 text-xs text-slate-200 focus:outline-none focus:border-amber-500 cursor-pointer"
                           >
                             <option value="GOOD">Nguyên vẹn (IN_STOCK)</option>
                             <option value="DEFECTIVE">Lỗi (DEFECTIVE)</option>
@@ -111,6 +111,7 @@ export const PosCartTable = ({
                             <div className="flex items-center bg-slate-950 border border-slate-700 rounded-lg p-0.5">
                               <button
                                 type="button"
+                                aria-label="Giảm số lượng trả"
                                 onClick={() =>
                                   onSetReturnQty?.({
                                     orderItemId: ret.orderItemId,
@@ -122,11 +123,12 @@ export const PosCartTable = ({
                               >
                                 <Minus className="w-3 h-3" />
                               </button>
-                              <span className="w-7 text-center text-xs font-mono font-bold text-amber-300">
+                              <span className="w-7 text-center text-xs font-mono font-bold text-amber-300 tabular-nums">
                                 {ret.returnQty || 0}
                               </span>
                               <button
                                 type="button"
+                                aria-label="Tăng số lượng trả"
                                 onClick={() =>
                                   onSetReturnQty?.({
                                     orderItemId: ret.orderItemId,
@@ -158,7 +160,7 @@ export const PosCartTable = ({
                                     serialNumber: sn
                                   })
                                 }
-                                className={`px-2 py-0.5 rounded-md border font-mono text-[10px] font-semibold cursor-pointer transition-colors ${
+                                className={`px-2 py-0.5 rounded-md border font-mono text-xs font-semibold whitespace-nowrap cursor-pointer transition-colors ${
                                   checked
                                     ? 'bg-amber-500/20 border-amber-400 text-amber-200'
                                     : 'bg-slate-950 border-slate-700 text-slate-400 hover:text-slate-200'
@@ -188,147 +190,181 @@ export const PosCartTable = ({
           const serials = item.serialsAssigned || [];
           const isMissingSerials = item.hasSerial && serials.length < item.quantity;
           const lineTotal = (item.price || 0) * (item.quantity || 1);
+          const hasOptionValues = Array.isArray(item.optionValues) && item.optionValues.length > 0;
+          const variantValues = hasOptionValues
+            ? item.optionValues.map((ov) => ov.value).join(' / ')
+            : item.optionLabel || '';
+          const variantFullTitle = hasOptionValues
+            ? item.optionValues.map((ov) => `${ov.optionName}: ${ov.value}`).join(' • ')
+            : item.optionLabel || '';
+          const variants = productVariantsMap[String(item.productId)] || [];
+          const selectableVariants = variants.filter(
+            (v) => Number(v.stock || 0) > 0 || String(v.skuId) === String(item.productSkuId)
+          );
 
           return (
-            <div key={`${item.productId}-${item.productSkuId}`} className="p-3 hover:bg-slate-850/50 transition-colors">
-              <div className="flex items-start justify-between gap-3">
-                {/* Product Name & SKU */}
-                <div className="flex items-start gap-2.5 min-w-0 flex-1">
-                  <span className="w-5 h-5 rounded bg-slate-800 text-slate-400 text-[11px] font-mono font-bold flex items-center justify-center shrink-0">
+            <div
+              key={`${item.productId}-${item.productSkuId}`}
+              className={`rounded-xl border transition-colors overflow-hidden ${
+                isMissingSerials
+                  ? 'bg-slate-900/95 border-amber-500/35 hover:border-amber-500/55'
+                  : 'bg-slate-900/80 border-slate-800 hover:border-slate-700'
+              }`}
+            >
+              {/* Card body: 3 clean full-width rows */}
+              <div className="p-2.5 space-y-1.5">
+                {/* Row 1: Index + Full-width title + Delete */}
+                <div className="flex items-start gap-2">
+                  <span className="w-5 h-5 mt-0.5 rounded bg-slate-800 text-slate-300 text-xs font-mono font-bold tabular-nums flex items-center justify-center shrink-0">
                     {idx + 1}
                   </span>
-                  <div className="min-w-0">
-                    <h4 title={item.baseName || item.name} className="text-xs font-semibold text-slate-200 truncate leading-snug">
-                      {item.baseName || item.name}
-                    </h4>
-                    <div className="flex flex-wrap items-center gap-1.5 mt-0.5">
-                      <span className="text-[11px] font-mono text-cyan-300">{item.sku}</span>
-                      {prefs.showSerialBadge && (
-                        <span className="text-[9px] px-1 py-0.2 rounded bg-slate-800 text-slate-300 font-semibold">
-                          {item.hasSerial ? 'Serial' : 'SL'}
-                        </span>
-                      )}
-                      {prefs.showUnit && item.unit && (
-                        <span className="text-[10px] text-slate-400">• ĐVT: {item.unit}</span>
-                      )}
-                    </div>
-                    {prefs.showVariantAttrs &&
-                      (Array.isArray(item.optionValues) && item.optionValues.length > 0 ? (
-                        <p className="text-[10px] text-slate-300 mt-0.5">
-                          {item.optionValues.map((ov) => `${ov.optionName}: ${ov.value}`).join(' • ')}
-                        </p>
-                      ) : item.optionLabel ? (
-                        <p className="text-[10px] text-slate-300 mt-0.5">{item.optionLabel}</p>
-                      ) : null)}
-                    {prefs.showBrandCategory && (item.brand || item.category) && (
-                      <p className="text-[10px] text-blue-300/90 mt-0.5">
-                        {[item.brand, item.category].filter(Boolean).join(' • ')}
-                      </p>
-                    )}
-                    {prefs.showSpecs && Array.isArray(item.attributes) && item.attributes.length > 0 && (
-                      <p className="text-[10px] text-slate-400 line-clamp-2 break-words mt-0.5">
-                        {item.attributes.slice(0, 3).map((a) => `${a.key}: ${a.value}`).join(' | ')}
-                      </p>
-                    )}
-                    {(() => {
-                      const variants = productVariantsMap[String(item.productId)] || [];
-                      const selectableVariants = variants.filter(
-                        (v) => Number(v.stock || 0) > 0 || String(v.skuId) === String(item.productSkuId)
-                      );
-                      if (!onSwitchSku || selectableVariants.length <= 1) return null;
-                      return (
-                        <select
-                          value={String(item.productSkuId)}
-                          onChange={(e) => {
-                            const nextVariant = selectableVariants.find(
-                              (v) => String(v.skuId) === String(e.target.value)
-                            );
-                            if (nextVariant) onSwitchSku(item.productSkuId, nextVariant);
-                          }}
-                          title="Đổi nhanh biến thể SKU"
-                          className="mt-1 max-w-full bg-slate-950 border border-slate-700/80 rounded-md px-1.5 py-0.5 text-[10px] font-mono text-cyan-300 focus:outline-none focus:border-blue-500 cursor-pointer"
-                        >
-                          {selectableVariants.map((v) => (
-                            <option key={v.skuId} value={String(v.skuId)} className="bg-slate-900 text-slate-100">
-                              Đổi: {v.optionLabel ? `${v.optionLabel} (${v.sku})` : v.sku} • Kho: {v.stock}
-                            </option>
-                          ))}
-                        </select>
-                      );
-                    })()}
-                    <div className="text-xs font-mono font-semibold text-slate-300 mt-1">
-                      {formatPrice(item.price)}
-                    </div>
-                  </div>
-                </div>
-
-                {/* Quantity Controls */}
-                <div className="flex items-center gap-1 bg-slate-950 border border-slate-800 rounded-lg p-0.5 shrink-0">
-                  <button
-                    type="button"
-                    onClick={() => onUpdateQuantity(item.productSkuId, item.quantity - 1)}
-                    disabled={item.quantity <= 1}
-                    className="w-6 h-6 flex items-center justify-center rounded text-slate-400 hover:text-white hover:bg-slate-800 disabled:opacity-30 disabled:cursor-not-allowed cursor-pointer transition-colors"
+                  <h4
+                    title={item.baseName || item.name}
+                    className="flex-1 min-w-0 text-[13px] font-semibold text-slate-100 leading-snug line-clamp-2"
                   >
-                    <Minus className="w-3 h-3" />
-                  </button>
-                  <input
-                    type="number"
-                    min="1"
-                    value={item.quantity}
-                    onChange={(e) => {
-                      const val = parseInt(e.target.value, 10);
-                      if (!isNaN(val) && val >= 1) {
-                        onUpdateQuantity(item.productSkuId, val);
-                      }
-                    }}
-                    className="w-9 text-center bg-transparent text-xs font-bold text-slate-100 focus:outline-none font-mono"
-                  />
-                  <button
-                    type="button"
-                    onClick={() => onUpdateQuantity(item.productSkuId, item.quantity + 1)}
-                    className="w-6 h-6 flex items-center justify-center rounded text-slate-400 hover:text-white hover:bg-slate-800 cursor-pointer transition-colors"
-                  >
-                    <Plus className="w-3 h-3" />
-                  </button>
-                </div>
-
-                {/* Line Total */}
-                <div className="text-right shrink-0 min-w-[90px]">
-                  <div className="text-xs font-bold font-mono text-blue-400">
-                    {formatPrice(lineTotal)}
-                  </div>
+                    {item.baseName || item.name}
+                  </h4>
                   <button
                     type="button"
                     onClick={() => onRemoveItem(item.productSkuId)}
-                    className="text-slate-500 hover:text-rose-400 p-1 transition-colors mt-1"
+                    aria-label={`Xóa ${item.name}`}
+                    className="text-slate-500 hover:text-rose-400 hover:bg-rose-500/10 p-1 rounded-lg transition-colors shrink-0 cursor-pointer"
                     title="Xóa sản phẩm"
                   >
-                    <Trash2 className="w-3.5 h-3.5 ml-auto" />
+                    <Trash2 className="w-3.5 h-3.5" />
                   </button>
+                </div>
+
+                {/* Row 2: Compact metadata & optional toggles */}
+                <div className="pl-7 space-y-1">
+                  <div className="flex flex-wrap items-center gap-x-1.5 gap-y-1 text-xs">
+                    <span className="font-mono text-cyan-300 font-medium">{item.sku}</span>
+                    {prefs.showVariantAttrs && variantValues && (
+                      <>
+                        <span className="text-slate-600">•</span>
+                        <span title={variantFullTitle} className="text-slate-300 truncate max-w-[220px]">
+                          {variantValues}
+                        </span>
+                      </>
+                    )}
+                    {prefs.showSerialBadge && (
+                      <span className="text-[11px] px-1.5 py-0.5 rounded bg-slate-800/90 border border-slate-700/70 text-slate-300 font-semibold whitespace-nowrap leading-none">
+                        {item.hasSerial ? 'Serial' : 'SL'}
+                      </span>
+                    )}
+                    {prefs.showUnit && item.unit && (
+                      <span className="text-slate-400 whitespace-nowrap">• {item.unit}</span>
+                    )}
+                  </div>
+
+                  {prefs.showBrandCategory && (item.brand || item.category) && (
+                    <p className="text-[11px] text-blue-300/90 truncate">
+                      {[item.brand, item.category].filter(Boolean).join(' • ')}
+                    </p>
+                  )}
+
+                  {prefs.showSpecs && Array.isArray(item.attributes) && item.attributes.length > 0 && (
+                    <p className="text-[11px] text-slate-400 line-clamp-1 break-words">
+                      {item.attributes.slice(0, 3).map((a) => `${a.key}: ${a.value}`).join(' | ')}
+                    </p>
+                  )}
+
+                  {onSwitchSku && selectableVariants.length > 1 && (
+                    <select
+                      value={String(item.productSkuId)}
+                      onChange={(e) => {
+                        const nextVariant = selectableVariants.find(
+                          (v) => String(v.skuId) === String(e.target.value)
+                        );
+                        if (nextVariant) onSwitchSku(item.productSkuId, nextVariant);
+                      }}
+                      title="Đổi nhanh biến thể SKU"
+                      className="w-full max-w-[260px] bg-slate-950 border border-slate-700/80 rounded-md px-2 py-1 text-[11px] font-mono text-cyan-300 focus:outline-none focus:border-blue-500 cursor-pointer"
+                    >
+                      {selectableVariants.map((v) => (
+                        <option key={v.skuId} value={String(v.skuId)} className="bg-slate-900 text-slate-100">
+                          Đổi: {v.optionLabel ? `${v.optionLabel} (${v.sku})` : v.sku} • Kho: {v.stock}
+                        </option>
+                      ))}
+                    </select>
+                  )}
+                </div>
+
+                {/* Row 3: Quantity stepper left + Line total right */}
+                <div className="pl-7 pt-1 flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <div className="flex items-center gap-1 bg-slate-950 border border-slate-800 rounded-lg p-0.5 shrink-0">
+                      <button
+                        type="button"
+                        aria-label="Giảm số lượng"
+                        onClick={() => onUpdateQuantity(item.productSkuId, item.quantity - 1)}
+                        disabled={item.quantity <= 1}
+                        className="w-6 h-6 flex items-center justify-center rounded text-slate-400 hover:text-white hover:bg-slate-800 disabled:opacity-30 disabled:cursor-not-allowed cursor-pointer transition-colors"
+                      >
+                        <Minus className="w-3 h-3" />
+                      </button>
+                      <input
+                        type="number"
+                        min="1"
+                        aria-label={`Số lượng ${item.name}`}
+                        value={item.quantity}
+                        onChange={(e) => {
+                          const val = parseInt(e.target.value, 10);
+                          if (!isNaN(val) && val >= 1) {
+                            onUpdateQuantity(item.productSkuId, val);
+                          }
+                        }}
+                        className="w-9 text-center bg-transparent text-xs font-bold text-slate-100 focus:outline-none font-mono tabular-nums"
+                      />
+                      <button
+                        type="button"
+                        aria-label="Tăng số lượng"
+                        onClick={() => onUpdateQuantity(item.productSkuId, item.quantity + 1)}
+                        className="w-6 h-6 flex items-center justify-center rounded text-slate-400 hover:text-white hover:bg-slate-800 cursor-pointer transition-colors"
+                      >
+                        <Plus className="w-3 h-3" />
+                      </button>
+                    </div>
+                    {item.quantity > 1 && (
+                      <span className="text-[11px] font-mono text-slate-400 tabular-nums whitespace-nowrap">
+                        × {formatPrice(item.price)}
+                      </span>
+                    )}
+                  </div>
+
+                  <div className="text-right shrink-0">
+                    <span className="text-sm font-bold font-mono text-blue-400 tabular-nums whitespace-nowrap block">
+                      {formatPrice(lineTotal)}
+                    </span>
+                    {Number(item.originalPrice || 0) > Number(item.price || 0) && (
+                      <div className="text-xs font-mono text-slate-400 line-through decoration-slate-500/60 tabular-nums leading-tight mt-0.5 whitespace-nowrap">
+                        {formatPrice(Number(item.originalPrice) * Number(item.quantity || 1))}
+                      </div>
+                    )}
+                  </div>
                 </div>
               </div>
 
-              {/* Serial Management Area (nếu thiết bị yêu cầu quản lý Serial) */}
+              {/* Row 4: Compact 1-row Serial / IMEI strip */}
               {item.hasSerial && (
-                <div className="mt-2.5 pt-2 border-t border-slate-800/60 bg-slate-950/40 -mx-3 -mb-3 p-3">
-                  <div className="flex items-center justify-between gap-2 mb-1.5">
-                    <span className="text-[11px] font-semibold text-slate-400 flex items-center gap-1">
-                      <Hash className="w-3 h-3 text-cyan-400" />
-                      Serial / IMEI:
+                <div className="px-2.5 py-1.5 bg-slate-950/60 border-t border-slate-800/80">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-[11px] font-semibold text-slate-400 flex items-center gap-1 whitespace-nowrap">
+                      <Hash className="w-3 h-3 text-cyan-400 shrink-0" />
+                      Serial / IMEI
                     </span>
                     <button
                       type="button"
                       onClick={() => onOpenSerialModal(item)}
-                      className={`text-[11px] font-semibold px-2 py-0.5 rounded cursor-pointer transition-colors flex items-center gap-1 ${
+                      className={`text-xs font-semibold px-2 py-0.5 rounded whitespace-nowrap tabular-nums cursor-pointer transition-colors flex items-center gap-1 ${
                         isMissingSerials
-                          ? 'bg-amber-500/20 text-amber-400 border border-amber-500/30 animate-pulse'
+                          ? 'bg-amber-500/20 text-amber-300 border border-amber-500/40 animate-pulse'
                           : 'bg-emerald-500/10 text-emerald-400 hover:bg-emerald-500/20'
                       }`}
                     >
                       {isMissingSerials ? (
                         <>
-                          <AlertCircle className="w-3 h-3" />
+                          <AlertCircle className="w-3 h-3 shrink-0" />
                           Gán Serial ({serials.length}/{item.quantity})
                         </>
                       ) : (
@@ -337,29 +373,25 @@ export const PosCartTable = ({
                     </button>
                   </div>
 
-                  {/* Serial chips */}
-                  {serials.length > 0 ? (
-                    <div className="flex flex-wrap gap-1.5">
+                  {serials.length > 0 && (
+                    <div className="mt-1.5 flex flex-wrap gap-1.5">
                       {serials.map((sn) => (
                         <span
                           key={sn}
-                          className="px-2 py-0.5 rounded bg-cyan-950/60 border border-cyan-800/60 text-cyan-300 font-mono text-[10px] flex items-center gap-1"
+                          className="px-2 py-0.5 rounded bg-cyan-950/60 border border-cyan-800/60 text-cyan-300 font-mono text-xs whitespace-nowrap flex items-center gap-1"
                         >
                           {sn}
                           <button
                             type="button"
                             onClick={() => onRemoveSerial(item.productSkuId, sn)}
-                            className="text-cyan-400 hover:text-rose-400 ml-0.5"
+                            aria-label={`Gỡ serial ${sn}`}
+                            className="text-cyan-400 hover:text-rose-400 ml-0.5 cursor-pointer"
                           >
                             ×
                           </button>
                         </span>
                       ))}
                     </div>
-                  ) : (
-                    <p className="text-[10px] text-amber-400/90 italic">
-                      ⚠️ Bắt buộc gán mã Serial trước khi bấm thanh toán
-                    </p>
                   )}
                 </div>
               )}

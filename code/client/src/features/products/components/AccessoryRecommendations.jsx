@@ -5,12 +5,7 @@ import { Sparkles, Plus, Check, ShoppingBag } from 'lucide-react';
 import productService from '../services/productService.js';
 import { createCartItem } from '../services/productAdapter.js';
 import { addToCart } from '../../../store/slices/cartSlice.js';
-
-const formatPrice = (val) =>
-  new Intl.NumberFormat('vi-VN', {
-    style: 'currency',
-    currency: 'VND',
-  }).format(val || 0);
+import { formatVND as formatPrice } from '../../../utils/formatters.js';
 
 export const AccessoryRecommendations = ({
   productIds = [],
@@ -75,7 +70,7 @@ export const AccessoryRecommendations = ({
     <section className="my-8 bg-slate-50/90 rounded-3xl border border-slate-200/80 p-5 sm:p-6">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-5">
         <div>
-          <div className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-blue-600 mb-1">
+          <div className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-blue-600 mb-1">
             <Sparkles className="w-3.5 h-3.5" />
             <span>Gợi ý thông minh</span>
           </div>
@@ -112,7 +107,7 @@ export const AccessoryRecommendations = ({
                 </Link>
                 <div className="min-w-0 flex-1">
                   {prod.categoryName && (
-                    <span className="inline-block text-[10px] font-bold text-slate-500 bg-slate-100 px-2 py-0.5 rounded-md mb-1">
+                    <span className="inline-block text-xs font-bold text-slate-600 bg-slate-100 px-2 py-0.5 rounded-md mb-1 whitespace-nowrap">
                       {prod.categoryName}
                     </span>
                   )}
@@ -123,11 +118,11 @@ export const AccessoryRecommendations = ({
                     {prod.name}
                   </Link>
                   <div className="mt-1 flex items-baseline gap-1.5 flex-wrap">
-                    <span className="text-xs font-black text-blue-600">
+                    <span className="text-xs font-black text-blue-600 tabular-nums">
                       {formatPrice(prod.price)}
                     </span>
                     {prod.originalPrice > prod.price && (
-                      <span className="text-[10px] text-slate-400 line-through">
+                      <span className="text-xs text-slate-400 line-through tabular-nums">
                         {formatPrice(prod.originalPrice)}
                       </span>
                     )}
@@ -137,8 +132,8 @@ export const AccessoryRecommendations = ({
 
               <div className="flex items-center justify-between gap-2 pt-2 border-t border-slate-100">
                 <span
-                  className={`text-[10px] font-semibold ${
-                    hasStock ? 'text-emerald-600' : 'text-slate-400'
+                  className={`text-xs font-semibold tabular-nums whitespace-nowrap ${
+                    hasStock ? 'text-emerald-600' : 'text-slate-500'
                   }`}
                 >
                   {prod.availableStock > 0
@@ -149,7 +144,7 @@ export const AccessoryRecommendations = ({
                   type="button"
                   disabled={!hasStock}
                   onClick={() => handleQuickAdd(prod)}
-                  className={`inline-flex items-center gap-1 px-3 py-1.5 rounded-xl text-[11px] font-bold transition-colors ${
+                  className={`inline-flex items-center gap-1 px-3 py-1.5 rounded-xl text-xs font-bold whitespace-nowrap transition-colors ${
                     !hasStock
                       ? 'bg-slate-100 text-slate-400 cursor-not-allowed'
                       : isAdded

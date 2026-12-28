@@ -1,25 +1,27 @@
 import { useState, useMemo, useEffect } from 'react';
 import { Link } from 'react-router-dom';
-import { 
-  MapPin, 
-  Hash, 
-  SlidersHorizontal, 
-  Search, 
-  Filter, 
-  Package, 
-  AlertTriangle, 
-  CheckCircle2, 
-  XCircle,
+import {
+  MapPin,
+  Hash,
+  SlidersHorizontal,
+  Search,
+  Filter,
   Store,
   Phone,
-  X,
   Truck,
   ArrowRight,
-  Pencil
+  Edit3
 } from 'lucide-react';
+import {
+  Badge,
+  Button,
+  DataTable,
+  EmptyState,
+  Input,
+  Modal
+} from '../../../components/common/index.js';
 import inventoryService from '../services/inventoryService.js';
 import { categoryService } from '../../categories/services/categoryService.js';
-import DataTablePagination from '../../../components/common/DataTablePagination.jsx';
 
 export const BranchStockTable = ({
   items = [],
@@ -34,7 +36,7 @@ export const BranchStockTable = ({
   canAdjust = true,
   initialSearch = ''
 }) => {
-  const safeItems = useMemo(() => Array.isArray(items) ? items : [], [items]);
+  const safeItems = useMemo(() => (Array.isArray(items) ? items : []), [items]);
   const [searchTerm, setSearchTerm] = useState(initialSearch);
 
   const [allCategories, setAllCategories] = useState([]);
@@ -43,7 +45,6 @@ export const BranchStockTable = ({
   const [crossBranchStocks, setCrossBranchStocks] = useState([]);
   const [loadingCrossBranch, setLoadingCrossBranch] = useState(false);
 
-  // Pagination state
   const [currentPage, setCurrentPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
 
@@ -73,7 +74,6 @@ export const BranchStockTable = ({
       map.get(pKey).push(cat);
     }
 
-    // Chỉ giữ các nhánh danh mục có ít nhất 1 SKU trong kho hiện tại (tránh click vào nhánh rỗng)
     const activeSet = new Set();
     for (const it of safeItems) {
       let curId = it?.categoryId ? String(it.categoryId) : null;
@@ -94,7 +94,6 @@ export const BranchStockTable = ({
       }
     }
 
-    // Dựng các cấp dropdown động từ selectedCategoryPath (hỗ trợ N cấp bất kỳ)
     const levels = [];
     const roots = filteredMap.get('ROOT') || [];
     if (roots.length > 0) {
@@ -139,7 +138,6 @@ export const BranchStockTable = ({
     return ids;
   }, [selectedCategoryPath, childrenByParent]);
 
-  // Reset page to 1 when filters change
   const changeStatus = (status) => {
     setCurrentPage(1);
     onFilterStatus?.(status);
@@ -165,7 +163,6 @@ export const BranchStockTable = ({
     }
   };
 
-  // Live stock counts for status tabs
   const { inStockCount, lowStockCount, outOfStockCount } = useMemo(() => {
     let inStock = 0;
     let lowStock = 0;
@@ -174,22 +171,16 @@ export const BranchStockTable = ({
     for (const it of safeItems) {
       const avail = it?.quantityAvailable || 0;
       const threshold = it?.lowStockThreshold || 3;
-      if (avail <= 0) {
-        outOfStock++;
-      } else if (avail <= threshold) {
-        lowStock++;
-      } else {
-        inStock++;
-      }
+      if (avail <= 0) outOfStock++;
+      else if (avail <= threshold) lowStock++;
+      else inStock++;
     }
 
     return { inStockCount: inStock, lowStockCount: lowStock, outOfStockCount: outOfStock };
   }, [safeItems]);
 
-  // Client-side filtering & search if not handled by server
   const filteredItems = useMemo(() => {
     return safeItems.filter((it) => {
-      // Search match
       const q = searchTerm.toLowerCase();
       const matchSearch =
         !q ||
@@ -197,28 +188,21 @@ export const BranchStockTable = ({
         (it.sku && it.sku.toLowerCase().includes(q)) ||
         (it.shelfLocation && it.shelfLocation.toLowerCase().includes(q));
 
-      // Category match (Cây phân cấp N cấp đệ quy)
       const matchCategory =
         !activeCategoryDescendants ||
         (it.categoryId && activeCategoryDescendants.has(String(it.categoryId)));
 
-      // Status match
       const avail = it.quantityAvailable || 0;
       const threshold = it.lowStockThreshold || 3;
       let matchStatus = true;
-      if (selectedStatus === 'IN_STOCK') {
-        matchStatus = avail > threshold;
-      } else if (selectedStatus === 'LOW_STOCK') {
-        matchStatus = avail > 0 && avail <= threshold;
-      } else if (selectedStatus === 'OUT_OF_STOCK') {
-        matchStatus = avail <= 0;
-      }
+      if (selectedStatus === 'IN_STOCK') matchStatus = avail > threshold;
+      else if (selectedStatus === 'LOW_STOCK') matchStatus = avail > 0 && avail <= threshold;
+      else if (selectedStatus === 'OUT_OF_STOCK') matchStatus = avail <= 0;
 
       return matchSearch && matchCategory && matchStatus;
     });
   }, [safeItems, searchTerm, activeCategoryDescendants, selectedStatus]);
 
-  // Paginated items for current page
   const paginatedItems = useMemo(() => {
     const start = (currentPage - 1) * pageSize;
     return filteredItems.slice(start, start + pageSize);
@@ -226,496 +210,399 @@ export const BranchStockTable = ({
 
   const totalPages = Math.ceil(filteredItems.length / pageSize) || 1;
 
-  const getStockStatusBadge = (item) => {
-    const avail = item.quantityAvailable || 0;
-    const threshold = item.lowStockThreshold || 3;
+  const columns = [
+    {
+      key: 'productName',
+      header: 'Sản phẩm / SKU',
+      truncate: true,
+      maxWidth: 'max-w-[260px]',
+      title: (item) => `${item.productName} (${item.sku})`,
+      render: (item) => (
+        <div className="min-w-0 leading-snug">
+          <div className="font-semibold text-slate-100 truncate">{item.productName}</div>
+          <div className="font-mono text-xs text-slate-400 truncate">{item.sku}</div>
+        </div>
+      )
+    },
+    {
+      key: 'category',
+      header: 'Danh mục',
+      render: (item) => (
+        <Badge theme="dark" variant="neutral" size="sm">
+          {item.category || '—'}
+        </Badge>
+      )
+    },
+    {
+      key: 'shelfLocation',
+      header: 'Vị trí kệ',
+      render: (item) =>
+        canAdjust && onOpenShelfEdit ? (
+          <button
+            type="button"
+            onClick={() => onOpenShelfEdit(item)}
+            title="Bấm để cập nhật vị trí quầy kệ"
+            className={`group inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-slate-950 border font-mono font-bold text-xs cursor-pointer transition-colors whitespace-nowrap ${
+              item.shelfLocation
+                ? 'border-slate-700 hover:border-blue-500/60 text-blue-300'
+                : 'border-dashed border-slate-700 hover:border-blue-500/60 text-slate-400 hover:text-blue-300'
+            }`}
+          >
+            <MapPin className="w-3.5 h-3.5 shrink-0" />
+            <span>{item.shelfLocation || 'Chưa gán kệ'}</span>
+            <Edit3 className="w-3 h-3 opacity-50 group-hover:opacity-100" />
+          </button>
+        ) : (
+          <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-slate-950 border border-slate-800 text-blue-300 font-mono font-bold text-xs whitespace-nowrap">
+            <MapPin className="w-3.5 h-3.5" />
+            <span>{item.shelfLocation || 'Chưa gán kệ'}</span>
+          </span>
+        )
+    },
+    {
+      key: 'quantityPhysical',
+      header: 'Thực tế',
+      numeric: true,
+      align: 'center',
+      render: (item) => <span className="font-mono text-slate-200">{item.quantityPhysical}</span>
+    },
+    {
+      key: 'quantityReserved',
+      header: 'Tạm giữ',
+      numeric: true,
+      align: 'center',
+      render: (item) => <span className="font-mono text-slate-400">{item.quantityReserved || 0}</span>
+    },
+    {
+      key: 'quantityAvailable',
+      header: 'Khả dụng',
+      numeric: true,
+      align: 'center',
+      render: (item) => {
+        const avail = item.quantityAvailable || 0;
+        const threshold = item.lowStockThreshold || 3;
+        const isOut = avail <= 0;
+        const isLow = avail > 0 && avail <= threshold;
+        return (
+          <span
+            className={`font-mono text-sm font-extrabold ${
+              isOut ? 'text-rose-400' : isLow ? 'text-amber-400' : 'text-emerald-400'
+            }`}
+          >
+            {avail}
+          </span>
+        );
+      }
+    },
+    {
+      key: 'status',
+      header: 'Trạng thái tồn',
+      render: (item) => {
+        const avail = item.quantityAvailable || 0;
+        const threshold = item.lowStockThreshold || 3;
+        if (avail <= 0) {
+          return (
+            <Badge theme="dark" variant="danger" size="sm" dot>
+              Hết hàng
+            </Badge>
+          );
+        }
+        if (avail <= threshold) {
+          return (
+            <Badge theme="dark" variant="warning" size="sm" dot>
+              Sắp hết (Còn {avail}
+              {item.minStock > 0 ? ` / Min ${item.minStock}` : ''})
+            </Badge>
+          );
+        }
+        return (
+          <Badge theme="dark" variant="success" size="sm" dot>
+            Sẵn sàng ({avail})
+          </Badge>
+        );
+      }
+    },
+    {
+      key: 'serials',
+      header: 'Serial / IMEI',
+      align: 'center',
+      render: (item) =>
+        item.hasSerial ? (
+          <Button
+            theme="dark"
+            variant="outlinePrimary"
+            size="sm"
+            icon={Hash}
+            onClick={() => onOpenSerials(item)}
+            className="font-mono"
+          >
+            {item.serials?.length || 0} Serials
+          </Button>
+        ) : (
+          <span className="text-xs text-slate-400 italic">Theo số lượng</span>
+        )
+    },
+    {
+      key: 'actions',
+      header: 'Thao tác',
+      align: 'right',
+      render: (item) => {
+        const avail = item.quantityAvailable || 0;
+        const threshold = item.lowStockThreshold || 3;
+        const isLowOrOut = avail <= threshold;
 
-    if (avail <= 0) {
-      return (
-        <span className="px-2.5 py-1 rounded-full text-[11px] font-bold bg-rose-500/15 text-rose-400 border border-rose-500/30 flex items-center gap-1.5 w-fit">
-          <XCircle className="w-3.5 h-3.5 text-rose-400" />
-          <span>Hết hàng</span>
-        </span>
-      );
+        return (
+          <div className="inline-flex items-center justify-end gap-1.5">
+            <Button
+              theme="dark"
+              variant={isLowOrOut ? 'outlinePrimary' : 'secondary'}
+              size="sm"
+              icon={Store}
+              onClick={() => handleOpenCrossBranchStock(item)}
+              title="Tra cứu tồn kho SKU này tại các chi nhánh khác trong chuỗi (UC-ST09)"
+            >
+              {isLowOrOut ? 'Tìm nguồn hàng' : 'Tồn chuỗi'}
+            </Button>
+
+            {canAdjust && !item.hasSerial && (
+              <Button
+                theme="dark"
+                variant="secondary"
+                size="sm"
+                icon={SlidersHorizontal}
+                onClick={() => onOpenAdjust(item)}
+                title="Kiểm kê / Điều chỉnh số lượng tồn (chỉ dành cho hàng quản lý theo số lượng)"
+              >
+                Điều chỉnh
+              </Button>
+            )}
+          </div>
+        );
+      }
     }
-    if (avail <= threshold) {
-      return (
-        <span className="px-2.5 py-1 rounded-full text-[11px] font-bold bg-amber-500/15 text-amber-300 border border-amber-500/30 flex items-center gap-1.5 w-fit animate-pulse">
-          <AlertTriangle className="w-3.5 h-3.5 text-amber-400" />
-          <span>Sắp hết (Còn {avail}{item.minStock > 0 ? ` / Min ${item.minStock}` : ''})</span>
-        </span>
-      );
-    }
-    return (
-      <span className="px-2.5 py-1 rounded-full text-[11px] font-bold bg-emerald-500/15 text-emerald-400 border border-emerald-500/30 flex items-center gap-1.5 w-fit">
-        <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400" />
-        <span>Sẵn sàng ({avail})</span>
-      </span>
-    );
-  };
+  ];
+
+  const bestSource = crossBranchStocks.find(
+    (b) => b.quantity > 0 && crossBranchItem && String(b.branchId) !== String(crossBranchItem.branchId)
+  );
+  const crossBranchReqUrl = crossBranchItem
+    ? `/portal/inventory?tab=requests&productId=${
+        crossBranchItem.productId?._id || crossBranchItem.productId
+      }&skuId=${crossBranchItem.productSkuId}${
+        bestSource?.branchId ? `&sourceBranchId=${bestSource.branchId}` : ''
+      }`
+    : '/portal/inventory?tab=requests';
 
   return (
-    <div className="bg-slate-900 border border-slate-800 rounded-2xl overflow-hidden shadow-xl space-y-0">
-      {/* 4 Quick Filter Status Tabs */}
-      <div className="p-4 border-b border-slate-800 bg-slate-950/40 flex flex-wrap items-center justify-between gap-3">
-        <div className="flex flex-wrap items-center gap-2">
-          <button
-            type="button"
-            onClick={() => changeStatus('ALL')}
-            className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer border ${
-              selectedStatus === 'ALL'
-                ? 'bg-blue-600 border-blue-500 text-white shadow-xs'
-                : 'bg-slate-950 border-slate-800 text-slate-400 hover:text-slate-200 hover:bg-slate-800'
-            }`}
-          >
-            <span>Tất cả</span>
-            <span className="px-1.5 py-0.2 rounded-md bg-white/20 text-[10px]">
-              {safeItems.length}
-            </span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => changeStatus('IN_STOCK')}
-            className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer border ${
-              selectedStatus === 'IN_STOCK'
-                ? 'bg-emerald-600 border-emerald-500 text-white shadow-xs'
-                : 'bg-slate-950 border-slate-800 text-slate-400 hover:text-emerald-300 hover:bg-slate-800'
-            }`}
-          >
-            <span className="w-2 h-2 rounded-full bg-emerald-500" />
-            <span>Còn an toàn</span>
-            <span className="px-1.5 py-0.2 rounded-md bg-emerald-500/20 text-emerald-300 text-[10px]">
-              {inStockCount}
-            </span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => changeStatus('LOW_STOCK')}
-            className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer border ${
-              selectedStatus === 'LOW_STOCK'
-                ? 'bg-amber-600 border-amber-500 text-white shadow-xs'
-                : 'bg-slate-950 border-slate-800 text-slate-400 hover:text-amber-300 hover:bg-slate-800'
-            }`}
-          >
-            <span className="w-2 h-2 rounded-full bg-amber-400 animate-pulse" />
-            <span>⚠️ Sắp hết hàng</span>
-            <span className="px-1.5 py-0.2 rounded-md bg-amber-500/20 text-amber-300 text-[10px]">
-              {lowStockCount}
-            </span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => changeStatus('OUT_OF_STOCK')}
-            className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer border ${
-              selectedStatus === 'OUT_OF_STOCK'
-                ? 'bg-rose-600 border-rose-500 text-white shadow-xs'
-                : 'bg-slate-950 border-slate-800 text-slate-400 hover:text-rose-300 hover:bg-slate-800'
-            }`}
-          >
-            <span className="w-2 h-2 rounded-full bg-rose-500" />
-            <span>❌ Đã hết hàng</span>
-            <span className="px-1.5 py-0.2 rounded-md bg-rose-500/20 text-rose-300 text-[10px]">
-              {outOfStockCount}
-            </span>
-          </button>
-        </div>
-
-        {/* Quick Stock Transfer Link */}
-        <Link
-          to="/portal/inventory?tab=transfers"
-          className="px-3 py-1.5 rounded-xl bg-indigo-600/20 hover:bg-indigo-600/30 border border-indigo-500/40 text-indigo-300 text-xs font-bold flex items-center gap-1.5 transition-colors w-fit"
-        >
-          <Truck className="w-3.5 h-3.5 text-indigo-400" />
-          <span>Điều phối &amp; Chuyển kho</span>
-          <ArrowRight className="w-3 h-3 opacity-70" />
-        </Link>
-      </div>
-
-      {/* Table Toolbar & Search Filters */}
-      <div className="p-4 border-b border-slate-800 flex flex-col md:flex-row md:items-center justify-between gap-3 bg-slate-950/60">
-        {/* Search Input */}
-        <div className="relative flex-1 max-w-md">
-          <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-3 pointer-events-none" />
-          <input
-            type="text"
-            value={searchTerm}
-            onChange={handleSearchChange}
-            placeholder="Tìm theo Tên sản phẩm, SKU, Vị trí quầy kệ (A-01-03)..."
-            className="w-full pl-10 pr-3 py-2 bg-slate-950 border border-slate-700 rounded-xl text-xs text-slate-200 placeholder-slate-500 focus:outline-none focus:border-blue-500 font-medium"
-          />
-          {searchTerm && (
-            <button
-              type="button"
-              onClick={() => handleSearchChange({ target: { value: '' } })}
-              className="absolute right-3 top-2.5 text-slate-400 hover:text-white"
-            >
-              <X className="w-3.5 h-3.5" />
-            </button>
-          )}
-        </div>
-
-        {/* Filters (Cây Danh mục N cấp đệ quy) */}
-        <div className="flex flex-wrap items-center gap-2">
-          {categoryLevels.map((lvl) => (
-            <div
-              key={lvl.depth}
-              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl border text-xs ${
-                lvl.depth === 0
-                  ? 'bg-slate-950 border-slate-700'
-                  : 'bg-blue-950/40 border-blue-500/40 animate-in fade-in'
-              }`}
-            >
-              {lvl.depth === 0 ? (
-                <>
-                  <Filter className="w-3.5 h-3.5 text-slate-400" />
-                  <span className="text-slate-400">Danh mục:</span>
-                </>
-              ) : (
-                <>
-                  <span className="text-blue-400 font-bold">↳</span>
-                  <span className="text-slate-300">Cấp {lvl.depth + 1}:</span>
-                </>
-              )}
-              <select
-                value={lvl.selectedId}
-                onChange={(e) => {
-                  const val = e.target.value;
-                  const nextPath =
-                    val === 'ALL'
-                      ? selectedCategoryPath.slice(0, lvl.depth)
-                      : [...selectedCategoryPath.slice(0, lvl.depth), val];
-                  setCurrentPage(1);
-                  setSelectedCategoryPath(nextPath);
-                  onFilterCategory?.(nextPath[nextPath.length - 1] || 'TẤT CẢ');
-                }}
-                className={`bg-transparent text-xs focus:outline-none cursor-pointer font-semibold ${
-                  lvl.depth === 0 ? 'text-slate-200' : 'text-cyan-300'
+    <div className="space-y-4">
+      {/* Status Tabs & Filters */}
+      <div className="rounded-2xl border border-slate-800 bg-slate-900/95 p-4 space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex flex-wrap items-center gap-1.5">
+            {[
+              { key: 'ALL', label: 'Tất cả', count: safeItems.length, activeCls: 'bg-blue-600 text-white' },
+              { key: 'IN_STOCK', label: 'Còn an toàn', count: inStockCount, activeCls: 'bg-emerald-600 text-white' },
+              { key: 'LOW_STOCK', label: 'Sắp hết hàng', count: lowStockCount, activeCls: 'bg-amber-600 text-white' },
+              { key: 'OUT_OF_STOCK', label: 'Đã hết hàng', count: outOfStockCount, activeCls: 'bg-rose-600 text-white' }
+            ].map((t) => (
+              <button
+                key={t.key}
+                type="button"
+                onClick={() => changeStatus(t.key)}
+                className={`h-9 px-3.5 rounded-xl text-xs font-bold transition-all inline-flex items-center gap-2 cursor-pointer border whitespace-nowrap ${
+                  selectedStatus === t.key
+                    ? `${t.activeCls} border-transparent shadow-sm`
+                    : 'bg-slate-950 border-slate-800 text-slate-300 hover:text-white hover:bg-slate-800'
                 }`}
               >
-                <option value="ALL" className="bg-slate-900 text-slate-200">
-                  {lvl.depth === 0 ? 'TẤT CẢ' : `Tất cả trong ${lvl.parentName}`}
-                </option>
-                {lvl.options.map((cat) => (
-                  <option key={cat._id} value={cat._id} className="bg-slate-900 text-slate-200">
-                    {cat.name}
-                  </option>
-                ))}
-              </select>
-            </div>
-          ))}
+                <span>{t.label}</span>
+                <span className="px-1.5 py-0.5 rounded-md bg-white/15 font-mono tabular-nums text-xs">
+                  {t.count}
+                </span>
+              </button>
+            ))}
+          </div>
+
+          <Link
+            to="/portal/inventory?tab=transfers"
+            className="h-9 px-3.5 rounded-xl bg-blue-500/15 hover:bg-blue-500/25 border border-blue-500/35 text-blue-300 text-xs font-bold inline-flex items-center gap-1.5 transition-colors whitespace-nowrap"
+          >
+            <Truck className="w-4 h-4" />
+            <span>Điều phối &amp; Chuyển kho</span>
+            <ArrowRight className="w-3.5 h-3.5 opacity-80" />
+          </Link>
         </div>
-      </div>
 
-      {/* Main Table */}
-      <div className="overflow-x-auto">
-        <table className="w-full text-left border-collapse text-xs text-slate-300">
-          <thead>
-            <tr className="border-b border-slate-800 bg-slate-950/80 text-[11px] font-bold text-slate-400 uppercase tracking-wider">
-              <th className="py-3 px-4">Sản phẩm / SKU</th>
-              <th className="py-3 px-4">Danh mục</th>
-              <th className="py-3 px-4">Vị trí quầy kệ</th>
-              <th className="py-3 px-3 text-center">Tồn thực tế</th>
-              <th className="py-3 px-3 text-center">Tạm giữ</th>
-              <th className="py-3 px-3 text-center">Khả dụng</th>
-              <th className="py-3 px-4">Trạng thái tồn</th>
-              <th className="py-3 px-4 text-center">Quản lý Serial</th>
-              <th className="py-3 px-4 text-right">Thao tác</th>
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-slate-800/60 font-medium">
-            {loading ? (
-              <tr>
-                <td colSpan="9" className="py-12 text-center text-slate-500">
-                  <div className="w-6 h-6 border-2 border-blue-500 border-t-transparent rounded-full animate-spin mx-auto mb-2"></div>
-                  Đang tải dữ liệu tồn kho chi nhánh...
-                </td>
-              </tr>
-            ) : paginatedItems.length === 0 ? (
-              <tr>
-                <td colSpan="9" className="py-12 text-center text-slate-500">
-                  <Package className="w-8 h-8 mx-auto mb-2 text-slate-600" />
-                  Không tìm thấy sản phẩm nào khớp với bộ lọc
-                </td>
-              </tr>
-            ) : (
-              paginatedItems.map((item) => {
-                const avail = item.quantityAvailable || 0;
-                const threshold = item.lowStockThreshold || 3;
-                const isLow = avail > 0 && avail <= threshold;
-                const isOut = avail <= 0;
+        <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 pt-2 border-t border-slate-800/80">
+          <div className="flex-1 max-w-md">
+            <Input
+              theme="dark"
+              icon={Search}
+              value={searchTerm}
+              onChange={handleSearchChange}
+              placeholder="Tìm Tên sản phẩm, SKU, Vị trí kệ (A-01-03)..."
+            />
+          </div>
 
-                return (
-                  <tr
-                    key={item._id || item.sku}
-                    className={`transition-colors ${
-                      isOut
-                        ? 'bg-rose-950/10 hover:bg-rose-950/20'
-                        : isLow
-                        ? 'bg-amber-950/10 hover:bg-amber-950/20'
-                        : 'hover:bg-slate-850/60'
-                    }`}
-                  >
-                    {/* Name & SKU */}
-                    <td className="py-3 px-4">
-                      <div className="font-semibold text-slate-100 text-xs leading-snug">
-                        {item.productName}
-                      </div>
-                      <div className="font-mono text-[11px] text-slate-400 mt-0.5">
-                        {item.sku}
-                      </div>
-                    </td>
-
-                    {/* Category */}
-                    <td className="py-3 px-4 text-slate-400">
-                      <span className="px-2 py-0.5 rounded-md bg-slate-800 text-[11px] text-slate-300">
-                        {item.category}
-                      </span>
-                    </td>
-
-                    {/* Shelf Location */}
-                    <td className="py-3 px-4">
-                      {canAdjust && onOpenShelfEdit ? (
-                        <button
-                          type="button"
-                          onClick={() => onOpenShelfEdit(item)}
-                          title="Bấm để cập nhật vị trí quầy kệ"
-                          className={`group inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-slate-950 border font-mono font-bold text-[11px] cursor-pointer transition-colors ${
-                            item.shelfLocation
-                              ? 'border-slate-800 hover:border-blue-500/60 text-blue-400'
-                              : 'border-dashed border-slate-700 hover:border-blue-500/60 text-slate-500 hover:text-blue-300'
-                          }`}
-                        >
-                          <MapPin className="w-3 h-3 shrink-0" />
-                          <span>{item.shelfLocation || 'Chưa gán kệ'}</span>
-                          <Pencil className="w-2.5 h-2.5 opacity-40 group-hover:opacity-100" />
-                        </button>
-                      ) : (
-                        <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-slate-950 border border-slate-800 text-blue-400 font-mono font-bold text-[11px]">
-                          <MapPin className="w-3 h-3 text-blue-400" />
-                          <span>{item.shelfLocation || 'Chưa gán kệ'}</span>
-                        </div>
-                      )}
-                    </td>
-
-                    {/* Quantities */}
-                    <td className="py-3 px-3 text-center font-mono font-semibold text-slate-300">
-                      {item.quantityPhysical}
-                    </td>
-                    <td className="py-3 px-3 text-center font-mono text-slate-400">
-                      {item.quantityReserved || 0}
-                    </td>
-                    <td className="py-3 px-3 text-center font-mono font-bold text-sm">
-                      <span
-                        className={
-                          isOut
-                            ? 'text-rose-400'
-                            : isLow
-                            ? 'text-amber-400'
-                            : 'text-emerald-400'
-                        }
-                      >
-                        {avail}
-                      </span>
-                    </td>
-
-                    {/* Status Badge */}
-                    <td className="py-3 px-4">
-                      {getStockStatusBadge(item)}
-                    </td>
-
-                    {/* Serial Manager */}
-                    <td className="py-3 px-4 text-center">
-                      {item.hasSerial ? (
-                        <button
-                          type="button"
-                          onClick={() => onOpenSerials(item)}
-                          className="px-2.5 py-1 rounded-lg bg-cyan-950/60 hover:bg-cyan-900/60 border border-cyan-800 text-cyan-300 text-[11px] font-mono font-semibold transition-all inline-flex items-center gap-1 cursor-pointer"
-                        >
-                          <Hash className="w-3 h-3 text-cyan-400" />
-                          <span>Xem {item.serials?.length || 0} Serials</span>
-                        </button>
-                      ) : (
-                        <span className="text-[11px] text-slate-500 font-mono italic">
-                          Không quản lý
-                        </span>
-                      )}
-                    </td>
-
-                    {/* Actions */}
-                    <td className="py-3 px-4 text-right">
-                      <div className="inline-flex items-center justify-end gap-1.5">
-                        <button
-                          type="button"
-                          onClick={() => handleOpenCrossBranchStock(item)}
-                          className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold transition-colors inline-flex items-center gap-1 cursor-pointer border ${
-                            isLow || isOut
-                              ? 'bg-amber-500/15 text-amber-300 border-amber-500/30 hover:bg-amber-500/25'
-                              : 'bg-slate-800/80 text-slate-300 border-slate-700/60 hover:bg-blue-600/20 hover:text-blue-300'
-                          }`}
-                          title="Tra cứu tồn kho SKU này tại các chi nhánh khác trong chuỗi (UC-ST09)"
-                        >
-                          <Store className="w-3 h-3 text-blue-400" />
-                          <span>{isLow || isOut ? 'Tìm nguồn xin hàng' : 'Tồn chuỗi'}</span>
-                        </button>
-
-                        {canAdjust && !item.hasSerial && (
-                          <button
-                            type="button"
-                            onClick={() => onOpenAdjust(item)}
-                            className="px-2.5 py-1 bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white rounded-lg text-xs font-semibold transition-colors inline-flex items-center gap-1 cursor-pointer border border-slate-700/60"
-                            title="Kiểm kê / Điều chỉnh số lượng tồn (chỉ dành cho hàng quản lý theo số lượng)"
-                          >
-                            <SlidersHorizontal className="w-3 h-3 text-blue-400" />
-                            <span>Điều chỉnh</span>
-                          </button>
-                        )}
-                      </div>
-                    </td>
-                  </tr>
-                );
-              })
-            )}
-          </tbody>
-        </table>
-      </div>
-
-      {/* Pagination Footer */}
-      <DataTablePagination
-        currentPage={currentPage}
-        totalPages={totalPages}
-        totalItems={filteredItems.length}
-        pageSize={pageSize}
-        onPageChange={setCurrentPage}
-        onPageSizeChange={setPageSize}
-        pageSizeOptions={[10, 20, 50]}
-        variant="dark"
-        itemName="mặt hàng SKU"
-      />
-
-      {/* Cross-Branch Stock Inquiry Modal (UC-ST09 4.a) */}
-      {crossBranchItem && (
-        <div
-          onMouseDown={(e) => {
-            if (e.target === e.currentTarget) setCrossBranchItem(null);
-          }}
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/75 backdrop-blur-sm"
-        >
-          <div className="bg-slate-900 border border-slate-800 rounded-2xl w-full max-w-lg shadow-2xl overflow-hidden">
-            <div className="px-5 py-4 border-b border-slate-800 bg-slate-950/60 flex items-center justify-between">
-              <div>
-                <h3 className="text-sm font-bold text-white flex items-center gap-2">
-                  <Store className="w-4 h-4 text-blue-400" />
-                  Tra Cứu Tồn Kho Liên Chi Nhánh (UC-ST09)
-                </h3>
-                <p className="text-xs text-slate-400 mt-0.5">
-                  {crossBranchItem.productName} • <span className="font-mono text-blue-400">{crossBranchItem.sku}</span>
-                </p>
+          <div className="flex flex-wrap items-center gap-2">
+            {categoryLevels.map((lvl) => (
+              <div
+                key={lvl.depth}
+                className={`h-10 flex items-center gap-1.5 px-3 rounded-xl border text-xs ${
+                  lvl.depth === 0
+                    ? 'bg-slate-950 border-slate-700'
+                    : 'bg-blue-950/40 border-blue-500/40'
+                }`}
+              >
+                {lvl.depth === 0 ? (
+                  <>
+                    <Filter className="w-3.5 h-3.5 text-slate-400" />
+                    <span className="text-slate-400">Danh mục:</span>
+                  </>
+                ) : (
+                  <>
+                    <span className="text-blue-400 font-bold">↳</span>
+                    <span className="text-slate-300">Cấp {lvl.depth + 1}:</span>
+                  </>
+                )}
+                <select
+                  value={lvl.selectedId}
+                  onChange={(e) => {
+                    const val = e.target.value;
+                    const nextPath =
+                      val === 'ALL'
+                        ? selectedCategoryPath.slice(0, lvl.depth)
+                        : [...selectedCategoryPath.slice(0, lvl.depth), val];
+                    setCurrentPage(1);
+                    setSelectedCategoryPath(nextPath);
+                    onFilterCategory?.(nextPath[nextPath.length - 1] || 'TẤT CẢ');
+                  }}
+                  className={`bg-transparent text-xs focus:outline-none cursor-pointer font-semibold ${
+                    lvl.depth === 0 ? 'text-slate-100' : 'text-blue-300'
+                  }`}
+                >
+                  <option value="ALL" className="bg-slate-900 text-slate-200">
+                    {lvl.depth === 0 ? 'TẤT CẢ' : `Tất cả trong ${lvl.parentName}`}
+                  </option>
+                  {lvl.options.map((cat) => (
+                    <option key={cat._id} value={cat._id} className="bg-slate-900 text-slate-200">
+                      {cat.name}
+                    </option>
+                  ))}
+                </select>
               </div>
-              <button
-                type="button"
-                onClick={() => setCrossBranchItem(null)}
-                className="p-1.5 text-slate-400 hover:text-white rounded-lg hover:bg-slate-800"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-
-            <div className="p-5 max-h-[65vh] overflow-y-auto space-y-2.5">
-              {loadingCrossBranch ? (
-                <div className="py-8 text-center text-xs text-slate-400">
-                  Đang kiểm tra tồn kho tại các chi nhánh trên toàn chuỗi...
-                </div>
-              ) : crossBranchStocks.length === 0 ? (
-                <div className="p-6 text-center rounded-xl border border-dashed border-slate-800 text-xs text-slate-400">
-                  Hiện không có chi nhánh nào còn tồn kho khả dụng cho mã SKU này.
-                </div>
-              ) : (
-                crossBranchStocks.map((b) => (
-                  <div
-                    key={b.branchId}
-                    className="p-3.5 rounded-xl border border-slate-800 bg-slate-950/70 flex items-center justify-between gap-3"
-                  >
-                    <div className="space-y-1">
-                      <div className="text-xs font-bold text-slate-100 flex items-center gap-2">
-                        <span>{b.branchName}</span>
-                        {b.isHeadquarter && (
-                          <span className="px-1.5 py-0.5 rounded bg-indigo-500/20 text-indigo-300 text-[10px]">
-                            Kho Trung Tâm (HQ)
-                          </span>
-                        )}
-                      </div>
-                      {b.address && (
-                        <div className="text-[11px] text-slate-400 flex items-center gap-1">
-                          <MapPin className="w-3 h-3 text-slate-500 shrink-0" />
-                          <span>{b.address}</span>
-                        </div>
-                      )}
-                      {b.phone && (
-                        <div className="text-[11px] text-slate-400 font-mono flex items-center gap-1">
-                          <Phone className="w-3 h-3 text-slate-500 shrink-0" />
-                          <span>{b.phone}</span>
-                        </div>
-                      )}
-                    </div>
-                    <div className="flex items-center gap-2 shrink-0">
-                      <span
-                        className={`px-2.5 py-1 rounded-lg font-mono text-xs font-bold ${
-                          b.quantity > 0
-                            ? 'bg-emerald-500/15 text-emerald-400 border border-emerald-500/30'
-                            : 'bg-rose-500/15 text-rose-400 border border-rose-500/30'
-                        }`}
-                      >
-                        {b.statusLabel || `Còn ${b.quantity}`}
-                      </span>
-                      {b.quantity > 0 && String(b.branchId) !== String(crossBranchItem.branchId) && (
-                        <Link
-                          to={`/portal/inventory?tab=requests&productId=${
-                            crossBranchItem.productId?._id || crossBranchItem.productId
-                          }&skuId=${crossBranchItem.productSkuId}&sourceBranchId=${b.branchId}`}
-                          className="px-2.5 py-1 rounded-lg bg-blue-600 hover:bg-blue-500 text-white text-[11px] font-bold transition-colors"
-                        >
-                          Xin từ kho này
-                        </Link>
-                      )}
-                    </div>
-                  </div>
-                ))
-              )}
-            </div>
-
-            <div className="px-5 py-3 border-t border-slate-800 bg-slate-950/60 flex items-center justify-between">
-              {(() => {
-                const bestSource = crossBranchStocks.find(
-                  (b) => b.quantity > 0 && String(b.branchId) !== String(crossBranchItem.branchId)
-                );
-                const prodId = crossBranchItem.productId?._id || crossBranchItem.productId;
-                const reqUrl = `/portal/inventory?tab=requests&productId=${prodId}&skuId=${crossBranchItem.productSkuId}${
-                  bestSource?.branchId ? `&sourceBranchId=${bestSource.branchId}` : ''
-                }`;
-                return (
-                  <Link
-                    to={reqUrl}
-                    className="px-3 py-1.5 rounded-xl bg-blue-600 hover:bg-blue-500 text-xs font-bold text-white flex items-center gap-1.5 shadow-md shadow-blue-600/20"
-                  >
-                    <Truck className="w-3.5 h-3.5" />
-                    <span>Gửi yêu cầu xin cấp hàng ngay</span>
-                  </Link>
-                );
-              })()}
-              <button
-                type="button"
-                onClick={() => setCrossBranchItem(null)}
-                className="px-4 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-semibold text-white cursor-pointer"
-              >
-                Đóng
-              </button>
-            </div>
+            ))}
           </div>
         </div>
-      )}
+      </div>
+
+      {/* Standardized DataTable */}
+      <DataTable
+        theme="dark"
+        ariaLabel="Bảng tồn kho chi nhánh"
+        columns={columns}
+        data={paginatedItems}
+        rowKey={(item) => item._id || item.sku}
+        loading={loading}
+        emptyTitle="Không tìm thấy mặt hàng SKU"
+        emptyDescription="Không có sản phẩm nào khớp với bộ lọc tồn kho hiện tại."
+        pagination={{
+          currentPage,
+          totalPages,
+          totalItems: filteredItems.length,
+          pageSize,
+          onPageChange: setCurrentPage,
+          onPageSizeChange: setPageSize,
+          pageSizeOptions: [10, 20, 50],
+          itemName: 'mặt hàng SKU'
+        }}
+      />
+
+      {/* Cross-Branch Stock Inquiry Modal */}
+      <Modal
+        isOpen={Boolean(crossBranchItem)}
+        onClose={() => setCrossBranchItem(null)}
+        title="Tra Cứu Tồn Kho Liên Chi Nhánh (UC-ST09)"
+        subtitle={crossBranchItem ? `${crossBranchItem.productName} • ${crossBranchItem.sku}` : undefined}
+        size="md"
+        theme="dark"
+        footer={
+          crossBranchItem && (
+            <div className="w-full flex flex-wrap items-center justify-between gap-2.5">
+              <Link
+                to={crossBranchReqUrl}
+                className="h-9 px-3.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-xs font-bold text-white inline-flex items-center gap-1.5"
+              >
+                <Truck className="w-4 h-4" />
+                <span>Gửi yêu cầu xin cấp hàng ngay</span>
+              </Link>
+              <Button theme="dark" variant="secondary" size="sm" onClick={() => setCrossBranchItem(null)}>
+                Đóng
+              </Button>
+            </div>
+          )
+        }
+      >
+        <div className="space-y-2.5">
+          {loadingCrossBranch ? (
+            <div className="py-8 text-center text-xs text-slate-400">
+              Đang kiểm tra tồn kho tại các chi nhánh trên toàn chuỗi...
+            </div>
+          ) : crossBranchStocks.length === 0 ? (
+            <EmptyState
+              theme="dark"
+              icon={Store}
+              title="Chưa có chi nhánh còn hàng"
+              description="Hiện không có chi nhánh nào còn tồn kho khả dụng cho mã SKU này."
+            />
+          ) : (
+            crossBranchStocks.map((b) => (
+              <div
+                key={b.branchId}
+                className="p-3.5 rounded-xl border border-slate-800 bg-slate-950/70 flex flex-wrap items-center justify-between gap-3"
+              >
+                <div className="space-y-1 min-w-0">
+                  <div className="text-xs font-bold text-slate-100 flex flex-wrap items-center gap-2">
+                    <span>{b.branchName}</span>
+                    {b.isHeadquarter && (
+                      <Badge theme="dark" variant="info" size="sm">
+                        Kho Trung Tâm (HQ)
+                      </Badge>
+                    )}
+                  </div>
+                  {b.address && (
+                    <div className="text-xs text-slate-400 flex items-center gap-1.5">
+                      <MapPin className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                      <span>{b.address}</span>
+                    </div>
+                  )}
+                  {b.phone && (
+                    <div className="text-xs text-slate-400 font-mono flex items-center gap-1.5">
+                      <Phone className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                      <span>{b.phone}</span>
+                    </div>
+                  )}
+                </div>
+                <div className="flex items-center gap-2 shrink-0">
+                  <Badge theme="dark" variant={b.quantity > 0 ? 'success' : 'danger'} size="sm" className="font-mono tabular-nums">
+                    {b.statusLabel || `Còn ${b.quantity}`}
+                  </Badge>
+                  {b.quantity > 0 && crossBranchItem && String(b.branchId) !== String(crossBranchItem.branchId) && (
+                    <Link
+                      to={`/portal/inventory?tab=requests&productId=${
+                        crossBranchItem.productId?._id || crossBranchItem.productId
+                      }&skuId=${crossBranchItem.productSkuId}&sourceBranchId=${b.branchId}`}
+                      className="h-8 px-3 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold inline-flex items-center transition-colors whitespace-nowrap"
+                    >
+                      Xin từ kho này
+                    </Link>
+                  )}
+                </div>
+              </div>
+            ))
+          )}
+        </div>
+      </Modal>
     </div>
   );
 };

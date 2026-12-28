@@ -147,7 +147,7 @@ export const WarrantyCheckPage = () => {
       const msg = payload.approved
         ? 'Cảm ơn quý khách! Bạn đã ĐỒNG Ý sửa chữa. Kỹ thuật viên sẽ tiến hành sửa máy ngay.'
         : 'Đã ghi nhận quyết định TỪ CHỐI sửa chữa. Thiết bị sẽ được hoàn trả nguyên trạng 0₫ tại cửa hàng.';
-      setActionSuccess(`✓ ${msg}`);
+      setActionSuccess(msg);
       setToast({
         type: payload.approved ? 'success' : 'warning',
         title: 'Xác nhận thành công',
@@ -195,7 +195,7 @@ export const WarrantyCheckPage = () => {
       />
 
       {searchError && (
-        <div className="my-4 p-4 rounded-2xl bg-red-50 border border-red-200 text-red-700 text-xs font-semibold text-center animate-in fade-in">
+        <div className="my-4 p-4 rounded-2xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-semibold text-center animate-in fade-in">
           {searchError}
         </div>
       )}
@@ -214,7 +214,7 @@ export const WarrantyCheckPage = () => {
       />
 
       {/* 3. FAQ / Help Guide Section */}
-      <section className="my-14 p-6 sm:p-8 rounded-3xl bg-white border border-slate-200/80 shadow-xs">
+      <section className="my-14 p-6 sm:p-8 rounded-3xl bg-white border border-slate-200 shadow-xs">
         <div className="flex items-center gap-2 mb-4">
           <HelpCircle className="w-5 h-5 text-blue-600" />
           <h3 className="font-bold text-slate-900 text-base">Hướng dẫn quy trình bảo hành TechOne Care</h3>

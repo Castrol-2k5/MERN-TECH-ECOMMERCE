@@ -1,6 +1,7 @@
 import { useState, useEffect, useCallback } from 'react';
 import { useSelector } from 'react-redux';
-import { Store, ShieldCheck, Users, UserPlus } from 'lucide-react';
+import { Store, Users, UserPlus } from 'lucide-react';
+import { Button, PageHeader, Toast } from '../../components/common/index.js';
 import BranchListCardGrid from '../../features/branches/components/BranchListCardGrid';
 import BranchFormModal from '../../features/branches/components/BranchFormModal';
 import UserRbacTable from '../../features/users/components/UserRbacTable';
@@ -21,7 +22,6 @@ export const AdminBranchesUsersPage = () => {
 
   const showToast = (type, message) => {
     setToastMsg({ type, message });
-    setTimeout(() => setToastMsg(null), 3500);
   };
 
   const fetchBranches = useCallback(async () => {
@@ -92,9 +92,7 @@ export const AdminBranchesUsersPage = () => {
       }
 
       const updated = await userService.updateUser(userId, payload);
-      setUsers((prev) =>
-        prev.map((u) => (u._id === userId ? { ...u, ...updated } : u))
-      );
+      setUsers((prev) => prev.map((u) => (u._id === userId ? { ...u, ...updated } : u)));
       showToast('success', `Đã cập nhật quyền ${role} cho nhân sự!`);
       await fetchBranches();
     } catch (err) {
@@ -111,9 +109,7 @@ export const AdminBranchesUsersPage = () => {
   const handleUpdateUserBranch = async (userId, branchId) => {
     try {
       const updated = await userService.updateUser(userId, { branchId: branchId || null });
-      setUsers((prev) =>
-        prev.map((u) => (u._id === userId ? { ...u, ...updated } : u))
-      );
+      setUsers((prev) => prev.map((u) => (u._id === userId ? { ...u, ...updated } : u)));
       showToast('success', 'Đã phân bổ lại chi nhánh công tác!');
       await fetchBranches();
     } catch (err) {
@@ -130,19 +126,14 @@ export const AdminBranchesUsersPage = () => {
   const handleToggleUserActive = async (userId, isActive) => {
     try {
       await userService.toggleUserStatus(userId, isActive);
-      setUsers((prev) =>
-        prev.map((u) => (u._id === userId ? { ...u, isActive } : u))
-      );
+      setUsers((prev) => prev.map((u) => (u._id === userId ? { ...u, isActive } : u)));
       showToast(
         'success',
         `Đã ${isActive ? 'kích hoạt' : 'tạm khóa & thu hồi phiên đăng nhập của'} tài khoản nhân sự!`
       );
       await fetchBranches();
     } catch (err) {
-      showToast(
-        'error',
-        err.response?.data?.message || err.message || 'Lỗi khi cập nhật trạng thái'
-      );
+      showToast('error', err.response?.data?.message || err.message || 'Lỗi khi cập nhật trạng thái');
     }
   };
 
@@ -152,80 +143,59 @@ export const AdminBranchesUsersPage = () => {
   };
 
   return (
-    <div className="space-y-5 select-none font-sans text-slate-100">
-      {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div>
-          <div className="flex items-center gap-2 text-xs font-semibold text-blue-400 uppercase tracking-wider mb-1">
-            <ShieldCheck className="w-4 h-4" />
-            <span>Quản Trị Hệ Thống Toàn Chuỗi</span>
+    <div className="space-y-5">
+      <PageHeader
+        theme="dark"
+        title="Chi Nhánh & Phân Quyền"
+        badge="RBAC"
+        badgeVariant="info"
+        subtitle="Quản lý thông tin cửa hàng, chỉ tiêu doanh thu, vị trí giao hàng và phân quyền tài khoản nhân sự toàn chuỗi"
+        actions={
+          <div className="flex flex-wrap items-center gap-2.5">
+            {activeTab === 'USERS' && (
+              <Button
+                theme="dark"
+                variant="primary"
+                size="md"
+                icon={UserPlus}
+                onClick={() => setShowUserModal(true)}
+              >
+                Thêm Nhân Sự
+              </Button>
+            )}
+
+            <div className="inline-flex items-center gap-1 rounded-xl border border-slate-800 bg-slate-900 p-1">
+              <button
+                type="button"
+                onClick={() => setActiveTab('BRANCHES')}
+                className={`inline-flex h-9 items-center gap-1.5 rounded-lg px-3.5 text-xs font-bold transition-all cursor-pointer whitespace-nowrap ${
+                  activeTab === 'BRANCHES'
+                    ? 'bg-blue-600 text-white shadow-sm'
+                    : 'text-slate-300 hover:text-white hover:bg-slate-800/70'
+                }`}
+              >
+                <Store className="w-4 h-4" />
+                <span>Mạng Lưới Chi Nhánh ({branches.length})</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setActiveTab('USERS')}
+                className={`inline-flex h-9 items-center gap-1.5 rounded-lg px-3.5 text-xs font-bold transition-all cursor-pointer whitespace-nowrap ${
+                  activeTab === 'USERS'
+                    ? 'bg-blue-600 text-white shadow-sm'
+                    : 'text-slate-300 hover:text-white hover:bg-slate-800/70'
+                }`}
+              >
+                <Users className="w-4 h-4" />
+                <span>Nhân Sự &amp; Phân Quyền ({users.length})</span>
+              </button>
+            </div>
           </div>
-          <h1 className="text-xl font-black text-slate-100 tracking-tight">
-            Chi Nhánh &amp; Phân Quyền
-          </h1>
-          <p className="text-xs text-slate-400 mt-0.5">
-            Quản lý thông tin cửa hàng, chỉ tiêu doanh thu, vị trí giao hàng và phân quyền tài khoản nhân sự toàn chuỗi
-          </p>
-        </div>
+        }
+      />
 
-        {/* Tab switchers & Action */}
-        <div className="flex items-center gap-2">
-          {activeTab === 'USERS' && (
-            <button
-              type="button"
-              onClick={() => setShowUserModal(true)}
-              className="px-3 py-1.5 bg-blue-600 hover:bg-blue-500 text-white rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 shadow-md shadow-blue-600/20 cursor-pointer"
-            >
-              <UserPlus className="w-3.5 h-3.5" />
-              <span>Thêm Nhân Sự</span>
-            </button>
-          )}
-
-          <div className="flex items-center gap-1 bg-slate-900 p-1 rounded-xl border border-slate-800">
-            <button
-              type="button"
-              onClick={() => setActiveTab('BRANCHES')}
-              className={`px-3.5 py-1.5 rounded-lg text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer ${
-                activeTab === 'BRANCHES'
-                  ? 'bg-blue-600 text-white shadow-md shadow-blue-500/20'
-                  : 'text-slate-400 hover:text-white'
-              }`}
-            >
-              <Store className="w-3.5 h-3.5" />
-              <span>Mạng Lưới Chi Nhánh ({branches.length})</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setActiveTab('USERS')}
-              className={`px-3.5 py-1.5 rounded-lg text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer ${
-                activeTab === 'USERS'
-                  ? 'bg-blue-600 text-white shadow-md shadow-blue-500/20'
-                  : 'text-slate-400 hover:text-white'
-              }`}
-            >
-              <Users className="w-3.5 h-3.5" />
-              <span>Nhân Sự &amp; Phân Quyền ({users.length})</span>
-            </button>
-          </div>
-        </div>
-      </div>
-
-      {/* Toast */}
-      {toastMsg && (
-        <div
-          className={`p-3 rounded-xl border text-xs font-semibold flex items-center justify-between animate-in fade-in ${
-            toastMsg.type === 'success'
-              ? 'bg-emerald-950/80 border-emerald-500/50 text-emerald-300'
-              : 'bg-rose-950/80 border-rose-500/50 text-rose-300'
-          }`}
-        >
-          <span>{toastMsg.message}</span>
-          <button onClick={() => setToastMsg(null)} className="opacity-70 hover:opacity-100">
-            ✕
-          </button>
-        </div>
-      )}
+      <Toast toast={toastMsg} onClose={() => setToastMsg(null)} />
 
       {/* Tab 1: Branches Grid */}
       {activeTab === 'BRANCHES' && (

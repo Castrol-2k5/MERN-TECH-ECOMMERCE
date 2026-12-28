@@ -1,32 +1,55 @@
+import { BADGE_TONES } from '../../utils/statusBadges.js';
+
+const VARIANT_TO_TONE = {
+  default: 'neutral',
+  neutral: 'neutral',
+  primary: 'info',
+  info: 'info',
+  success: 'success',
+  warning: 'warning',
+  danger: 'danger',
+  purple: 'purple'
+};
+
 export const Badge = ({
   children,
   variant = 'default',
+  theme = 'light',
   size = 'md',
+  dot = false,
+  icon: Icon,
   className = '',
   ...props
 }) => {
-  const variantStyles = {
-    default: 'bg-slate-100 text-slate-800 border-slate-200',
-    primary: 'bg-blue-50 text-blue-700 border-blue-200',
-    success: 'bg-emerald-50 text-emerald-700 border-emerald-200',
-    warning: 'bg-amber-50 text-amber-700 border-amber-200',
-    danger: 'bg-rose-50 text-rose-700 border-rose-200',
-    dark: 'bg-slate-900 text-white border-slate-800',
-    outline: 'bg-transparent text-slate-700 border-slate-300',
-  };
+  const toneKey = VARIANT_TO_TONE[variant] || 'neutral';
+  const tone = BADGE_TONES[toneKey] || BADGE_TONES.neutral;
+  const themeClass =
+    variant === 'dark'
+      ? 'bg-slate-900 text-white border-slate-700'
+      : variant === 'outline'
+      ? theme === 'dark'
+        ? 'bg-transparent text-slate-300 border-slate-700'
+        : 'bg-transparent text-slate-700 border-slate-300'
+      : theme === 'dark'
+      ? tone.dark
+      : tone.light;
 
   const sizeStyles = {
-    sm: 'text-[11px] px-2 py-0.5 font-medium',
+    sm: 'text-xs px-2 py-0.5 font-semibold',
     md: 'text-xs px-2.5 py-1 font-semibold',
-    lg: 'text-sm px-3 py-1.5 font-semibold',
+    lg: 'text-[13px] px-3 py-1 font-semibold'
   };
 
   return (
     <span
-      className={`inline-flex items-center gap-1 rounded-full border transition-colors ${variantStyles[variant] || variantStyles.default} ${sizeStyles[size] || sizeStyles.md} ${className}`}
+      className={`inline-flex items-center gap-1.5 rounded-full border whitespace-nowrap shrink-0 leading-none transition-colors ${themeClass} ${sizeStyles[size] || sizeStyles.md} ${className}`}
       {...props}
     >
-      {children}
+      {dot && <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${tone.dot}`} aria-hidden="true" />}
+      {Icon && <Icon className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />}
+      <span className="[&>svg]:inline-block [&>svg]:align-[-0.15em] [&>svg]:mr-1.5 [&>svg]:shrink-0">
+        {children}
+      </span>
     </span>
   );
 };

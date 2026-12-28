@@ -2,6 +2,8 @@ import { useEffect, useRef, useState } from 'react';
 import { Gift, Coins, ArrowLeft, Copy, Ticket } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { loyaltyService } from '../../features/loyalty/services/loyaltyService.js';
+import Modal from '../../components/common/Modal.jsx';
+import DataTablePagination from '../../components/common/DataTablePagination.jsx';
 
 const number = (value) => Number(value ?? 0).toLocaleString('vi-VN');
 const vnd = (value) => `${number(value)} ₫`;
@@ -79,9 +81,9 @@ export default function LoyaltyPage() {
         <ArrowLeft size={16} aria-hidden="true" /> Tài khoản của tôi
       </Link>
 
-      <header className="rounded-2xl bg-slate-900 p-6 text-white sm:p-8">
+      <header className="rounded-3xl bg-gradient-to-br from-slate-950 via-slate-900 to-blue-950 border border-slate-800 p-6 sm:p-8 text-white shadow-xl">
         <div className="flex items-center gap-2 text-sm text-slate-300"><Coins size={18} aria-hidden="true" /> Điểm TechOne</div>
-        <h1 className="mt-2 text-3xl font-bold">{wallet ? `${number(wallet.balance)} điểm` : 'Điểm và phần thưởng'}</h1>
+        <h1 className="mt-2 text-3xl font-bold tabular-nums">{wallet ? `${number(wallet.balance)} điểm` : 'Điểm và phần thưởng'}</h1>
         {wallet?.program.enabled && (
           <p className="mt-3 text-sm leading-6 text-slate-300">
             Tích 1 điểm cho mỗi {vnd(wallet.program.spendPerPoint)} thực trả trên đơn đã thanh toán và hoàn tất.
@@ -94,39 +96,62 @@ export default function LoyaltyPage() {
         {wallet?.balance < 0 && <p className="mt-3 text-sm text-amber-200">Điểm đã dùng của đơn hoàn sẽ được bù bằng điểm tích từ các đơn sau.</p>}
       </header>
 
-      {error && <p role="alert" className="rounded-lg bg-red-50 p-3 text-sm text-red-800">{error}</p>}
-      {notice && <p role="status" className="break-words rounded-lg bg-emerald-50 p-3 text-sm text-emerald-900">{notice}</p>}
+      {error && <p role="alert" className="rounded-2xl bg-rose-50 border border-rose-200 p-3.5 text-sm text-rose-800">{error}</p>}
+      {notice && <p role="status" className="break-words rounded-2xl bg-emerald-50 border border-emerald-200 p-3.5 text-sm text-emerald-900">{notice}</p>}
       {!wallet && !error && <p role="status" className="text-slate-600">Đang tải số dư điểm…</p>}
 
       {wallet?.program.enabled && (
         <section aria-labelledby="rewards-heading">
           <h2 id="rewards-heading" className="mb-4 flex items-center gap-2 text-xl font-bold"><Gift size={21} aria-hidden="true" /> Đổi thưởng</h2>
           {wallet.rewards.length === 0 && <p className="text-sm text-slate-600">Chưa có phần thưởng khả dụng.</p>}
-          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
             {wallet.rewards.map((reward) => (
-              <article key={reward._id} className="flex flex-col gap-2 rounded-xl border border-slate-200 bg-white p-4">
-                <h3 className="font-semibold">{reward.name}</h3>
+              <article key={reward._id} className="flex flex-col gap-2 rounded-2xl border border-slate-200 bg-white p-5 shadow-xs hover:border-blue-300 transition-colors">
+                <h3 className="font-semibold text-slate-900">{reward.name}</h3>
                 {reward.description && <p className="text-sm text-slate-600">{reward.description}</p>}
-                <p className="text-sm text-slate-700">Giảm {vnd(reward.discountAmount)}{reward.minOrderAmount > 0 && ` từ đơn ${vnd(reward.minOrderAmount)}`}. Áp dụng cho đơn đặt Online trên website, hiệu lực {reward.validityDays} ngày sau khi đổi.</p>
+                <p className="text-sm text-slate-700 tabular-nums">Giảm {vnd(reward.discountAmount)}{reward.minOrderAmount > 0 && ` từ đơn ${vnd(reward.minOrderAmount)}`}. Áp dụng cho đơn đặt Online trên website, hiệu lực {reward.validityDays} ngày sau khi đổi.</p>
                 <button type="button" disabled={reward.remainingThisMonth === 0 || wallet.balance < reward.pointsCost || working}
                   onClick={() => { setSelectedReward(reward); setError(''); setNotice(''); }}
-                  className="mt-auto rounded-lg bg-slate-900 px-4 py-2 text-sm font-semibold text-white disabled:bg-slate-100 disabled:text-slate-500">
+                  className="mt-auto rounded-xl bg-blue-600 hover:bg-blue-700 px-4 py-2.5 text-sm font-semibold text-white cursor-pointer transition-colors tabular-nums disabled:bg-slate-100 disabled:text-slate-500 disabled:cursor-not-allowed">
                   {reward.remainingThisMonth === 0 ? 'Hết lượt tháng này' : wallet.balance >= reward.pointsCost ? `Đổi ${number(reward.pointsCost)} điểm` : `Thiếu ${number(reward.pointsCost - wallet.balance)} / ${number(reward.pointsCost)} điểm`}
                 </button>
               </article>
             ))}
           </div>
-          {selectedReward && (
-            <section className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-300 bg-slate-50 p-4" aria-label="Xác nhận đổi thưởng">
-              <p>Đổi <strong>{number(selectedReward.pointsCost)} điểm</strong> lấy <strong>{selectedReward.name}</strong>?</p>
-              <div className="flex gap-2">
-                <button type="button" disabled={working} onClick={() => setSelectedReward(null)} className="rounded-lg border border-slate-300 px-3 py-2">Hủy</button>
-                <button type="button" disabled={working} onClick={redeem} className="rounded-lg bg-slate-900 px-3 py-2 text-white">
+          <Modal
+            isOpen={Boolean(selectedReward)}
+            onClose={() => !working && setSelectedReward(null)}
+            theme="light"
+            size="sm"
+            title="Xác nhận đổi phần thưởng"
+            footer={
+              <div className="flex justify-end gap-2 w-full">
+                <button
+                  type="button"
+                  disabled={working}
+                  onClick={() => setSelectedReward(null)}
+                  className="rounded-xl border border-slate-200 hover:bg-slate-100 px-4 py-2 text-xs font-bold text-slate-700 cursor-pointer"
+                >
+                  Hủy
+                </button>
+                <button
+                  type="button"
+                  disabled={working}
+                  onClick={redeem}
+                  className="rounded-xl bg-blue-600 hover:bg-blue-700 px-4 py-2 text-xs font-bold text-white cursor-pointer disabled:opacity-50"
+                >
                   {working ? 'Đang đổi…' : 'Xác nhận đổi'}
                 </button>
               </div>
-            </section>
-          )}
+            }
+          >
+            {selectedReward && (
+              <p className="text-sm text-slate-700 leading-relaxed tabular-nums">
+                Đổi <strong>{number(selectedReward.pointsCost)} điểm</strong> lấy{' '}
+                <strong>{selectedReward.name}</strong>?
+              </p>
+            )}
+          </Modal>
         </section>
       )}
 
@@ -135,29 +160,29 @@ export default function LoyaltyPage() {
           <h2 id="history-heading" className="text-xl font-bold">Lịch sử điểm và phiếu ưu đãi</h2>
           {wallet.entries.length === 0 && <p className="text-sm text-slate-600">Chưa có giao dịch điểm.</p>}
           {wallet.entries.length > 0 && (
-            <ul className="divide-y divide-slate-200 rounded-xl border border-slate-200 bg-white">
+            <ul className="divide-y divide-slate-200 rounded-2xl border border-slate-200 bg-white overflow-hidden">
               {wallet.entries.map((entry) => (
                 <li key={entry._id} className="flex flex-wrap items-start justify-between gap-3 p-4">
                   <div className="min-w-0">
-                    <p className="font-semibold">{HISTORY_LABELS[entry.type]}</p>
-                    <p className="text-sm text-slate-600">{entry.orderCode || entry.rewardName || 'Điều chỉnh điểm'} · {date(entry.createdAt)}</p>
+                    <p className="font-semibold text-slate-900">{HISTORY_LABELS[entry.type]}</p>
+                    <p className="text-sm text-slate-600 tabular-nums">{entry.orderCode || entry.rewardName || 'Điều chỉnh điểm'} · {date(entry.createdAt)}</p>
                     {entry.reason && (
                       <p className="mt-1 text-xs text-slate-600">{entry.reason}</p>
                     )}
                     {entry.voucherCode && (
                       <span className="mt-2 flex flex-wrap items-center gap-2 text-sm">
                         <Ticket size={16} aria-hidden="true" />
-                        <code className="break-all">{entry.voucherCode}</code>
-                        <span className="text-slate-600">{VOUCHER_LABELS[entry.voucherStatus] || `Hạn ${date(entry.voucherExpiresAt)}`}</span>
+                        <code className="break-all font-mono">{entry.voucherCode}</code>
+                        <span className="text-slate-600 tabular-nums">{VOUCHER_LABELS[entry.voucherStatus] || `Hạn ${date(entry.voucherExpiresAt)}`}</span>
                         {entry.voucherStatus === 'AVAILABLE' && (
-                          <button type="button" onClick={() => copyCode(entry.voucherCode)} className="rounded border border-slate-300 p-1 text-slate-700" aria-label="Sao chép mã">
+                          <button type="button" onClick={() => copyCode(entry.voucherCode)} className="rounded-lg border border-slate-300 hover:bg-slate-100 p-1.5 text-slate-700 cursor-pointer" aria-label="Sao chép mã">
                             <Copy size={14} aria-hidden="true" />
                           </button>
                         )}
                       </span>
                     )}
                   </div>
-                  <div className="text-right">
+                  <div className="text-right tabular-nums">
                     <p className={entry.points > 0 ? 'font-bold text-emerald-700' : 'font-bold text-slate-900'}>{entry.points > 0 && '+'}{number(entry.points)} điểm</p>
                     <p className="text-xs text-slate-600">Số dư {number(entry.balanceAfter)}</p>
                   </div>
@@ -166,11 +191,16 @@ export default function LoyaltyPage() {
             </ul>
           )}
           {wallet.total > PAGE_SIZE && (
-            <nav className="flex items-center justify-between gap-2 text-sm" aria-label="Phân trang giao dịch điểm">
-              <button type="button" disabled={page === 1} onClick={() => setPage(page - 1)} className="rounded border border-slate-300 px-3 py-1 disabled:opacity-40">Trang trước</button>
-              <span>Trang {page} / {Math.ceil(wallet.total / PAGE_SIZE)}</span>
-              <button type="button" disabled={page * PAGE_SIZE >= wallet.total} onClick={() => setPage(page + 1)} className="rounded border border-slate-300 px-3 py-1 disabled:opacity-40">Trang sau</button>
-            </nav>
+            <div className="rounded-2xl border border-slate-200 overflow-hidden">
+              <DataTablePagination
+                variant="light"
+                currentPage={page}
+                pageSize={PAGE_SIZE}
+                totalItems={wallet.total}
+                onPageChange={setPage}
+                itemLabel="giao dịch"
+              />
+            </div>
           )}
         </section>
       )}

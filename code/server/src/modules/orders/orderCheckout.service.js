@@ -426,6 +426,14 @@ export class OrderCheckoutService {
   }
 
   static async createB2cOrder(payload, currentUser) {
+    if (currentUser && currentUser.role !== USER_ROLES.CUSTOMER) {
+      throw new AppError(
+        'Tài khoản nhân sự nội bộ không được đặt hàng trực tuyến. Vui lòng đăng xuất hoặc sử dụng tài khoản Khách hàng.',
+        403,
+        'INTERNAL_ROLE_B2C_FORBIDDEN'
+      );
+    }
+
     const { branchId, items, shippingAddress, paymentMethod, fulfillmentMethod = FULFILLMENT_METHODS.DELIVERY } = payload;
 
     // 1. Validate sản phẩm & biến thể SKU trước

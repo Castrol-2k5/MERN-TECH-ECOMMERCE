@@ -20,7 +20,15 @@ import {
   CartesianGrid
 } from 'recharts';
 import { analyticsService } from '../../features/analytics/services/analyticsService.js';
-import DataTablePagination from '../../components/common/DataTablePagination.jsx';
+import {
+  Badge,
+  Button,
+  DataTablePagination,
+  EmptyState,
+  KpiCard,
+  PageHeader,
+  StatusBadge
+} from '../../components/common/index.js';
 
 
 const RANGE_OPTIONS = [
@@ -30,14 +38,6 @@ const RANGE_OPTIONS = [
   { id: 'month', label: 'Theo Tháng' },
   { id: 'quarter', label: 'Theo Quý' }
 ];
-
-const ORDER_STATUS_BADGE = {
-  COMPLETED: 'bg-emerald-500/15 text-emerald-400 border-emerald-500/30',
-  PARTIALLY_RETURNED: 'bg-amber-500/15 text-amber-300 border-amber-500/30',
-  RETURNED: 'bg-rose-500/15 text-rose-300 border-rose-500/30',
-  PENDING: 'bg-slate-700/60 text-slate-300 border-slate-600',
-  CANCELLED: 'bg-rose-500/15 text-rose-400 border-rose-500/30'
-};
 
 export const MyPerformancePage = () => {
   const authUser = useSelector((state) => state.auth?.user);
@@ -106,85 +106,81 @@ export const MyPerformancePage = () => {
   return (
     <div className="space-y-6 font-sans text-slate-100">
       {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div>
-          <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-cyan-400 mb-1">
-            <Award className="w-4 h-4" />
-            <span>Hiệu Suất &amp; Hoa Hồng Cá Nhân</span>
-          </div>
-          <h1 className="text-xl font-black text-white tracking-tight">
-            Doanh Số &amp; Thưởng Cá Nhân — {authUser?.fullName || 'Nhân viên'}
-          </h1>
-          <p className="text-xs text-slate-400 mt-0.5">
-            Thống kê doanh thu, đơn hàng, ca trực và phiếu bảo hành do tài khoản của bạn thực hiện
-          </p>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-2">
-          <div className="inline-flex flex-wrap bg-slate-900 border border-slate-800 rounded-xl p-1">
-            {RANGE_OPTIONS.map((opt) => (
-              <button
-                key={opt.id}
-                type="button"
-                onClick={() => {
-                  setRange(opt.id);
-                  setCurrentPage(1);
-                }}
-                className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
-                  range === opt.id
-                    ? 'bg-blue-600 text-white shadow'
-                    : 'text-slate-400 hover:text-white'
-                }`}
-              >
-                {opt.label}
-              </button>
-            ))}
-          </div>
-
-          {range === 'month' && (
-            <input
-              type="month"
-              value={selectedMonth}
-              onChange={(e) => setSelectedMonth(e.target.value)}
-              className="px-3 py-1.5 bg-slate-900 border border-slate-700 rounded-xl text-xs text-slate-100 focus:outline-none focus:border-blue-500"
-            />
-          )}
-
-          {range === 'quarter' && (
-            <div className="flex items-center gap-1.5">
-              <select
-                value={selectedQuarter}
-                onChange={(e) => setSelectedQuarter(Number(e.target.value))}
-                className="px-2.5 py-1.5 bg-slate-900 border border-slate-700 rounded-xl text-xs text-slate-100 focus:outline-none"
-              >
-                <option value={1}>Quý 1</option>
-                <option value={2}>Quý 2</option>
-                <option value={3}>Quý 3</option>
-                <option value={4}>Quý 4</option>
-              </select>
-              <select
-                value={selectedYear}
-                onChange={(e) => setSelectedYear(Number(e.target.value))}
-                className="px-2.5 py-1.5 bg-slate-900 border border-slate-700 rounded-xl text-xs text-slate-100 focus:outline-none"
-              >
-                {[nowDt.getFullYear(), nowDt.getFullYear() - 1, nowDt.getFullYear() - 2].map((y) => (
-                  <option key={y} value={y}>{y}</option>
-                ))}
-              </select>
+      <PageHeader
+        title={`Doanh Số & Thưởng Cá Nhân — ${authUser?.fullName || 'Nhân viên'}`}
+        subtitle="Thống kê doanh thu, đơn hàng, ca trực và phiếu bảo hành do tài khoản của bạn thực hiện."
+        badge="Hiệu Suất & Hoa Hồng Cá Nhân"
+        badgeVariant="info"
+        actions={
+          <>
+            <div className="inline-flex flex-wrap bg-slate-900 border border-slate-800 rounded-xl p-1">
+              {RANGE_OPTIONS.map((opt) => (
+                <button
+                  key={opt.id}
+                  type="button"
+                  onClick={() => {
+                    setRange(opt.id);
+                    setCurrentPage(1);
+                  }}
+                  className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer whitespace-nowrap ${
+                    range === opt.id
+                      ? 'bg-blue-600 text-white shadow'
+                      : 'text-slate-400 hover:text-white'
+                  }`}
+                >
+                  {opt.label}
+                </button>
+              ))}
             </div>
-          )}
 
-          <button
-            type="button"
-            onClick={() => setRefreshTick((t) => t + 1)}
-            disabled={isLoading}
-            className="px-3 py-2 bg-slate-900 hover:bg-slate-800 border border-slate-800 rounded-xl text-xs font-semibold text-slate-200 inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
-          >
-            <RefreshCw className={`w-3.5 h-3.5 text-cyan-400 ${isLoading ? 'animate-spin' : ''}`} />
-            <span>Làm mới</span>
-          </button>
-        </div>
-      </div>
+            {range === 'month' && (
+              <input
+                type="month"
+                value={selectedMonth}
+                onChange={(e) => setSelectedMonth(e.target.value)}
+                className="px-3 h-9 bg-slate-900 border border-slate-700 rounded-xl text-xs text-slate-100 focus:outline-none focus:border-blue-500 [color-scheme:dark]"
+              />
+            )}
+
+            {range === 'quarter' && (
+              <div className="flex items-center gap-1.5">
+                <select
+                  value={selectedQuarter}
+                  onChange={(e) => setSelectedQuarter(Number(e.target.value))}
+                  className="px-2.5 h-9 bg-slate-900 border border-slate-700 rounded-xl text-xs text-slate-100 focus:outline-none [color-scheme:dark]"
+                >
+                  <option value={1}>Quý 1</option>
+                  <option value={2}>Quý 2</option>
+                  <option value={3}>Quý 3</option>
+                  <option value={4}>Quý 4</option>
+                </select>
+                <select
+                  value={selectedYear}
+                  onChange={(e) => setSelectedYear(Number(e.target.value))}
+                  className="px-2.5 h-9 bg-slate-900 border border-slate-700 rounded-xl text-xs text-slate-100 focus:outline-none [color-scheme:dark]"
+                >
+                  {[nowDt.getFullYear(), nowDt.getFullYear() - 1, nowDt.getFullYear() - 2].map((y) => (
+                    <option key={y} value={y}>{y}</option>
+                  ))}
+                </select>
+              </div>
+            )}
+
+            <Button
+              type="button"
+              variant="secondary"
+              theme="dark"
+              size="sm"
+              leftIcon={RefreshCw}
+              loading={isLoading}
+              disabled={isLoading}
+              onClick={() => setRefreshTick((t) => t + 1)}
+            >
+              Làm mới
+            </Button>
+          </>
+        }
+      />
 
       {errorMsg && (
         <div className="p-3.5 rounded-2xl bg-rose-950/50 border border-rose-500/40 text-xs text-rose-300">
@@ -194,65 +190,40 @@ export const MyPerformancePage = () => {
 
       {/* 4 KPI Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
-        <div className="p-4 rounded-2xl bg-slate-900 border border-emerald-500/30 shadow-lg flex items-center justify-between">
-          <div>
-            <p className="text-xs text-slate-400 font-medium">Doanh số thuần cá nhân</p>
-            <p className="text-2xl font-black font-mono text-emerald-400 mt-1">
-              {formatVND(kpis.totalRevenue)}
-            </p>
-            <p className="text-[11px] text-slate-500 mt-1">Đã trừ giá trị hàng trả/hoàn</p>
-          </div>
-          <div className="w-11 h-11 rounded-2xl bg-emerald-500/15 text-emerald-400 flex items-center justify-center shrink-0">
-            <TrendingUp className="w-5 h-5" />
-          </div>
-        </div>
-
-        <div className="p-4 rounded-2xl bg-slate-900 border border-blue-500/30 shadow-lg flex items-center justify-between">
-          <div>
-            <p className="text-xs text-slate-400 font-medium">Đơn hoàn tất đã lập</p>
-            <p className="text-2xl font-black font-mono text-blue-400 mt-1">
-              {kpis.completedOrders}
-            </p>
-            <p className="text-[11px] text-slate-500 mt-1">
-              Trong đó {kpis.posOrdersCount} đơn bán tại quầy POS
-            </p>
-          </div>
-          <div className="w-11 h-11 rounded-2xl bg-blue-500/15 text-blue-400 flex items-center justify-center shrink-0">
-            <ShoppingBag className="w-5 h-5" />
-          </div>
-        </div>
-
-        <div className="p-4 rounded-2xl bg-slate-900 border border-cyan-500/30 shadow-lg flex items-center justify-between">
-          <div>
-            <p className="text-xs text-slate-400 font-medium">Giá trị đơn trung bình</p>
-            <p className="text-2xl font-black font-mono text-cyan-400 mt-1">
-              {formatVND(kpis.avgOrderValue)}
-            </p>
-            <p className="text-[11px] text-slate-500 mt-1">Trung bình mỗi hóa đơn hoàn tất</p>
-          </div>
-          <div className="w-11 h-11 rounded-2xl bg-cyan-500/15 text-cyan-400 flex items-center justify-center shrink-0">
-            <Receipt className="w-5 h-5" />
-          </div>
-        </div>
-
-        <div className="p-4 rounded-2xl bg-slate-900 border border-amber-500/30 shadow-lg flex items-center justify-between">
-          <div>
-            <p className="text-xs text-slate-400 font-medium">Ca trực &amp; Phiếu bảo hành</p>
-            <p className="text-2xl font-black font-mono text-amber-400 mt-1">
-              {kpis.shiftCount} ca • {kpis.warrantyCount} phiếu
-            </p>
-            <p className="text-[11px] text-slate-500 mt-1">Số ca đã mở &amp; máy đã tiếp nhận</p>
-          </div>
-          <div className="w-11 h-11 rounded-2xl bg-amber-500/15 text-amber-400 flex items-center justify-center shrink-0">
-            <Wrench className="w-5 h-5" />
-          </div>
-        </div>
+        <KpiCard
+          title="Doanh số thuần cá nhân"
+          value={formatVND(kpis.totalRevenue)}
+          subtitle="Đã trừ giá trị hàng trả/hoàn"
+          icon={TrendingUp}
+          tone="success"
+        />
+        <KpiCard
+          title="Đơn hoàn tất đã lập"
+          value={kpis.completedOrders}
+          subtitle={`Trong đó ${kpis.posOrdersCount} đơn bán tại quầy POS`}
+          icon={ShoppingBag}
+          tone="info"
+        />
+        <KpiCard
+          title="Giá trị đơn trung bình"
+          value={formatVND(kpis.avgOrderValue)}
+          subtitle="Trung bình mỗi hóa đơn hoàn tất"
+          icon={Receipt}
+          tone="purple"
+        />
+        <KpiCard
+          title="Ca trực & Phiếu bảo hành"
+          value={`${kpis.shiftCount} ca • ${kpis.warrantyCount} phiếu`}
+          subtitle="Số ca đã mở & máy đã tiếp nhận"
+          icon={Wrench}
+          tone="warning"
+        />
       </div>
 
       {/* KPI Target Progress, Estimated Commission & Returns */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
-        <div className="p-4 rounded-2xl bg-slate-900 border border-indigo-500/30 space-y-2.5">
-          <div className="flex items-center justify-between text-xs">
+        <div className="p-4 rounded-2xl bg-slate-900/90 border border-indigo-500/30 space-y-2.5 shadow-xs">
+          <div className="flex items-center justify-between text-xs tabular-nums">
             <span className="font-semibold text-slate-300">Tiến độ Mục tiêu KPI Tháng</span>
             <span className="font-mono font-bold text-indigo-300">
               {kpis.monthlyKpiTarget > 0 ? `${kpis.kpiAchievementPercent || 0}%` : 'Chưa giao chỉ tiêu'}
@@ -264,37 +235,27 @@ export const MyPerformancePage = () => {
               style={{ width: `${Math.min(100, Number(kpis.kpiAchievementPercent || 0))}%` }}
             />
           </div>
-          <div className="flex items-center justify-between text-[11px] text-slate-400 font-mono">
+          <div className="flex items-center justify-between text-xs text-slate-400 font-mono tabular-nums">
             <span>Đạt: {formatVND(kpis.totalRevenue)}</span>
             <span>Mục tiêu: {kpis.monthlyKpiTarget > 0 ? formatVND(kpis.monthlyKpiTarget) : '—'}</span>
           </div>
         </div>
 
-        <div className="p-4 rounded-2xl bg-slate-900 border border-emerald-500/30 flex items-center justify-between">
-          <div>
-            <p className="text-xs text-slate-400 font-medium">Hoa hồng tạm tính ({kpis.commissionRate ?? 0.5}%)</p>
-            <p className="text-2xl font-black font-mono text-emerald-400 mt-1">
-              {formatVND(kpis.estimatedCommission || 0)}
-            </p>
-            <p className="text-[11px] text-slate-500 mt-1">Tính trực tiếp trên doanh thu thuần</p>
-          </div>
-          <div className="w-11 h-11 rounded-2xl bg-emerald-500/15 text-emerald-400 flex items-center justify-center shrink-0">
-            <Award className="w-5 h-5" />
-          </div>
-        </div>
+        <KpiCard
+          title={`Hoa hồng tạm tính (${kpis.commissionRate ?? 0.5}%)`}
+          value={formatVND(kpis.estimatedCommission || 0)}
+          subtitle="Tính trực tiếp trên doanh thu thuần"
+          icon={Award}
+          tone="success"
+        />
 
-        <div className="p-4 rounded-2xl bg-slate-900 border border-rose-500/30 flex items-center justify-between">
-          <div>
-            <p className="text-xs text-slate-400 font-medium">Đơn &amp; Giá trị Trả hàng</p>
-            <p className="text-2xl font-black font-mono text-rose-400 mt-1">
-              {kpis.returnedOrdersCount || 0} đơn • {formatVND(kpis.returnedAmount || 0)}
-            </p>
-            <p className="text-[11px] text-slate-500 mt-1">Đã khấu trừ khỏi doanh số thuần</p>
-          </div>
-          <div className="w-11 h-11 rounded-2xl bg-rose-500/15 text-rose-400 flex items-center justify-center shrink-0">
-            <Layers className="w-5 h-5" />
-          </div>
-        </div>
+        <KpiCard
+          title="Đơn & Giá trị Trả hàng"
+          value={`${kpis.returnedOrdersCount || 0} đơn • ${formatVND(kpis.returnedAmount || 0)}`}
+          subtitle="Đã khấu trừ khỏi doanh số thuần"
+          icon={Layers}
+          tone="danger"
+        />
       </div>
 
       {/* Chart + Category Breakdown */}
@@ -371,7 +332,7 @@ export const MyPerformancePage = () => {
                       style={{ width: `${Math.min(100, Math.max(4, cat.percentage))}%` }}
                     />
                   </div>
-                  <p className="text-[10px] text-slate-500">{cat.units} sản phẩm đã bán</p>
+                  <p className="text-xs text-slate-400 tabular-nums">{cat.units} sản phẩm đã bán</p>
                 </div>
               ))}
             </div>
@@ -380,33 +341,38 @@ export const MyPerformancePage = () => {
       </div>
 
       {/* Personal Recent Orders Table */}
-      <div className="bg-slate-900 border border-slate-800 rounded-2xl overflow-hidden shadow-xl">
+      <div className="bg-slate-900/80 border border-slate-800 rounded-2xl overflow-hidden shadow-xs">
         <div className="px-5 py-3.5 border-b border-slate-800 flex items-center justify-between">
           <div>
             <h2 className="text-sm font-bold text-white">Danh sách hóa đơn cá nhân gần nhất</h2>
             <p className="text-xs text-slate-400">Hiển thị tối đa 20 giao dịch bạn vừa lập trong kỳ</p>
           </div>
-          <span className="text-xs font-mono text-slate-400">{recentOrders.length} hóa đơn</span>
+          <span className="text-xs font-mono text-slate-400 tabular-nums">{recentOrders.length} hóa đơn</span>
         </div>
 
-        <div className="overflow-x-auto">
-          <table className="w-full text-left text-xs text-slate-300">
-            <thead>
-              <tr className="bg-slate-950 border-b border-slate-800 text-[11px] font-bold uppercase tracking-wider text-slate-400">
-                <th className="py-3 px-4">Mã hóa đơn</th>
-                <th className="py-3 px-4">Khách hàng</th>
-                <th className="py-3 px-4">Sản phẩm chính</th>
-                <th className="py-3 px-4">Kênh / PTTT</th>
-                <th className="py-3 px-4 text-center">Trạng thái</th>
-                <th className="py-3 px-4 text-right">Doanh số thuần</th>
-                <th className="py-3 px-4 text-right">Thời gian</th>
+        <div className="overflow-x-auto scrollbar-thin">
+          <table className="w-full border-separate border-spacing-0 text-left text-xs text-slate-300">
+            <thead className="sticky top-0 z-10 bg-slate-950/95 backdrop-blur-sm">
+              <tr className="text-xs font-bold uppercase tracking-wider text-slate-400">
+                <th className="border-b border-slate-800 py-3.5 px-4 whitespace-nowrap">Mã hóa đơn</th>
+                <th className="border-b border-slate-800 py-3.5 px-4 whitespace-nowrap">Khách hàng</th>
+                <th className="border-b border-slate-800 py-3.5 px-4 whitespace-nowrap">Sản phẩm chính</th>
+                <th className="border-b border-slate-800 py-3.5 px-4 whitespace-nowrap">Kênh / PTTT</th>
+                <th className="border-b border-slate-800 py-3.5 px-4 text-center whitespace-nowrap">Trạng thái</th>
+                <th className="border-b border-slate-800 py-3.5 px-4 text-right whitespace-nowrap">Doanh số thuần</th>
+                <th className="border-b border-slate-800 py-3.5 px-4 text-right whitespace-nowrap">Thời gian</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-800/70">
               {paginatedOrders.length === 0 ? (
                 <tr>
-                  <td colSpan="7" className="py-10 text-center text-slate-500">
-                    Chưa có giao dịch nào do tài khoản của bạn lập trong kỳ này.
+                  <td colSpan="7" className="p-4">
+                    <EmptyState
+                      icon={ShoppingBag}
+                      title="Chưa có giao dịch cá nhân"
+                      description="Chưa có giao dịch nào do tài khoản của bạn lập trong kỳ này."
+                      theme="dark"
+                    />
                   </td>
                 </tr>
               ) : (
@@ -414,33 +380,31 @@ export const MyPerformancePage = () => {
                   const netRev = Math.max(0, Number(ord.totalAmount || 0) - Number(ord.refundedAmount || 0));
                   const firstItem = ord.items?.[0]?.productName || 'Sản phẩm';
                   const extraItems = (ord.items?.length || 0) - 1;
-                  const statusCls =
-                    ORDER_STATUS_BADGE[ord.orderStatus] || 'bg-slate-800 text-slate-300 border-slate-700';
 
                   return (
                     <tr key={ord._id || ord.orderCode} className="hover:bg-slate-800/40 transition-colors">
-                      <td className="py-3 px-4 font-mono font-bold text-cyan-400">{ord.orderCode}</td>
-                      <td className="py-3 px-4">
-                        <div className="font-semibold text-slate-200">{ord.customerInfo?.fullName || 'Khách vãng lai'}</div>
-                        <div className="text-[11px] font-mono text-slate-500">{ord.customerInfo?.phone || '---'}</div>
+                      <td className="py-3.5 px-4 font-mono font-bold text-cyan-400 whitespace-nowrap">{ord.orderCode}</td>
+                      <td className="py-3.5 px-4">
+                        <div className="font-semibold text-slate-200 truncate max-w-[160px]" title={ord.customerInfo?.fullName || 'Khách vãng lai'}>
+                          {ord.customerInfo?.fullName || 'Khách vãng lai'}
+                        </div>
+                        <div className="text-xs font-mono text-slate-400 whitespace-nowrap tabular-nums">{ord.customerInfo?.phone || '---'}</div>
                       </td>
-                      <td className="py-3 px-4 text-slate-200 max-w-xs truncate">
+                      <td className="py-3.5 px-4 text-slate-200 max-w-xs truncate" title={`${firstItem}${extraItems > 0 ? ` (+${extraItems} sản phẩm)` : ''}`}>
                         {firstItem}{extraItems > 0 ? ` (+${extraItems} sản phẩm)` : ''}
                       </td>
-                      <td className="py-3 px-4">
-                        <span className="px-2 py-0.5 rounded bg-slate-800 text-slate-300 text-[11px] font-mono">
+                      <td className="py-3.5 px-4 whitespace-nowrap">
+                        <Badge variant="neutral" theme="dark" size="sm" dot={false}>
                           {ord.orderType === 'POS_STORE' ? 'POS' : 'B2C'} • {ord.paymentMethod}
-                        </span>
+                        </Badge>
                       </td>
-                      <td className="py-3 px-4 text-center">
-                        <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold border ${statusCls}`}>
-                          {ord.orderStatus}
-                        </span>
+                      <td className="py-3.5 px-4 text-center whitespace-nowrap">
+                        <StatusBadge domain="order" status={ord.orderStatus} theme="dark" size="sm" />
                       </td>
-                      <td className="py-3 px-4 text-right font-mono font-bold text-emerald-400">
+                      <td className="py-3.5 px-4 text-right font-mono font-bold text-emerald-400 whitespace-nowrap tabular-nums">
                         {formatVND(netRev)}
                       </td>
-                      <td className="py-3 px-4 text-right font-mono text-[11px] text-slate-400">
+                      <td className="py-3.5 px-4 text-right font-mono text-xs text-slate-400 whitespace-nowrap tabular-nums">
                         {ord.createdAt ? new Date(ord.createdAt).toLocaleString('vi-VN') : '---'}
                       </td>
                     </tr>

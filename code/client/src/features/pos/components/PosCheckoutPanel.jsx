@@ -12,9 +12,12 @@ import {
   History,
   ShieldCheck,
   ZoomIn,
-  X
+  X,
+  TicketPercent,
+  CheckCircle2
 } from 'lucide-react';
 import posService from '../services/posService.js';
+import Modal from '../../../components/common/Modal.jsx';
 
 const VN_PHONE_REGEX = /^(0|\+84)(3|5|7|8|9)[0-9]{8}$/;
 
@@ -49,11 +52,16 @@ export const PosCheckoutPanel = ({
   onOpenShiftModal,
   customerInputRef,
   discountInputRef,
-  promotionField
+  promotion = null,
+  supportsPromotions = false,
+  posOffersCount = 0,
+  eligibleOffersCount = 0,
+  onOpenPromotionsModal
 }) => {
   const [showCustomerModal, setShowCustomerModal] = useState(false);
   const [isQrZoomed, setIsQrZoomed] = useState(false);
   const [isTypingCash, setIsTypingCash] = useState(false);
+  const [couponDraft, setCouponDraft] = useState('');
   const [phoneInput, setPhoneInput] = useState(customerInfo?.phone || '');
   const [nameInput, setNameInput] = useState(customerInfo?.fullName || '');
   const [addressInput, setAddressInput] = useState(customerInfo?.address || '');
@@ -147,16 +155,35 @@ export const PosCheckoutPanel = ({
     onUpdateCustomer({
       fullName: cleanName || (cleanPhone ? 'Khách hàng tại quầy' : 'Khách vãng lai'),
       phone: cleanPhone,
-      address: addressInput.trim()
+      address: addressInput.trim(),
+      isRegisteredAccount: Boolean(crmResult?.found && crmResult.customer?.isRegisteredAccount),
+      loyaltyBalance:
+        crmResult?.found && crmResult.customer?.isRegisteredAccount
+          ? Number(crmResult.customer?.loyaltyBalance || 0)
+          : null
     });
     setCustomerError('');
     setShowCustomerModal(false);
+  };
+
+  const appliedOffer = supportsPromotions ? promotion?.quote?.applied : null;
+  const promoDiscountAmount = supportsPromotions ? Number(promotion?.quote?.discountAmount || 0) : 0;
+  const activeCouponCode = promotion?.couponCode || '';
+  const isManualDiscountLocked = isDiscountLocked || Boolean(appliedOffer);
+  const isVnpayUnavailable = tabMode === 'SALE' && paymentMethod === 'VNPAY';
+
+  const handleApplyCouponDraft = () => {
+    const clean = couponDraft.trim().toUpperCase();
+    if (!clean || !promotion?.setCouponCode || isProcessing) return;
+    if (discount > 0) onUpdateDiscount?.(0);
+    promotion.setCouponCode(clean);
   };
 
   const isInsufficientCash =
     paymentMethod === 'CASH' && effectiveAmountDue > 0 && customerPaid < effectiveAmountDue;
   const isCheckoutDisabled =
     !currentShift ||
+    isVnpayUnavailable ||
     (isRefund && !refundMethod) ||
     (tabMode === 'EXCHANGE_RETURN' ? !hasReturnSelected : itemCount === 0) ||
     missingSerialCount > 0 ||
@@ -165,114 +192,245 @@ export const PosCheckoutPanel = ({
 
   return (
     <div className="w-full md:w-80 xl:w-96 shrink-0 bg-slate-900 border-l border-slate-800 flex flex-col justify-between h-full min-h-0 select-none text-slate-100">
-      <div className="p-4 space-y-4 flex-1 min-h-0 overflow-y-auto">
-        {/* Customer Header Bar (F4) */}
-        <div className="bg-slate-950 p-3 rounded-xl border border-slate-800 flex items-center justify-between">
-          <div className="flex items-center gap-2.5">
-            <div className="w-8 h-8 rounded-lg bg-blue-500/10 text-blue-400 flex items-center justify-center">
-              <User className="w-4 h-4" />
+      <div className="p-3.5 space-y-3 flex-1 min-h-0 overflow-y-auto scrollbar-thin">
+        {/* 1. Customer Header Bar (F4) + Soft Nudge tích điểm */}
+        <div className="bg-slate-950 rounded-xl border border-slate-800 overflow-hidden">
+          <div className="p-2.5 flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2.5 min-w-0">
+              <div className="w-8 h-8 rounded-lg bg-blue-500/10 text-blue-400 flex items-center justify-center shrink-0">
+                <User className="w-4 h-4" />
+              </div>
+              <div className="min-w-0">
+                <p className="text-xs font-semibold text-slate-200 truncate">{customerInfo?.fullName || 'Khách vãng lai'}</p>
+                <p className="text-xs font-mono text-slate-400 truncate tabular-nums">{customerInfo?.phone || 'Khách lẻ (Không lưu SĐT)'}</p>
+              </div>
             </div>
-            <div>
-              <p className="text-xs font-semibold text-slate-200">{customerInfo?.fullName || 'Khách vãng lai'}</p>
-              <p className="text-[11px] font-mono text-slate-400">{customerInfo?.phone || 'Khách lẻ (Không lưu SĐT)'}</p>
-            </div>
+            <button
+              type="button"
+              ref={customerInputRef}
+              onClick={openCustomer}
+              className="px-2 py-1 bg-slate-800 hover:bg-slate-700 text-xs font-semibold text-slate-300 rounded-md border border-slate-700 transition-colors flex items-center gap-1 whitespace-nowrap shrink-0 cursor-pointer"
+            >
+              <span>Đổi</span>
+              <kbd className="text-[11px] text-blue-400 font-bold bg-slate-900 px-1 py-0.5 rounded border border-slate-700 leading-none">F4</kbd>
+            </button>
           </div>
-          <button
-            type="button"
-            ref={customerInputRef}
-            onClick={openCustomer}
-            className="px-2 py-1 bg-slate-800 hover:bg-slate-700 text-xs font-semibold text-slate-300 rounded-md border border-slate-700 transition-colors flex items-center gap-1 cursor-pointer"
-          >
-            <span>Đổi</span>
-            <kbd className="text-[10px] text-blue-400 font-bold bg-slate-900 px-1 py-0.2 rounded border border-slate-700">F4</kbd>
-          </button>
+
+          {customerInfo?.phone && customerInfo?.isRegisteredAccount ? (
+            <div className="px-2.5 py-1.5 border-t border-slate-800/80 bg-emerald-950/30 flex items-center justify-between gap-2 text-[11px]">
+              <span className="inline-flex items-center gap-1 font-semibold text-emerald-300">
+                <CheckCircle2 className="w-3 h-3 shrink-0" />
+                Khách thành viên
+              </span>
+              <span className="font-mono font-bold text-emerald-400 tabular-nums">
+                {Number(customerInfo.loyaltyBalance || 0).toLocaleString('vi-VN')} điểm
+              </span>
+            </div>
+          ) : !customerInfo?.phone && (subtotal >= 500000 || itemCount > 0) ? (
+            <button
+              type="button"
+              onClick={openCustomer}
+              className="w-full text-left px-2.5 py-1.5 border-t border-slate-800/80 bg-blue-950/25 hover:bg-blue-950/45 text-[11px] text-blue-300 transition-colors cursor-pointer"
+            >
+              Nhập SĐT [F4] để tích điểm thành viên &amp; áp ưu đãi theo khách
+            </button>
+          ) : null}
         </div>
 
-        {/* Payment Summary Lines */}
-        <div className="space-y-2 py-2 border-y border-slate-800 text-xs">
-          <div className="flex justify-between text-slate-400">
-            <span>Tiền hàng ({itemCount} món)</span>
-            <span className="font-mono text-slate-200">{formatVnd(subtotal)}</span>
-          </div>
-
-          <div className="flex items-center justify-between text-slate-400">
-            <span className="flex items-center gap-1">
-              <Tag className="w-3.5 h-3.5 text-blue-400" />
-              Chiết khấu / Giảm giá:
+        {/* 2. Khối Ưu đãi & Giảm giá (Gộp chung theo quy tắc không cộng dồn) */}
+        <div className="bg-slate-950 p-3 rounded-xl border border-slate-800 space-y-2.5 text-xs">
+          <div className="flex items-center justify-between gap-2">
+            <span className="font-bold text-slate-200 inline-flex items-center gap-1.5">
+              <TicketPercent className="w-4 h-4 text-emerald-400 shrink-0" />
+              Ưu đãi &amp; Giảm giá
             </span>
-            <div className="flex items-center gap-1">
-              <MoneyInput
-                ref={discountInputRef}
-                min="0"
-                max={subtotal}
-                step="10000"
-                disabled={isDiscountLocked}
-                value={discount}
-                onValueChange={(raw) => {
-                  const val = Math.max(0, parseInt(raw, 10) || 0);
-                  onUpdateDiscount(subtotal > 0 ? Math.min(subtotal, val) : val);
-                }}
-                className="w-24 text-right bg-slate-950 border border-slate-700 rounded px-1.5 py-0.5 text-xs text-rose-400 font-mono focus:outline-none focus:border-blue-500 disabled:opacity-60 disabled:cursor-not-allowed"
-              />
-              <kbd className="text-[9px] text-slate-500 bg-slate-800 px-1 py-0.5 rounded border border-slate-700">F8</kbd>
-            </div>
+            {onOpenPromotionsModal && (
+              <button
+                type="button"
+                onClick={onOpenPromotionsModal}
+                className={`px-2 py-0.5 rounded-md text-[11px] font-semibold border whitespace-nowrap cursor-pointer transition-colors ${
+                  eligibleOffersCount > 0
+                    ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-300 hover:bg-emerald-500/25'
+                    : 'bg-slate-900 border-slate-700 text-slate-300 hover:bg-slate-800'
+                }`}
+              >
+                {eligibleOffersCount > 0
+                  ? `Có ${eligibleOffersCount} ưu đãi`
+                  : `Xem ưu đãi (${posOffersCount})`}
+              </button>
+            )}
           </div>
-          <p className="text-[10px] text-slate-500 text-right -mt-1">
-            {isDiscountLocked ? 'Chiết khấu đã khóa theo đơn gốc' : 'Thu ngân giảm tối đa 5% / 500k'}
-          </p>
 
-          <div className="flex justify-between text-slate-400">
-            <span>Thuế VAT (Đã bao gồm)</span>
-            <span className="font-mono text-slate-300">{formatVnd(tax)}</span>
+          {supportsPromotions && (
+            <div className="space-y-2">
+              <div className="flex gap-1.5">
+                <input
+                  type="text"
+                  value={couponDraft}
+                  onChange={(e) => setCouponDraft(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') {
+                      e.preventDefault();
+                      handleApplyCouponDraft();
+                    }
+                  }}
+                  maxLength={40}
+                  autoComplete="off"
+                  placeholder="Nhập mã giảm giá..."
+                  className="min-w-0 flex-1 rounded-lg border border-slate-700 bg-slate-900 px-2.5 py-1.5 text-xs text-slate-100 placeholder:text-slate-500 font-mono uppercase focus:outline-none focus:border-blue-500"
+                />
+                <button
+                  type="button"
+                  disabled={!couponDraft.trim() || promotion?.loading || isProcessing}
+                  onClick={handleApplyCouponDraft}
+                  className="px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-500 disabled:opacity-45 text-xs font-bold text-white whitespace-nowrap cursor-pointer disabled:cursor-not-allowed"
+                >
+                  Áp dụng
+                </button>
+              </div>
+
+              <div aria-live="polite" className="space-y-1">
+                {promotion?.loading && (
+                  <p className="text-[11px] text-slate-400">Đang kiểm tra ưu đãi...</p>
+                )}
+                {promotion?.error && (
+                  <p className="text-[11px] text-rose-300">{promotion.error}</p>
+                )}
+                {appliedOffer && (
+                  <div className="p-2 rounded-lg bg-emerald-950/40 border border-emerald-500/35 flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <p className="text-[11px] font-semibold text-emerald-300 truncate" title={appliedOffer.name}>
+                        {appliedOffer.code ? `Mã ${appliedOffer.code}` : 'Tự động'} • {appliedOffer.name}
+                      </p>
+                      <p className="text-xs font-mono font-bold text-emerald-400 tabular-nums">
+                        -{formatVnd(promoDiscountAmount)}
+                      </p>
+                    </div>
+                    {activeCouponCode && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          promotion.setCouponCode('');
+                          setCouponDraft('');
+                        }}
+                        className="px-1.5 py-0.5 rounded bg-slate-900 border border-slate-700 text-[11px] text-slate-300 hover:text-white cursor-pointer whitespace-nowrap shrink-0"
+                      >
+                        Bỏ mã
+                      </button>
+                    )}
+                  </div>
+                )}
+                {promotion?.quote?.couponMessage && (
+                  <p className="text-[11px] text-amber-300">{promotion.quote.couponMessage}</p>
+                )}
+              </div>
+            </div>
+          )}
+
+          {/* Chiết khấu tay thu ngân [F8] */}
+          <div className={supportsPromotions ? 'pt-2 border-t border-slate-800/80 space-y-1' : 'space-y-1'}>
+            <div className="flex items-center justify-between text-slate-400">
+              <span className="flex items-center gap-1">
+                <Tag className="w-3.5 h-3.5 text-blue-400 shrink-0" />
+                Chiết khấu tay:
+              </span>
+              <div className="flex items-center gap-1">
+                <MoneyInput
+                  ref={discountInputRef}
+                  min="0"
+                  max={subtotal}
+                  step="10000"
+                  disabled={isManualDiscountLocked}
+                  value={appliedOffer ? 0 : discount}
+                  onValueChange={(raw) => {
+                    const val = Math.max(0, parseInt(raw, 10) || 0);
+                    onUpdateDiscount(subtotal > 0 ? Math.min(subtotal, val) : val);
+                  }}
+                  className="w-24 text-right bg-slate-900 border border-slate-700 rounded px-1.5 py-0.5 text-xs text-rose-400 font-mono tabular-nums focus:outline-none focus:border-blue-500 disabled:opacity-50 disabled:cursor-not-allowed"
+                />
+                <kbd className="text-[11px] text-slate-400 bg-slate-800 px-1 py-0.5 rounded border border-slate-700 leading-none">F8</kbd>
+              </div>
+            </div>
+            <p className="text-[11px] text-slate-500 text-right">
+              {isDiscountLocked
+                ? 'Chiết khấu đã khóa theo đơn gốc'
+                : appliedOffer
+                  ? 'Không cộng dồn với ưu đãi hệ thống'
+                  : 'Thu ngân giảm tối đa 5% / 500k'}
+            </p>
           </div>
-          {prepaidAmount > 0 && (
-            <div className="flex justify-between text-emerald-400 font-semibold">
-              <span>Đã thanh toán Online</span>
-              <span className="font-mono">-{formatVnd(prepaidAmount)}</span>
-            </div>
-          )}
-          {returnCredit > 0 && (
-            <div className="flex justify-between text-amber-400 font-semibold">
-              <span>Giá trị hàng trả lại</span>
-              <span className="font-mono">-{formatVnd(returnCredit)}</span>
-            </div>
-          )}
         </div>
 
-        {/* TỔNG THANH TOÁN (To, Nổi Bật) */}
+        {/* 3. Tổng kết & TỔNG THANH TOÁN */}
         <div
-          className={`p-3.5 rounded-xl border ${
+          className={`p-3 rounded-xl border space-y-2 ${
             effectiveAmountDue < 0
-              ? 'bg-amber-950/40 border-amber-700/50'
-              : 'bg-blue-950/40 border-blue-800/50'
+              ? 'bg-amber-950/35 border-amber-700/50'
+              : 'bg-blue-950/35 border-blue-800/50'
           }`}
         >
-          <div
-            className={`text-xs font-semibold uppercase tracking-wider mb-1 ${
-              effectiveAmountDue < 0 ? 'text-amber-300' : 'text-blue-300'
-            }`}
-          >
-            {prepaidAmount > 0 || returnCredit > 0
-              ? effectiveAmountDue < 0
-                ? 'Cần hoàn lại khách:'
-                : isExchange && effectiveAmountDue === 0 ? 'Đổi ngang giá' : 'Cần thu thêm tại quầy:'
-              : 'Khách phải thanh toán:'}
+          <div className="space-y-1 text-xs pb-2 border-b border-slate-700/50">
+            <div className="flex justify-between text-slate-300">
+              <span className="tabular-nums">Tiền hàng ({itemCount} món)</span>
+              <span className="font-mono text-slate-100 tabular-nums">{formatVnd(subtotal)}</span>
+            </div>
+            {promoDiscountAmount > 0 && (
+              <div className="flex justify-between text-emerald-400 font-medium">
+                <span>Ưu đãi hệ thống</span>
+                <span className="font-mono tabular-nums">-{formatVnd(promoDiscountAmount)}</span>
+              </div>
+            )}
+            {discount > 0 && !appliedOffer && (
+              <div className="flex justify-between text-rose-300 font-medium">
+                <span>Chiết khấu tay</span>
+                <span className="font-mono tabular-nums">-{formatVnd(discount)}</span>
+              </div>
+            )}
+            {prepaidAmount > 0 && (
+              <div className="flex justify-between text-emerald-400 font-semibold">
+                <span>Đã thanh toán Online</span>
+                <span className="font-mono tabular-nums">-{formatVnd(prepaidAmount)}</span>
+              </div>
+            )}
+            {returnCredit > 0 && (
+              <div className="flex justify-between text-amber-400 font-semibold">
+                <span>Giá trị hàng trả lại</span>
+                <span className="font-mono tabular-nums">-{formatVnd(returnCredit)}</span>
+              </div>
+            )}
           </div>
-          <div
-            className={`text-2xl font-black font-mono tracking-tight ${
-              effectiveAmountDue < 0 ? 'text-amber-400' : 'text-blue-400'
-            }`}
-          >
-            {formatVnd(Math.abs(effectiveAmountDue))}
+
+          <div className="flex items-end justify-between gap-2">
+            <div>
+              <div
+                className={`text-[11px] font-bold uppercase tracking-wider ${
+                  effectiveAmountDue < 0 ? 'text-amber-300' : 'text-blue-300'
+                }`}
+              >
+                {prepaidAmount > 0 || returnCredit > 0
+                  ? effectiveAmountDue < 0
+                    ? 'Cần hoàn lại khách'
+                    : isExchange && effectiveAmountDue === 0 ? 'Đổi ngang giá' : 'Cần thu thêm'
+                  : 'Khách phải thanh toán'}
+              </div>
+              <div className="text-[11px] text-slate-400 tabular-nums">
+                Đã gồm VAT ({formatVnd(tax)})
+              </div>
+            </div>
+            <div
+              className={`text-2xl font-black font-mono tracking-tight tabular-nums leading-none ${
+                effectiveAmountDue < 0 ? 'text-amber-400' : 'text-blue-400'
+              }`}
+            >
+              {formatVnd(Math.abs(effectiveAmountDue))}
+            </div>
           </div>
           {(prepaidAmount > 0 || returnCredit > 0) && (
-            <div className="text-[11px] text-slate-400 mt-1 font-mono">
+            <div className="text-[11px] text-slate-400 font-mono tabular-nums">
               Tổng hàng lấy mới: {formatVnd(total)}
             </div>
           )}
         </div>
-
-        {promotionField}
 
         {isRefund && (
           <fieldset className="space-y-2">
@@ -311,7 +469,7 @@ export const PosCheckoutPanel = ({
             <button
               type="button"
               onClick={() => onSelectPaymentMethod('CASH')}
-              className={`p-2 rounded-xl border flex flex-col items-center justify-center gap-1 text-[11px] font-bold transition-all cursor-pointer ${
+              className={`p-2 rounded-xl border flex flex-col items-center justify-center gap-1 text-xs font-bold whitespace-nowrap transition-all cursor-pointer ${
                 paymentMethod === 'CASH'
                   ? 'bg-emerald-600/20 border-emerald-500 text-emerald-400 shadow-md shadow-emerald-500/10'
                   : 'bg-slate-950 border-slate-800 text-slate-400 hover:text-white'
@@ -324,7 +482,7 @@ export const PosCheckoutPanel = ({
             <button
               type="button"
               onClick={() => onSelectPaymentMethod('BANK_TRANSFER')}
-              className={`p-2 rounded-xl border flex flex-col items-center justify-center gap-1 text-[11px] font-bold transition-all cursor-pointer ${
+              className={`p-2 rounded-xl border flex flex-col items-center justify-center gap-1 text-xs font-bold whitespace-nowrap transition-all cursor-pointer ${
                 paymentMethod === 'BANK_TRANSFER'
                   ? 'bg-cyan-600/20 border-cyan-500 text-cyan-300 shadow-md shadow-cyan-500/10'
                   : 'bg-slate-950 border-slate-800 text-slate-400 hover:text-white'
@@ -336,15 +494,15 @@ export const PosCheckoutPanel = ({
 
             <button
               type="button"
-              onClick={() => onSelectPaymentMethod('VNPAY')}
-              className={`p-2 rounded-xl border flex flex-col items-center justify-center gap-1 text-[11px] font-bold transition-all cursor-pointer ${
-                paymentMethod === 'VNPAY'
-                  ? 'bg-blue-600/20 border-blue-500 text-blue-400 shadow-md shadow-blue-500/10'
-                  : 'bg-slate-950 border-slate-800 text-slate-400 hover:text-white'
-              }`}
+              disabled
+              title="VNPAY QR tại quầy chưa hỗ trợ — sẽ mở rộng ở phiên bản sau"
+              className="relative p-2 rounded-xl border border-slate-800/80 bg-slate-950/50 text-slate-500 flex flex-col items-center justify-center gap-0.5 text-xs font-bold whitespace-nowrap opacity-60 cursor-not-allowed"
             >
               <QrCode className="w-4 h-4" />
               <span>VNPAY QR</span>
+              <span className="text-[10px] font-semibold text-amber-400/90 leading-none">
+                Sắp hỗ trợ
+              </span>
             </button>
           </div>
         </div>
@@ -364,9 +522,9 @@ export const PosCheckoutPanel = ({
                     setIsTypingCash(parsed > 0);
                     onUpdateCustomerPaid(parsed);
                   }}
-                  className="w-full text-right bg-slate-900 border border-slate-700 rounded-lg pl-2 pr-10 py-1.5 text-sm font-mono font-bold text-emerald-400 focus:outline-none focus:border-emerald-500"
+                  className="w-full text-right bg-slate-900 border border-slate-700 rounded-lg pl-2 pr-10 py-1.5 text-sm font-mono font-bold tabular-nums text-emerald-400 focus:outline-none focus:border-emerald-500"
                 />
-                <span className="absolute right-6 text-[11px] font-semibold text-slate-500 pointer-events-none">đ</span>
+                <span className="absolute right-6 text-xs font-semibold text-slate-500 pointer-events-none">đ</span>
                 {customerPaid > 0 && (
                   <button
                     type="button"
@@ -375,6 +533,7 @@ export const PosCheckoutPanel = ({
                       onUpdateCustomerPaid(0);
                     }}
                     title="Xóa số tiền"
+                    aria-label="Xóa số tiền khách đưa"
                     className="absolute right-1.5 p-0.5 rounded text-slate-500 hover:text-rose-400 cursor-pointer"
                   >
                     <X className="w-3.5 h-3.5" />
@@ -386,12 +545,12 @@ export const PosCheckoutPanel = ({
             {/* Quick cash buttons (Ngân hàng / Làm tròn thông minh) */}
             <div className="space-y-1">
               {typedCashSuggestions.length > 0 && (
-                <div className="text-[10px] text-slate-500 flex items-center justify-between">
+                <div className="text-xs text-slate-400 flex items-center justify-between">
                   <span>Gợi ý nhanh theo số đang nhập:</span>
                   <button
                     type="button"
                     onClick={() => setIsTypingCash(false)}
-                    className="text-slate-400 hover:text-slate-200 underline cursor-pointer"
+                    className="text-slate-300 hover:text-white underline cursor-pointer"
                   >
                     Gợi ý theo đơn
                   </button>
@@ -410,7 +569,7 @@ export const PosCheckoutPanel = ({
                         setIsTypingCash(false);
                         onUpdateCustomerPaid(denom);
                       }}
-                      className={`px-2 py-1 rounded-lg border text-[11px] font-mono font-semibold transition-colors cursor-pointer ${
+                      className={`px-2 py-1 rounded-lg border text-xs font-mono font-semibold tabular-nums whitespace-nowrap transition-colors cursor-pointer ${
                         isExact
                           ? 'bg-blue-600/20 border-blue-500/50 text-blue-300 hover:bg-blue-600/30'
                           : isEnough && typedCashSuggestions.length > 0
@@ -428,13 +587,13 @@ export const PosCheckoutPanel = ({
             {/* Tiền thừa trả khách */}
             <div className="pt-2 border-t border-slate-800 flex items-center justify-between text-xs font-semibold">
               <span className="text-slate-400">Tiền thối lại:</span>
-              <span className={`font-mono text-sm font-bold ${change >= 0 ? 'text-emerald-400' : 'text-rose-400'}`}>
+              <span className={`font-mono text-sm font-bold tabular-nums ${change >= 0 ? 'text-emerald-400' : 'text-rose-400'}`}>
                 {change >= 0 ? formatVnd(change) : `Thiếu ${formatVnd(Math.abs(change))}`}
               </span>
             </div>
             {isInsufficientCash && (
-              <p className="text-[11px] text-rose-400 font-medium">
-                ⚠️ Số tiền khách đưa chưa đủ để thanh toán đơn hàng.
+              <p className="text-xs text-rose-400 font-medium">
+                Số tiền khách đưa chưa đủ để thanh toán đơn hàng.
               </p>
             )}
           </div>
@@ -462,19 +621,19 @@ export const PosCheckoutPanel = ({
                     alt="Mã VietQR chuyển khoản"
                     className="w-full h-full object-contain"
                   />
-                  <span className="absolute bottom-1.5 right-1.5 px-1.5 py-0.5 rounded-md bg-slate-900/85 text-cyan-300 text-[10px] font-bold inline-flex items-center gap-1 opacity-90 group-hover:opacity-100">
+                  <span className="absolute bottom-1.5 right-1.5 px-1.5 py-0.5 rounded-md bg-slate-900/85 text-cyan-300 text-xs font-bold whitespace-nowrap inline-flex items-center gap-1 opacity-90 group-hover:opacity-100">
                     <ZoomIn className="w-3 h-3" />
                     <span>Phóng to</span>
                   </span>
                 </button>
-                <div className="text-[11px] space-y-1 bg-slate-900/90 border border-slate-800 rounded-lg p-2.5">
+                <div className="text-xs space-y-1 bg-slate-900/90 border border-slate-800 rounded-lg p-2.5">
                   <div className="flex justify-between gap-2">
                     <span className="text-slate-400">Ngân hàng:</span>
                     <span className="font-bold text-cyan-300 text-right">{bankName}</span>
                   </div>
                   <div className="flex justify-between gap-2">
                     <span className="text-slate-400">Số TK:</span>
-                    <span className="font-mono font-bold text-white">{accountNumber}</span>
+                    <span className="font-mono font-bold text-white tabular-nums">{accountNumber}</span>
                   </div>
                   <div className="flex justify-between gap-2">
                     <span className="text-slate-400">Chủ TK:</span>
@@ -482,98 +641,71 @@ export const PosCheckoutPanel = ({
                   </div>
                   <div className="flex justify-between gap-2">
                     <span className="text-slate-400">Số tiền:</span>
-                    <span className="font-mono font-bold text-emerald-400">{formatVnd(qrAmount)}</span>
+                    <span className="font-mono font-bold text-emerald-400 tabular-nums">{formatVnd(qrAmount)}</span>
                   </div>
                   <div className="flex justify-between gap-2">
                     <span className="text-slate-400">Nội dung:</span>
                     <span className="font-mono text-amber-300 text-right">{transferNote}</span>
                   </div>
                 </div>
-                <p className="text-[10px] text-center text-slate-400">
+                <p className="text-xs text-center text-slate-400">
                   Bấm vào mã QR để phóng to cho khách dễ quét, kiểm tra tiền vào rồi bấm Thanh toán [F9].
                 </p>
 
                 {/* Modal Phóng to Mã VietQR */}
-                {isQrZoomed && (
-                  <div
-                    onClick={() => setIsQrZoomed(false)}
-                    className="fixed inset-0 z-[80] flex items-center justify-center p-4 bg-slate-950/90 backdrop-blur-sm"
-                  >
-                    <div
-                      onClick={(e) => e.stopPropagation()}
-                      className="bg-slate-900 border border-cyan-500/40 rounded-3xl max-w-md w-full p-5 space-y-4 shadow-2xl"
+                <Modal
+                  isOpen={isQrZoomed}
+                  onClose={() => setIsQrZoomed(false)}
+                  theme="dark"
+                  size="sm"
+                  title="Quét Mã VietQR Thanh Toán"
+                  footer={
+                    <button
+                      type="button"
+                      onClick={() => setIsQrZoomed(false)}
+                      className="w-full py-2.5 bg-slate-800 hover:bg-slate-700 text-white rounded-xl text-xs font-bold cursor-pointer"
                     >
-                      <div className="flex items-center justify-between border-b border-slate-800 pb-3">
-                        <div className="flex items-center gap-2">
-                          <Landmark className="w-4 h-4 text-cyan-400" />
-                          <h3 className="text-sm font-bold text-white">Quét Mã VietQR Thanh Toán</h3>
-                        </div>
-                        <button
-                          type="button"
-                          onClick={() => setIsQrZoomed(false)}
-                          className="p-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 cursor-pointer"
-                        >
-                          <X className="w-4 h-4" />
-                        </button>
-                      </div>
+                      Đóng màn hình phóng to
+                    </button>
+                  }
+                >
+                  <div className="space-y-4">
+                    <div className="w-72 h-72 sm:w-80 sm:h-80 mx-auto bg-white p-3 rounded-2xl shadow-lg flex items-center justify-center">
+                      <img
+                        src={vietQrUrl}
+                        alt="Mã VietQR phóng to"
+                        className="w-full h-full object-contain"
+                      />
+                    </div>
 
-                      <div className="w-72 h-72 sm:w-80 sm:h-80 mx-auto bg-white p-3 rounded-2xl shadow-lg flex items-center justify-center">
-                        <img
-                          src={vietQrUrl}
-                          alt="Mã VietQR phóng to"
-                          className="w-full h-full object-contain"
-                        />
+                    <div className="text-xs space-y-1.5 bg-slate-950 border border-slate-800 rounded-2xl p-3.5">
+                      <div className="flex justify-between gap-2">
+                        <span className="text-slate-400">Ngân hàng:</span>
+                        <span className="font-bold text-cyan-300">{bankName}</span>
                       </div>
-
-                      <div className="text-xs space-y-1.5 bg-slate-950 border border-slate-800 rounded-2xl p-3.5">
-                        <div className="flex justify-between gap-2">
-                          <span className="text-slate-400">Ngân hàng:</span>
-                          <span className="font-bold text-cyan-300">{bankName}</span>
-                        </div>
-                        <div className="flex justify-between gap-2">
-                          <span className="text-slate-400">Số tài khoản:</span>
-                          <span className="font-mono font-bold text-white">{accountNumber}</span>
-                        </div>
-                        <div className="flex justify-between gap-2">
-                          <span className="text-slate-400">Chủ tài khoản:</span>
-                          <span className="font-semibold text-slate-200">{accountName}</span>
-                        </div>
-                        <div className="flex justify-between gap-2 pt-1 border-t border-slate-800">
-                          <span className="text-slate-400">Số tiền thanh toán:</span>
-                          <span className="font-mono font-black text-base text-emerald-400">{formatVnd(qrAmount)}</span>
-                        </div>
-                        <div className="flex justify-between gap-2">
-                          <span className="text-slate-400">Nội dung CK:</span>
-                          <span className="font-mono font-bold text-amber-300">{transferNote}</span>
-                        </div>
+                      <div className="flex justify-between gap-2">
+                        <span className="text-slate-400">Số tài khoản:</span>
+                        <span className="font-mono font-bold text-white tabular-nums">{accountNumber}</span>
                       </div>
-
-                      <button
-                        type="button"
-                        onClick={() => setIsQrZoomed(false)}
-                        className="w-full py-2.5 bg-slate-800 hover:bg-slate-700 text-white rounded-xl text-xs font-bold cursor-pointer"
-                      >
-                        Đóng màn hình phóng to
-                      </button>
+                      <div className="flex justify-between gap-2">
+                        <span className="text-slate-400">Chủ tài khoản:</span>
+                        <span className="font-semibold text-slate-200">{accountName}</span>
+                      </div>
+                      <div className="flex justify-between gap-2 pt-1 border-t border-slate-800">
+                        <span className="text-slate-400">Số tiền thanh toán:</span>
+                        <span className="font-mono font-black text-base text-emerald-400 tabular-nums">{formatVnd(qrAmount)}</span>
+                      </div>
+                      <div className="flex justify-between gap-2">
+                        <span className="text-slate-400">Nội dung CK:</span>
+                        <span className="font-mono font-bold text-amber-300">{transferNote}</span>
+                      </div>
                     </div>
                   </div>
-                )}
+                </Modal>
               </div>
             );
           })()
-        ) : (
-          <div className="bg-slate-950 p-4 rounded-xl border border-slate-800 text-center space-y-2">
-            <div className="w-28 h-28 mx-auto bg-white p-2 rounded-lg flex items-center justify-center shadow-md">
-              <QrCode className="w-full h-full text-slate-900" />
-            </div>
-            <p className="text-[11px] font-semibold text-slate-300">
-              Thanh toán VNPAY QR tại thiết bị của quầy
-            </p>
-            <p className="text-[10px] text-slate-500 font-mono">
-              Kiểm tra giao dịch thành công trước khi xác nhận.
-            </p>
-          </div>
-        )}
+        ) : null}
 
         </>}
 
@@ -642,121 +774,127 @@ export const PosCheckoutPanel = ({
       </div>
 
       {/* Customer Modal */}
-      {showCustomerModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-sm">
-          <div className="bg-slate-900 border border-slate-700 rounded-2xl w-full max-w-md p-5 space-y-4 max-h-[90vh] overflow-y-auto">
-            <h4 className="font-bold text-sm text-slate-100 flex items-center gap-2">
-              <User className="w-4 h-4 text-blue-400" />
-              Thông tin khách hàng & Tra cứu CRM
-            </h4>
-            <form onSubmit={handleSaveCustomer} className="space-y-3">
-              <div>
-                <label className="text-xs text-slate-400 block mb-1">Số điện thoại (Tùy chọn cho khách lẻ):</label>
-                <div className="flex gap-2">
-                  <input
-                    type="text"
-                    value={phoneInput}
-                    onChange={(e) => {
-                      setPhoneInput(e.target.value);
-                      setCrmResult(null);
-                      if (customerError) setCustomerError('');
-                    }}
-                    placeholder="VD: 0909000005"
-                    className="flex-1 px-3 py-2 bg-slate-950 border border-slate-700 rounded-xl text-xs text-slate-100 focus:outline-none focus:border-blue-500 font-mono"
-                    autoFocus
-                  />
-                  <button
-                    type="button"
-                    onClick={handleLookupCustomer}
-                    disabled={isLookingUpCrm}
-                    className="px-3 py-2 bg-indigo-600/20 hover:bg-indigo-600/30 border border-indigo-500/40 text-indigo-300 text-xs font-semibold rounded-xl flex items-center gap-1.5 transition-colors disabled:opacity-50"
-                  >
-                    <Search className="w-3.5 h-3.5" />
-                    {isLookingUpCrm ? 'Đang tìm...' : 'Tra cứu'}
-                  </button>
-                </div>
-              </div>
-
-              {/* CRM Lookup Result */}
-              {crmResult?.found && (
-                <div className="p-3 bg-emerald-950/30 border border-emerald-500/30 rounded-xl space-y-2.5 text-xs">
-                  <div className="flex items-center justify-between">
-                    <span className="font-bold text-emerald-300 flex items-center gap-1.5">
-                      <History className="w-3.5 h-3.5" />
-                      Khách hàng quen ({crmResult.summary?.totalCompletedOrders || 0} đơn hoàn tất)
-                    </span>
-                    <span className="font-mono font-bold text-emerald-400">
-                      {formatVnd(crmResult.summary?.totalSpent || 0)}
-                    </span>
-                  </div>
-                  {crmResult.summary?.warrantyCount > 0 && (
-                    <div className="flex items-center gap-1.5 text-[11px] text-amber-300">
-                      <ShieldCheck className="w-3.5 h-3.5" />
-                      <span>Có {crmResult.summary.warrantyCount} phiếu bảo hành ghi nhận trên hệ thống</span>
-                    </div>
-                  )}
-                  {Array.isArray(crmResult.recentOrders) && crmResult.recentOrders.length > 0 && (
-                    <div className="space-y-1 pt-1 border-t border-emerald-500/20 max-h-28 overflow-y-auto">
-                      <p className="text-[11px] text-slate-400">Lịch sử gần nhất:</p>
-                      {crmResult.recentOrders.slice(0, 5).map((ord, idx) => (
-                        <div key={ord._id || ord.orderCode || idx} className="flex items-center justify-between gap-2 text-[11px] text-slate-300">
-                          <span className="font-mono text-slate-200 shrink-0">{ord.orderCode}</span>
-                          <span className="text-slate-400 truncate flex-1">{ord.firstItemName || ord.orderStatus}</span>
-                          <span className="font-mono text-emerald-300 shrink-0">{formatVnd(ord.totalAmount || 0)}</span>
-                        </div>
-                      ))}
-                    </div>
-                  )}
-                </div>
-              )}
-              {crmResult && !crmResult.found && (
-                <div className="p-2.5 bg-slate-950/70 border border-slate-800 rounded-xl text-[11px] text-slate-400">
-                  Chưa có lịch sử mua hàng với số điện thoại này — thu ngân nhập tên bên dưới để lưu thông tin kích hoạt E-Warranty.
-                </div>
-              )}
-
-              <div>
-                <label className="text-xs text-slate-400 block mb-1">Họ và tên khách:</label>
-                <input
-                  type="text"
-                  value={nameInput}
-                  onChange={(e) => setNameInput(e.target.value)}
-                  placeholder="Khách vãng lai"
-                  className="w-full px-3 py-2 bg-slate-950 border border-slate-700 rounded-xl text-xs text-slate-100 focus:outline-none focus:border-blue-500"
-                />
-              </div>
-              <div>
-                <label className="text-xs text-slate-400 block mb-1">Địa chỉ (Tùy chọn):</label>
-                <input
-                  type="text"
-                  value={addressInput}
-                  onChange={(e) => setAddressInput(e.target.value)}
-                  placeholder="Số nhà, đường, quận/huyện..."
-                  className="w-full px-3 py-2 bg-slate-950 border border-slate-700 rounded-xl text-xs text-slate-100 focus:outline-none focus:border-blue-500"
-                />
-              </div>
-              {customerError && (
-                <p className="text-xs text-rose-400">{customerError}</p>
-              )}
-              <div className="flex justify-end gap-2 pt-2">
-                <button
-                  type="button"
-                  onClick={() => setShowCustomerModal(false)}
-                  className="px-3 py-1.5 bg-slate-800 text-slate-300 text-xs font-semibold rounded-lg hover:bg-slate-700"
-                >
-                  Đóng
-                </button>
-                <button
-                  type="submit"
-                  className="px-3.5 py-1.5 bg-blue-600 text-white text-xs font-bold rounded-lg hover:bg-blue-500"
-                >
-                  Xác nhận
-                </button>
-              </div>
-            </form>
+      <Modal
+        isOpen={showCustomerModal}
+        onClose={() => setShowCustomerModal(false)}
+        theme="dark"
+        size="sm"
+        title="Thông tin khách hàng & Tra cứu CRM"
+      >
+        <form onSubmit={handleSaveCustomer} className="space-y-3">
+          <div>
+            <label className="text-xs text-slate-400 block mb-1">Số điện thoại (Tùy chọn cho khách lẻ):</label>
+            <div className="flex gap-2">
+              <input
+                type="text"
+                value={phoneInput}
+                onChange={(e) => {
+                  setPhoneInput(e.target.value);
+                  setCrmResult(null);
+                  if (customerError) setCustomerError('');
+                }}
+                placeholder="VD: 0909000005"
+                className="flex-1 px-3 py-2 bg-slate-950 border border-slate-700 rounded-xl text-xs text-slate-100 focus:outline-none focus:border-blue-500 font-mono tabular-nums"
+                autoFocus
+              />
+              <button
+                type="button"
+                onClick={handleLookupCustomer}
+                disabled={isLookingUpCrm}
+                className="px-3 py-2 bg-indigo-600/20 hover:bg-indigo-600/30 border border-indigo-500/40 text-indigo-300 text-xs font-semibold rounded-xl flex items-center gap-1.5 whitespace-nowrap transition-colors cursor-pointer disabled:opacity-50"
+              >
+                <Search className="w-3.5 h-3.5" />
+                {isLookingUpCrm ? 'Đang tìm...' : 'Tra cứu'}
+              </button>
+            </div>
           </div>
-        </div>
-      )}
+
+          {/* CRM Lookup Result */}
+          {crmResult?.found && (
+            <div className="p-3 bg-emerald-950/30 border border-emerald-500/30 rounded-xl space-y-2.5 text-xs">
+              <div className="flex items-center justify-between gap-2">
+                <span className="font-bold text-emerald-300 flex items-center gap-1.5 tabular-nums">
+                  <History className="w-3.5 h-3.5 shrink-0" />
+                  Khách hàng quen ({crmResult.summary?.totalCompletedOrders || 0} đơn hoàn tất)
+                </span>
+                <span className="font-mono font-bold text-emerald-400 tabular-nums whitespace-nowrap">
+                  {formatVnd(crmResult.summary?.totalSpent || 0)}
+                </span>
+              </div>
+              {crmResult.customer?.isRegisteredAccount && (
+                <div className="flex items-center justify-between gap-2 text-xs text-cyan-300 bg-cyan-950/35 border border-cyan-500/25 rounded-lg px-2.5 py-1.5 tabular-nums">
+                  <span>Điểm tích lũy thành viên</span>
+                  <strong className="font-mono text-cyan-200">
+                    {Number(crmResult.customer.loyaltyBalance || 0).toLocaleString('vi-VN')} điểm
+                  </strong>
+                </div>
+              )}
+              {crmResult.summary?.warrantyCount > 0 && (
+                <div className="flex items-center gap-1.5 text-xs text-amber-300 tabular-nums">
+                  <ShieldCheck className="w-3.5 h-3.5 shrink-0" />
+                  <span>Có {crmResult.summary.warrantyCount} phiếu bảo hành ghi nhận trên hệ thống</span>
+                </div>
+              )}
+              {Array.isArray(crmResult.recentOrders) && crmResult.recentOrders.length > 0 && (
+                <div className="space-y-1 pt-1 border-t border-emerald-500/20 max-h-28 overflow-y-auto scrollbar-thin">
+                  <p className="text-xs text-slate-400">Lịch sử gần nhất:</p>
+                  {crmResult.recentOrders.slice(0, 5).map((ord, idx) => (
+                    <div key={ord._id || ord.orderCode || idx} className="flex items-center justify-between gap-2 text-xs text-slate-300">
+                      <span className="font-mono text-slate-200 shrink-0">{ord.orderCode}</span>
+                      <span className="text-slate-400 truncate flex-1">{ord.firstItemName || ord.orderStatus}</span>
+                      <span className="font-mono text-emerald-300 tabular-nums shrink-0">{formatVnd(ord.totalAmount || 0)}</span>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
+          {crmResult && !crmResult.found && (
+            <div className="p-2.5 bg-slate-950/70 border border-slate-800 rounded-xl text-xs text-slate-400">
+              Chưa có lịch sử mua hàng với số điện thoại này — thu ngân nhập tên bên dưới để lưu thông tin kích hoạt E-Warranty.
+            </div>
+          )}
+
+          <div>
+            <label className="text-xs text-slate-400 block mb-1">Họ và tên khách:</label>
+            <input
+              type="text"
+              value={nameInput}
+              onChange={(e) => setNameInput(e.target.value)}
+              placeholder="Khách vãng lai"
+              className="w-full px-3 py-2 bg-slate-950 border border-slate-700 rounded-xl text-xs text-slate-100 focus:outline-none focus:border-blue-500"
+            />
+          </div>
+          <div>
+            <label className="text-xs text-slate-400 block mb-1">Địa chỉ (Tùy chọn):</label>
+            <input
+              type="text"
+              value={addressInput}
+              onChange={(e) => setAddressInput(e.target.value)}
+              placeholder="Số nhà, đường, quận/huyện..."
+              className="w-full px-3 py-2 bg-slate-950 border border-slate-700 rounded-xl text-xs text-slate-100 focus:outline-none focus:border-blue-500"
+            />
+          </div>
+          {customerError && (
+            <p className="text-xs text-rose-400">{customerError}</p>
+          )}
+          <div className="flex justify-end gap-2 pt-2">
+            <button
+              type="button"
+              onClick={() => setShowCustomerModal(false)}
+              className="px-3 py-1.5 bg-slate-800 text-slate-300 text-xs font-semibold rounded-lg hover:bg-slate-700 cursor-pointer"
+            >
+              Đóng
+            </button>
+            <button
+              type="submit"
+              className="px-3.5 py-1.5 bg-blue-600 text-white text-xs font-bold rounded-lg hover:bg-blue-500 cursor-pointer"
+            >
+              Xác nhận
+            </button>
+          </div>
+        </form>
+      </Modal>
     </div>
   );
 };

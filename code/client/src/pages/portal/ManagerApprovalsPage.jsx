@@ -1,59 +1,61 @@
-import { formatVND } from '../../utils/formatters.js';
 import { useState, useEffect } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { useSelector } from 'react-redux';
 import {
-  ShieldCheck,
   CheckCircle2,
   XCircle,
   Clock,
   RefreshCw,
-  AlertTriangle,
   Banknote,
   RotateCcw,
   Ban,
   User,
-  Search,
   Building2,
-  FileCheck2
+  FileCheck2,
+  ShieldCheck
 } from 'lucide-react';
+import {
+  Badge,
+  Button,
+  DataTablePagination,
+  EmptyState,
+  FilterBar,
+  Modal,
+  PageHeader,
+  Select,
+  Skeleton,
+  StatusBadge,
+  Toast
+} from '../../components/common/index.js';
+import { formatVND } from '../../utils/formatters.js';
 import approvalService from '../../features/approvals/services/approvalService.js';
-import DataTablePagination from '../../components/common/DataTablePagination';
-
 
 const TYPE_META = {
   HIGH_VALUE_RETURN: {
     label: 'Hoàn tiền / Đổi trả lớn (> 5tr)',
-    badgeClass: 'bg-rose-500/15 text-rose-300 border-rose-500/30',
+    tone: 'danger',
     icon: RotateCcw
   },
   LARGE_CASH_OUT: {
     label: 'Phiếu chi két lớn (> 1tr)',
-    badgeClass: 'bg-amber-500/15 text-amber-300 border-amber-500/30',
+    tone: 'warning',
     icon: Banknote
   },
   VOID_POS_ORDER: {
     label: 'Hủy hóa đơn POS đã hoàn tất',
-    badgeClass: 'bg-purple-500/15 text-purple-300 border-purple-500/30',
+    tone: 'purple',
     icon: Ban
   },
   EXECUTIVE_EXPENSE: {
     label: 'Chi phí OPEX vượt ngưỡng (≥ 5tr)',
-    badgeClass: 'bg-indigo-500/15 text-indigo-300 border-indigo-500/30',
+    tone: 'info',
     icon: Building2
   },
   EXECUTIVE_HIGH_REFUND: {
     label: 'Hoàn tiền tối cao (> 20tr)',
-    badgeClass: 'bg-fuchsia-500/15 text-fuchsia-300 border-fuchsia-500/30',
+    tone: 'danger',
     icon: RotateCcw
   }
-};
-
-const STATUS_META = {
-  PENDING: { label: 'Chờ duyệt', cls: 'bg-amber-500/15 text-amber-300 border-amber-500/30' },
-  APPROVED: { label: 'Đã duyệt', cls: 'bg-emerald-500/15 text-emerald-400 border-emerald-500/30' },
-  REJECTED: { label: 'Từ chối', cls: 'bg-rose-500/15 text-rose-400 border-rose-500/30' },
-  CANCELLED: { label: 'Đã hủy', cls: 'bg-slate-700/60 text-slate-300 border-slate-600' }
 };
 
 export const ManagerApprovalsPage = () => {
@@ -64,7 +66,9 @@ export const ManagerApprovalsPage = () => {
   const isBranchManager = authUser?.role === 'BRANCH_MANAGER';
   const myUserId = String(authUser?.id || authUser?._id || '');
 
-  const [levelView, setLevelView] = useState(isSuperAdmin || searchParams.get('level') === 'EXECUTIVE' ? 'EXECUTIVE' : 'BRANCH_MANAGER'); // 'BRANCH_MANAGER' | 'EXECUTIVE' | 'ALL'
+  const [levelView, setLevelView] = useState(
+    isSuperAdmin || searchParams.get('level') === 'EXECUTIVE' ? 'EXECUTIVE' : 'BRANCH_MANAGER'
+  );
   const [statusFilter, setStatusFilter] = useState('PENDING');
   const [typeFilter, setTypeFilter] = useState('ALL');
   const [searchInput, setSearchInput] = useState('');
@@ -97,7 +101,6 @@ export const ManagerApprovalsPage = () => {
 
   const showToast = (type, message) => {
     setToast({ type, message });
-    setTimeout(() => setToast(null), 3500);
   };
 
   useEffect(() => {
@@ -201,13 +204,13 @@ export const ManagerApprovalsPage = () => {
     const p = reqItem.payload || {};
     if (reqItem.type === 'LARGE_CASH_OUT') {
       return (
-        <div className="flex flex-wrap gap-3 text-[11px] text-slate-300 bg-slate-950/60 border border-slate-800/70 rounded-xl px-3 py-2">
+        <div className="flex flex-wrap gap-3 text-xs text-slate-300 bg-slate-950/60 border border-slate-800/70 rounded-xl px-3.5 py-2.5">
           <span>
             Hạng mục chi: <strong className="text-amber-300">{p.category || 'Chi phí vận hành quầy'}</strong>
           </span>
           {p.amount !== undefined && (
             <span>
-              Số tiền yêu cầu: <strong className="font-mono text-white">{formatVND(p.amount)}</strong>
+              Số tiền yêu cầu: <strong className="font-mono tabular-nums text-white">{formatVND(p.amount)}</strong>
             </span>
           )}
         </div>
@@ -221,14 +224,14 @@ export const ManagerApprovalsPage = () => {
       const refundMethod = p.refundMethod || p.paymentMethod || 'CASH';
 
       return (
-        <div className="text-[11px] text-slate-300 bg-slate-950/60 border border-slate-800/70 rounded-xl px-3 py-2 space-y-1">
+        <div className="text-xs text-slate-300 bg-slate-950/60 border border-slate-800/70 rounded-xl px-3.5 py-2.5 space-y-1.5">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <span className="font-semibold text-slate-200">
               {isExchange ? 'Nghiệp vụ: Đổi / Trả hàng 2 vế tại quầy' : 'Nghiệp vụ: Hoàn trả hàng tại quầy'}
             </span>
             <span>
               Phương thức hoàn:{' '}
-              <strong className="text-cyan-300">
+              <strong className="text-blue-300">
                 {['BANK_TRANSFER', 'TRANSFER'].includes(refundMethod) ? 'Chuyển khoản' : 'Tiền mặt tại quầy'}
               </strong>
             </span>
@@ -240,7 +243,7 @@ export const ManagerApprovalsPage = () => {
                 {returnList
                   .map(
                     (it, idx) =>
-                      `${it.sku || it.productName || `Sản phẩm #${idx + 1}`} (Số lượng: ${it.quantity || 1}${
+                      `${it.sku || it.productName || `Sản phẩm #${idx + 1}`} (SL: ${it.quantity || 1}${
                         it.condition === 'DEFECTIVE' ? ' - Lỗi DEFECTIVE' : ''
                       })`
                   )
@@ -253,7 +256,7 @@ export const ManagerApprovalsPage = () => {
               Hàng đổi mới:{' '}
               <span className="text-emerald-300">
                 {newList
-                  .map((it, idx) => `${it.sku || it.productName || `Sản phẩm #${idx + 1}`} (Số lượng: ${it.quantity || 1})`)
+                  .map((it, idx) => `${it.sku || it.productName || `Sản phẩm #${idx + 1}`} (SL: ${it.quantity || 1})`)
                   .join(', ')}
               </span>
             </div>
@@ -264,14 +267,26 @@ export const ManagerApprovalsPage = () => {
 
     if (reqItem.type === 'EXECUTIVE_EXPENSE' && (p.items?.length || p.category)) {
       return (
-        <div className="text-[11px] text-slate-300 bg-slate-950/60 border border-slate-800/70 rounded-xl px-3 py-2 space-y-1.5">
+        <div className="text-xs text-slate-300 bg-slate-950/60 border border-slate-800/70 rounded-xl px-3.5 py-2.5 space-y-1.5">
           <p className="font-semibold text-slate-200">Các khoản trong phiếu OPEX</p>
-          {p.items?.length ? p.items.map((item, index) => (
-            <div key={`${item.category}-${index}`} className="flex flex-wrap justify-between gap-x-3 gap-y-1 border-t border-slate-800/70 pt-1.5">
-              <span><strong className="text-indigo-300">{item.category}</strong>{item.description ? ` · ${item.description}` : ''}</span>
-              <strong className="font-mono text-white">{formatVND(item.amount)}</strong>
-            </div>
-          )) : <p>Danh mục OPEX: <strong className="text-indigo-300">{p.category}</strong></p>}
+          {p.items?.length ? (
+            p.items.map((item, index) => (
+              <div
+                key={`${item.category}-${index}`}
+                className="flex flex-wrap justify-between gap-x-3 gap-y-1 border-t border-slate-800/70 pt-1.5"
+              >
+                <span>
+                  <strong className="text-blue-300">{item.category}</strong>
+                  {item.description ? ` · ${item.description}` : ''}
+                </span>
+                <strong className="font-mono tabular-nums text-white">{formatVND(item.amount)}</strong>
+              </div>
+            ))
+          ) : (
+            <p>
+              Danh mục OPEX: <strong className="text-blue-300">{p.category}</strong>
+            </p>
+          )}
         </div>
       );
     }
@@ -295,8 +310,8 @@ export const ManagerApprovalsPage = () => {
     if (parts.length === 0) return null;
 
     return (
-      <div className="text-[11px] text-emerald-300 bg-emerald-950/30 border border-emerald-500/30 rounded-xl px-3 py-2 flex items-center gap-2">
-        <FileCheck2 className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+      <div className="text-xs text-emerald-300 bg-emerald-500/10 border border-emerald-500/30 rounded-xl px-3.5 py-2.5 flex items-center gap-2">
+        <FileCheck2 className="w-4 h-4 text-emerald-400 shrink-0" />
         <span>
           <strong>Kết quả thực thi:</strong> {parts.join(' • ')}
         </span>
@@ -304,74 +319,57 @@ export const ManagerApprovalsPage = () => {
     );
   };
 
+  const pageTitle = canReview
+    ? isSuperAdmin && levelView === 'EXECUTIVE'
+      ? 'Phê Duyệt Cấp Trụ Sở (HQ)'
+      : isSuperAdmin
+      ? 'Phê Duyệt Yêu Cầu Toàn Chuỗi'
+      : 'Phê Duyệt Yêu Cầu Chi Nhánh'
+    : 'Yêu Cầu Chờ Duyệt';
+
   return (
-    <div className="space-y-5 font-sans text-slate-100 max-w-5xl mx-auto">
-      {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-        <div>
-          <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-rose-400 mb-1">
-            <ShieldCheck className="w-4 h-4" />
-            <span>Kiểm Soát Phê Duyệt</span>
-          </div>
-          <h1 className="text-xl font-black text-white">
-            {canReview
-              ? isSuperAdmin && levelView === 'EXECUTIVE'
-                ? 'Phê Duyệt Cấp Trụ Sở (HQ)'
-                : isSuperAdmin
-                  ? 'Phê Duyệt Yêu Cầu Toàn Chuỗi'
-                  : 'Phê Duyệt Yêu Cầu Chi Nhánh'
-              : 'Yêu Cầu Chờ Duyệt'}
-          </h1>
-          <p className="text-xs text-slate-400 mt-0.5">
-            {canReview
-              ? isSuperAdmin && levelView === 'EXECUTIVE'
-                ? 'Danh sách các yêu cầu đã chuyển lên HQ cần Admin phê duyệt.'
-                : isSuperAdmin
-                  ? 'Theo dõi và xử lý mọi yêu cầu phê duyệt trong hệ thống.'
-                  : 'Xác nhận duyệt hoàn tiền lớn, phiếu chi vượt ngưỡng và hủy hóa đơn tại quầy.'
-              : 'Theo dõi trạng thái các yêu cầu vượt ngưỡng bạn đã gửi lên Quản lý chi nhánh.'}
-          </p>
-        </div>
+    <div className="space-y-5">
+      <PageHeader
+        theme="dark"
+        title={pageTitle}
+        badge="Dual-Control"
+        badgeVariant="warning"
+        subtitle={
+          canReview
+            ? isSuperAdmin && levelView === 'EXECUTIVE'
+              ? 'Danh sách các yêu cầu đã chuyển lên HQ cần Admin phê duyệt.'
+              : isSuperAdmin
+              ? 'Theo dõi và xử lý mọi yêu cầu phê duyệt trong hệ thống.'
+              : 'Xác nhận duyệt hoàn tiền lớn, phiếu chi vượt ngưỡng và hủy hóa đơn tại quầy.'
+            : 'Theo dõi trạng thái các yêu cầu vượt ngưỡng bạn đã gửi lên Quản lý chi nhánh.'
+        }
+        actions={
+          <Button
+            theme="dark"
+            variant="secondary"
+            size="md"
+            icon={RefreshCw}
+            disabled={loading}
+            onClick={() => setRefreshTick((t) => t + 1)}
+          >
+            Làm mới
+          </Button>
+        }
+      />
 
-        <button
-          type="button"
-          onClick={() => setRefreshTick((t) => t + 1)}
-          disabled={loading}
-          className="self-start sm:self-auto px-3.5 py-2 bg-slate-900 hover:bg-slate-800 border border-slate-800 rounded-xl text-xs font-semibold text-slate-200 inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
-        >
-          <RefreshCw className={`w-3.5 h-3.5 text-cyan-400 ${loading ? 'animate-spin' : ''}`} />
-          <span>Làm mới</span>
-        </button>
-      </div>
+      <Toast toast={toast} onClose={() => setToast(null)} />
 
-      {toast && (
-        <div
-          className={`p-3 rounded-2xl border text-xs font-semibold flex items-center gap-2 ${
-            toast.type === 'success'
-              ? 'bg-emerald-950/80 border-emerald-500/40 text-emerald-300'
-              : 'bg-rose-950/80 border-rose-500/40 text-rose-300'
-          }`}
-        >
-          {toast.type === 'success' ? (
-            <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
-          ) : (
-            <AlertTriangle className="w-4 h-4 text-rose-400 shrink-0" />
-          )}
-          <span>{toast.message}</span>
-        </div>
-      )}
-
-      {/* Level Switcher for Branch Manager */}
+      {/* Level Switcher */}
       {isBranchManager && (
-        <div className="inline-flex bg-slate-900 border border-slate-800 rounded-2xl p-1 gap-1 text-xs font-bold">
+        <div className="inline-flex bg-slate-900 border border-slate-800 rounded-xl p-1 gap-1 text-xs font-bold">
           <button
             type="button"
             onClick={() => {
               setLevelView('BRANCH_MANAGER');
               setCurrentPage(1);
             }}
-            className={`px-3.5 py-1.5 rounded-xl cursor-pointer transition-all ${
-              levelView === 'BRANCH_MANAGER' ? 'bg-rose-600 text-white shadow' : 'text-slate-400 hover:text-white'
+            className={`h-9 px-3.5 rounded-lg cursor-pointer transition-all whitespace-nowrap ${
+              levelView === 'BRANCH_MANAGER' ? 'bg-blue-600 text-white shadow-sm' : 'text-slate-300 hover:text-white'
             }`}
           >
             Cần Chi nhánh duyệt
@@ -382,8 +380,8 @@ export const ManagerApprovalsPage = () => {
               setLevelView('EXECUTIVE');
               setCurrentPage(1);
             }}
-            className={`px-3.5 py-1.5 rounded-xl cursor-pointer transition-all ${
-              levelView === 'EXECUTIVE' ? 'bg-indigo-600 text-white shadow' : 'text-slate-400 hover:text-white'
+            className={`h-9 px-3.5 rounded-lg cursor-pointer transition-all whitespace-nowrap ${
+              levelView === 'EXECUTIVE' ? 'bg-blue-600 text-white shadow-sm' : 'text-slate-300 hover:text-white'
             }`}
           >
             Đã gửi lên HQ (Executive)
@@ -392,27 +390,41 @@ export const ManagerApprovalsPage = () => {
       )}
 
       {isSuperAdmin && (
-        <div className="inline-flex flex-wrap bg-slate-900 border border-slate-800 rounded-2xl p-1 gap-1 text-xs font-bold">
+        <div className="inline-flex flex-wrap bg-slate-900 border border-slate-800 rounded-xl p-1 gap-1 text-xs font-bold">
           <button
             type="button"
-            onClick={() => { setLevelView('EXECUTIVE'); setCurrentPage(1); }}
-            className={`px-3.5 py-1.5 rounded-xl cursor-pointer transition-all ${levelView === 'EXECUTIVE' ? 'bg-indigo-600 text-white shadow' : 'text-slate-400 hover:text-white'}`}
+            onClick={() => {
+              setLevelView('EXECUTIVE');
+              setCurrentPage(1);
+            }}
+            className={`h-9 px-3.5 rounded-lg cursor-pointer transition-all whitespace-nowrap ${
+              levelView === 'EXECUTIVE' ? 'bg-blue-600 text-white shadow-sm' : 'text-slate-300 hover:text-white'
+            }`}
           >
             Duyệt tối cao (HQ)
           </button>
           <button
             type="button"
-            onClick={() => { setLevelView('ALL'); setCurrentPage(1); }}
-            className={`px-3.5 py-1.5 rounded-xl cursor-pointer transition-all ${levelView === 'ALL' ? 'bg-blue-600 text-white shadow' : 'text-slate-400 hover:text-white'}`}
+            onClick={() => {
+              setLevelView('ALL');
+              setCurrentPage(1);
+            }}
+            className={`h-9 px-3.5 rounded-lg cursor-pointer transition-all whitespace-nowrap ${
+              levelView === 'ALL' ? 'bg-blue-600 text-white shadow-sm' : 'text-slate-300 hover:text-white'
+            }`}
           >
             Tất cả cấp duyệt
           </button>
         </div>
       )}
 
-      {/* Filters Row: Status Tabs + Type Filter + Search */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
-        <div className="grid grid-cols-5 sm:inline-flex bg-slate-900 border border-slate-800 rounded-2xl p-1 gap-1 w-full md:w-auto">
+      <FilterBar
+        theme="dark"
+        searchValue={searchInput}
+        onSearchChange={setSearchInput}
+        searchPlaceholder="Tìm mã APR, đơn/ca, người gửi..."
+      >
+        <div className="inline-flex flex-wrap rounded-xl border border-slate-800 bg-slate-950 p-1 gap-1">
           {[
             { id: 'PENDING', label: 'Chờ duyệt' },
             { id: 'APPROVED', label: 'Đã duyệt' },
@@ -427,8 +439,8 @@ export const ManagerApprovalsPage = () => {
                 setStatusFilter(tab.id);
                 setCurrentPage(1);
               }}
-              className={`px-3 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer ${
-                statusFilter === tab.id ? 'bg-blue-600 text-white shadow' : 'text-slate-400 hover:text-white'
+              className={`h-8 px-3 rounded-lg text-xs font-bold transition-all cursor-pointer whitespace-nowrap ${
+                statusFilter === tab.id ? 'bg-blue-600 text-white shadow-sm' : 'text-slate-300 hover:text-white'
               }`}
             >
               {tab.label}
@@ -436,50 +448,56 @@ export const ManagerApprovalsPage = () => {
           ))}
         </div>
 
-        <div className="flex flex-col sm:flex-row gap-2">
-          <select
+        <div className="w-56">
+          <Select
+            theme="dark"
+            aria-label="Lọc loại yêu cầu"
             value={typeFilter}
             onChange={(e) => {
               setTypeFilter(e.target.value);
               setCurrentPage(1);
             }}
-            className="px-3 py-2 bg-slate-900 border border-slate-800 rounded-xl text-xs text-slate-200 focus:outline-none focus:border-blue-500"
-          >
-            <option value="ALL">Tất cả loại yêu cầu</option>
-            <option value="HIGH_VALUE_RETURN">Hoàn tiền / Đổi trả lớn</option>
-            <option value="LARGE_CASH_OUT">Phiếu chi két lớn</option>
-            <option value="VOID_POS_ORDER">Hủy hóa đơn POS</option>
-            {(isSuperAdmin || levelView === 'EXECUTIVE') && (
-              <>
-                <option value="EXECUTIVE_EXPENSE">Chi phí OPEX (HQ)</option>
-                <option value="EXECUTIVE_HIGH_REFUND">Hoàn tiền tối cao (HQ)</option>
-              </>
-            )}
-          </select>
-
-          <div className="relative sm:w-60">
-            <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
-            <input
-              type="text"
-              value={searchInput}
-              onChange={(e) => setSearchInput(e.target.value)}
-              placeholder="Tìm mã APR, đơn/ca, người gửi..."
-              className="w-full pl-8 pr-3 py-2 bg-slate-900 border border-slate-800 rounded-xl text-xs text-slate-100 focus:outline-none focus:border-blue-500"
-            />
-          </div>
+            options={[
+              { value: 'ALL', label: 'Tất cả loại yêu cầu' },
+              { value: 'HIGH_VALUE_RETURN', label: 'Hoàn tiền / Đổi trả lớn' },
+              { value: 'LARGE_CASH_OUT', label: 'Phiếu chi két lớn' },
+              { value: 'VOID_POS_ORDER', label: 'Hủy hóa đơn POS' },
+              ...(isSuperAdmin || levelView === 'EXECUTIVE'
+                ? [
+                    { value: 'EXECUTIVE_EXPENSE', label: 'Chi phí OPEX (HQ)' },
+                    { value: 'EXECUTIVE_HIGH_REFUND', label: 'Hoàn tiền tối cao (HQ)' }
+                  ]
+                : [])
+            ]}
+          />
         </div>
-      </div>
+      </FilterBar>
 
-      {/* Mobile-First Cards List */}
-      <div className="space-y-3">
-        {visibleRequests.length === 0 ? (
-          <div className="bg-slate-900 border border-slate-800 rounded-2xl p-10 text-center text-xs text-slate-500">
-            {loading ? 'Đang tải danh sách yêu cầu...' : 'Không có yêu cầu phê duyệt nào trong mục này.'}
+      {/* Cards List */}
+      <div className="space-y-3.5">
+        {loading ? (
+          Array.from({ length: 3 }).map((_, idx) => (
+            <div key={idx} className="rounded-2xl border border-slate-800 bg-slate-900/90 p-5 space-y-3">
+              <div className="flex justify-between">
+                <Skeleton theme="dark" className="h-5 w-48" />
+                <Skeleton theme="dark" className="h-6 w-24 rounded-full" />
+              </div>
+              <Skeleton theme="dark" className="h-14 w-full rounded-xl" />
+              <Skeleton theme="dark" className="h-4 w-2/3" />
+            </div>
+          ))
+        ) : visibleRequests.length === 0 ? (
+          <div className="bg-slate-900/95 border border-slate-800 rounded-2xl">
+            <EmptyState
+              theme="dark"
+              icon={ShieldCheck}
+              title="Không có yêu cầu phê duyệt"
+              description="Chưa có yêu cầu vượt ngưỡng nào khớp với bộ lọc hiện tại."
+            />
           </div>
         ) : (
           visibleRequests.map((reqItem) => {
             const typeMeta = TYPE_META[reqItem.type] || TYPE_META.VOID_POS_ORDER;
-            const statusMeta = STATUS_META[reqItem.status] || STATUS_META.PENDING;
             const TypeIcon = typeMeta.icon;
             const isBusy = actionId === reqItem._id;
             const canApproveThis =
@@ -493,51 +511,50 @@ export const ManagerApprovalsPage = () => {
             return (
               <div
                 key={reqItem._id}
-                className="bg-slate-900 border border-slate-800 rounded-2xl p-4 sm:p-5 space-y-3 shadow-lg"
+                className="bg-slate-900/95 border border-slate-800 rounded-2xl p-5 space-y-3.5"
               >
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="flex items-center gap-2 flex-wrap">
-                    <span className="font-mono text-xs font-black text-cyan-400">
+                    <span className="font-mono text-sm font-extrabold text-blue-300">
                       {reqItem.requestCode}
                     </span>
-                    <span className={`px-2.5 py-0.5 rounded-full text-[11px] font-bold border inline-flex items-center gap-1 ${typeMeta.badgeClass}`}>
-                      <TypeIcon className="w-3 h-3" />
+                    <Badge theme="dark" variant={typeMeta.tone} size="sm" icon={TypeIcon}>
                       {typeMeta.label}
-                    </span>
+                    </Badge>
                     {reqItem.approvalLevel === 'EXECUTIVE' && (
-                      <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-indigo-950/70 text-indigo-300 border border-indigo-500/30">
+                      <Badge theme="dark" variant="purple" size="sm">
                         Cấp HQ (Super Admin)
-                      </span>
+                      </Badge>
                     )}
                   </div>
 
-                  <span className={`px-2.5 py-0.5 rounded-full text-[11px] font-bold border ${statusMeta.cls}`}>
-                    {statusMeta.label}
-                  </span>
+                  <StatusBadge domain="approval" status={reqItem.status} theme="dark" />
                 </div>
 
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 bg-slate-950/70 border border-slate-800/80 rounded-xl p-3">
-                  <div className="space-y-0.5 text-xs">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-slate-950/70 border border-slate-800/80 rounded-xl p-3.5">
+                  <div className="space-y-1 text-xs">
                     <p className="text-slate-400">
                       Chứng từ mục tiêu:{' '}
                       <strong className="font-mono text-white">{reqItem.targetCode}</strong>
                       {reqItem.branchId?.name && (
-                        <span className="ml-2 text-[11px] text-slate-400">({reqItem.branchId.name})</span>
+                        <span className="ml-2 text-xs text-slate-400">({reqItem.branchId.name})</span>
                       )}
                     </p>
-                    <p className="text-slate-400 flex items-center gap-1.5 flex-wrap">
-                      <User className="w-3.5 h-3.5 text-blue-400" />
-                      <span>Người gửi: {reqItem.requestedBy?.fullName || 'Thu ngân'}</span>
+                    <p className="text-slate-400 flex items-center gap-2 flex-wrap">
+                      <span className="inline-flex items-center gap-1">
+                        <User className="w-3.5 h-3.5 text-blue-400" />
+                        <span>Người gửi: {reqItem.requestedBy?.fullName || 'Thu ngân'}</span>
+                      </span>
                       <span className="text-slate-600">•</span>
-                      <Clock className="w-3 h-3 text-slate-500" />
-                      <span className="font-mono text-[11px]">
+                      <span className="inline-flex items-center gap-1 font-mono tabular-nums">
+                        <Clock className="w-3.5 h-3.5 text-slate-400" />
                         {reqItem.createdAt ? new Date(reqItem.createdAt).toLocaleString('vi-VN') : ''}
                       </span>
                     </p>
                   </div>
-                  <div className="sm:text-right">
-                    <span className="text-[10px] uppercase text-slate-500 block font-semibold">Giá trị tác động</span>
-                    <span className="text-lg font-black font-mono text-rose-400">
+                  <div className="sm:text-right shrink-0">
+                    <span className="text-xs uppercase text-slate-400 block font-semibold">Giá trị tác động</span>
+                    <span className="text-lg font-extrabold font-mono tabular-nums text-rose-400">
                       {formatVND(reqItem.estimatedAmount)}
                     </span>
                   </div>
@@ -545,7 +562,7 @@ export const ManagerApprovalsPage = () => {
 
                 {renderPayloadDetails(reqItem)}
 
-                <div className="text-xs text-slate-200">
+                <div className="text-xs text-slate-200 leading-relaxed">
                   <span className="text-slate-400 font-semibold">Lý do gửi: </span>
                   <span>{reqItem.reason}</span>
                 </div>
@@ -553,7 +570,7 @@ export const ManagerApprovalsPage = () => {
                 {renderExecutionResult(reqItem)}
 
                 {reqItem.status !== 'PENDING' && (
-                  <div className="text-[11px] text-slate-400 bg-slate-950/50 rounded-xl px-3 py-2 border border-slate-800/60">
+                  <div className="text-xs text-slate-400 bg-slate-950/50 rounded-xl px-3.5 py-2.5 border border-slate-800/60">
                     {reqItem.status === 'CANCELLED' ? 'Người hủy: ' : 'Người duyệt: '}
                     <strong className="text-slate-200">{reqItem.reviewedBy?.fullName || 'Quản lý'}</strong>
                     {reqItem.reviewNote ? ` • Ghi chú: "${reqItem.reviewNote}"` : ''}
@@ -561,45 +578,49 @@ export const ManagerApprovalsPage = () => {
                 )}
 
                 {(canApproveThis || canCancelThis) && (
-                  <div className="flex flex-wrap items-center justify-end gap-2.5 pt-2 border-t border-slate-800">
+                  <div className="flex flex-wrap items-center justify-end gap-2.5 pt-3 border-t border-slate-800">
                     {canCancelThis && (
-                      <button
-                        type="button"
+                      <Button
+                        theme="dark"
+                        variant="secondary"
+                        size="sm"
+                        icon={Ban}
                         disabled={isBusy}
                         onClick={() => handleCancelRequest(reqItem)}
-                        className="py-2 px-3.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-300 text-xs font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50"
                       >
-                        <Ban className="w-3.5 h-3.5 text-rose-400" />
-                        <span>Hủy yêu cầu</span>
-                      </button>
+                        Hủy yêu cầu
+                      </Button>
                     )}
 
                     {canApproveThis && (
                       <>
-                        <button
-                          type="button"
+                        <Button
+                          theme="dark"
+                          variant="danger"
+                          size="sm"
+                          icon={XCircle}
                           disabled={isBusy}
                           onClick={() => {
                             setRejectTarget(reqItem);
                             setReviewNote('');
                           }}
-                          className="py-2 px-4 rounded-xl bg-rose-500/15 hover:bg-rose-500/25 border border-rose-500/40 text-rose-300 text-xs font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50"
                         >
-                          <XCircle className="w-4 h-4" />
-                          <span>Từ chối</span>
-                        </button>
-                        <button
-                          type="button"
+                          Từ chối
+                        </Button>
+                        <Button
+                          theme="dark"
+                          variant="success"
+                          size="sm"
+                          icon={CheckCircle2}
+                          isLoading={isBusy}
                           disabled={isBusy}
                           onClick={() => {
                             setApproveTarget(reqItem);
                             setApproveNote('Quản lý chi nhánh đã phê duyệt');
                           }}
-                          className="py-2 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold inline-flex items-center justify-center gap-1.5 shadow-lg shadow-emerald-600/25 cursor-pointer disabled:opacity-50"
                         >
-                          <CheckCircle2 className="w-4 h-4" />
-                          <span>{isBusy ? 'Đang xử lý...' : 'Duyệt & Thực thi'}</span>
-                        </button>
+                          {isBusy ? 'Đang xử lý...' : 'Duyệt & Thực thi'}
+                        </Button>
                       </>
                     )}
                   </div>
@@ -628,107 +649,83 @@ export const ManagerApprovalsPage = () => {
       )}
 
       {/* Approve Confirmation Modal */}
-      {approveTarget && (
-        <div
-          onMouseDown={(e) => {
-            if (e.target === e.currentTarget) setApproveTarget(null);
-          }}
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-sm"
-        >
-          <div className="bg-slate-900 border border-slate-700 rounded-2xl max-w-md w-full p-5 space-y-4">
-            <h3 className="text-sm font-bold text-white flex items-center gap-2">
-              <CheckCircle2 className="w-4 h-4 text-emerald-400" />
-              Xác nhận Duyệt &amp; Thực thi {approveTarget.requestCode}
-            </h3>
-
-            <div className="p-3 rounded-xl bg-slate-950 border border-slate-800 text-xs space-y-1">
+      <Modal
+        isOpen={Boolean(approveTarget)}
+        onClose={() => setApproveTarget(null)}
+        title={approveTarget ? `Xác nhận Duyệt & Thực thi ${approveTarget.requestCode}` : 'Xác nhận phê duyệt'}
+        size="sm"
+        theme="dark"
+      >
+        {approveTarget && (
+          <form onSubmit={handleConfirmApprove} className="space-y-4">
+            <div className="p-3.5 rounded-xl bg-slate-950 border border-slate-800 text-xs space-y-1.5">
               <p className="text-slate-300">
                 Chứng từ: <strong className="font-mono text-white">{approveTarget.targetCode}</strong>
               </p>
               <p className="text-slate-300">
                 Giá trị tác động:{' '}
-                <strong className="font-mono text-rose-400">{formatVND(approveTarget.estimatedAmount)}</strong>
+                <strong className="font-mono tabular-nums text-rose-400">
+                  {formatVND(approveTarget.estimatedAmount)}
+                </strong>
               </p>
               <p className="text-slate-400 italic">Lý do: {approveTarget.reason}</p>
             </div>
 
-            <form onSubmit={handleConfirmApprove} className="space-y-3">
-              <div>
-                <label className="text-xs text-slate-400 block mb-1">Ghi chú phê duyệt (tùy chọn):</label>
-                <input
-                  type="text"
-                  value={approveNote}
-                  onChange={(e) => setApproveNote(e.target.value)}
-                  placeholder="VD: Đã kiểm tra chứng từ & đồng ý chi..."
-                  className="w-full px-3 py-2 bg-slate-950 border border-slate-700 rounded-xl text-xs text-slate-100 focus:outline-none focus:border-emerald-500"
-                />
-              </div>
-              <div className="flex justify-end gap-2">
-                <button
-                  type="button"
-                  onClick={() => setApproveTarget(null)}
-                  className="px-3.5 py-2 rounded-xl bg-slate-800 text-slate-300 text-xs font-semibold cursor-pointer"
-                >
-                  Đóng
-                </button>
-                <button
-                  type="submit"
-                  disabled={Boolean(actionId)}
-                  className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold cursor-pointer disabled:opacity-50"
-                >
-                  {actionId ? 'Đang thực thi...' : 'Xác nhận Duyệt & Thực thi'}
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
+            <label className="block text-xs font-semibold text-slate-300">
+              <span>Ghi chú phê duyệt (tùy chọn):</span>
+              <input
+                type="text"
+                value={approveNote}
+                onChange={(e) => setApproveNote(e.target.value)}
+                placeholder="VD: Đã kiểm tra chứng từ & đồng ý chi..."
+                className="mt-1.5 w-full h-10 px-3.5 bg-slate-950/80 border border-slate-700 rounded-xl text-sm text-slate-100 focus:outline-none focus:border-emerald-500"
+              />
+            </label>
+
+            <div className="flex justify-end gap-2.5 pt-2">
+              <Button theme="dark" variant="secondary" size="md" onClick={() => setApproveTarget(null)}>
+                Đóng
+              </Button>
+              <Button type="submit" theme="dark" variant="success" size="md" isLoading={Boolean(actionId)}>
+                {actionId ? 'Đang thực thi...' : 'Xác nhận Duyệt & Thực thi'}
+              </Button>
+            </div>
+          </form>
+        )}
+      </Modal>
 
       {/* Reject Reason Modal */}
-      {rejectTarget && (
-        <div
-          onMouseDown={(e) => {
-            if (e.target === e.currentTarget) setRejectTarget(null);
-          }}
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-sm"
-        >
-          <div className="bg-slate-900 border border-slate-700 rounded-2xl max-w-md w-full p-5 space-y-4">
-            <h3 className="text-sm font-bold text-white flex items-center gap-2">
-              <XCircle className="w-4 h-4 text-rose-400" />
-              Từ chối yêu cầu {rejectTarget.requestCode}
-            </h3>
-            <form onSubmit={handleConfirmReject} className="space-y-3">
-              <div>
-                <label className="text-xs text-slate-400 block mb-1">Lý do từ chối gửi lại cho thu ngân:</label>
-                <textarea
-                  rows={3}
-                  value={reviewNote}
-                  onChange={(e) => setReviewNote(e.target.value)}
-                  placeholder="VD: Chưa đủ chứng từ / Cần kiểm tra lại Serial..."
-                  className="w-full px-3 py-2 bg-slate-950 border border-slate-700 rounded-xl text-xs text-slate-100 focus:outline-none focus:border-rose-500"
-                  required
-                />
-              </div>
-              <div className="flex justify-end gap-2">
-                <button
-                  type="button"
-                  onClick={() => setRejectTarget(null)}
-                  className="px-3.5 py-2 rounded-xl bg-slate-800 text-slate-300 text-xs font-semibold cursor-pointer"
-                >
-                  Đóng
-                </button>
-                <button
-                  type="submit"
-                  disabled={Boolean(actionId)}
-                  className="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs font-bold cursor-pointer disabled:opacity-50"
-                >
-                  Xác nhận Từ chối
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
+      <Modal
+        isOpen={Boolean(rejectTarget)}
+        onClose={() => setRejectTarget(null)}
+        title={rejectTarget ? `Từ chối yêu cầu ${rejectTarget.requestCode}` : 'Từ chối yêu cầu'}
+        size="sm"
+        theme="dark"
+      >
+        {rejectTarget && (
+          <form onSubmit={handleConfirmReject} className="space-y-4">
+            <label className="block text-xs font-semibold text-slate-300">
+              <span>Lý do từ chối gửi lại cho thu ngân:</span>
+              <textarea
+                rows={3}
+                value={reviewNote}
+                onChange={(e) => setReviewNote(e.target.value)}
+                placeholder="VD: Chưa đủ chứng từ / Cần kiểm tra lại Serial..."
+                className="mt-1.5 w-full px-3.5 py-2.5 bg-slate-950/80 border border-slate-700 rounded-xl text-sm text-slate-100 focus:outline-none focus:border-rose-500"
+                required
+              />
+            </label>
+            <div className="flex justify-end gap-2.5 pt-2">
+              <Button theme="dark" variant="secondary" size="md" onClick={() => setRejectTarget(null)}>
+                Đóng
+              </Button>
+              <Button type="submit" theme="dark" variant="danger" size="md" isLoading={Boolean(actionId)}>
+                Xác nhận Từ chối
+              </Button>
+            </div>
+          </form>
+        )}
+      </Modal>
     </div>
   );
 };

@@ -1,30 +1,59 @@
 import { formatVND as formatPrice } from '../../../utils/formatters.js';
 import { useMemo } from 'react';
-import { Package, Hash, AlertTriangle, Info, Layers } from 'lucide-react';
+import { Package, Hash, AlertTriangle, Info, Layers, TicketPercent } from 'lucide-react';
+import { formatShortDiscount, matchesOfferProduct } from '../utils/posOfferEvaluator.js';
 
-export const PosProductCatalog = ({ products = [], onSelectProduct, onViewSpec, loading = false }) => {
+export const PosProductCatalog = ({
+  products = [],
+  posOffers = [],
+  onSelectProduct,
+  onViewSpec,
+  onOpenPromotions,
+  loading = false
+}) => {
 
   // Gom nhóm các SKU cùng một sản phẩm thành 1 thẻ sản phẩm chung
   const groupedProducts = useMemo(() => {
+    const autoOffers = (posOffers || []).filter((o) => o.trigger === 'AUTOMATIC');
+    const findOfferForVariant = (variant) =>
+      autoOffers.find((o) =>
+        matchesOfferProduct(o, {
+          skuId: variant.skuId || variant.productSkuId,
+          categoryId: variant.categoryId
+        })
+      ) || null;
+
     const map = new Map();
     products.forEach((item) => {
       const prodKey = String(item._id || item.productId || item.skuId || item.sku);
+      const p = Number(item.price || 0);
+      const orig = Number(item.originalPrice || p);
+      const disc = Number(item.discountPercentage || (orig > p && orig > 0 ? Math.round(((orig - p) / orig) * 100) : 0));
+      const matched = findOfferForVariant(item);
+
       if (!map.has(prodKey)) {
         map.set(prodKey, {
           ...item,
           _id: prodKey,
           variants: [item],
           totalStock: Math.max(0, Number(item.stock || 0)),
-          minPrice: Number(item.price || 0),
-          maxPrice: Number(item.price || 0)
+          minPrice: p,
+          maxPrice: p,
+          minOriginalPrice: orig,
+          maxOriginalPrice: orig,
+          maxDiscountPercent: disc,
+          matchedAutoOffer: matched
         });
       } else {
         const group = map.get(prodKey);
         group.variants.push(item);
         group.totalStock += Math.max(0, Number(item.stock || 0));
-        const p = Number(item.price || 0);
         if (p < group.minPrice) group.minPrice = p;
         if (p > group.maxPrice) group.maxPrice = p;
+        if (orig < group.minOriginalPrice) group.minOriginalPrice = orig;
+        if (orig > group.maxOriginalPrice) group.maxOriginalPrice = orig;
+        if (disc > group.maxDiscountPercent) group.maxDiscountPercent = disc;
+        if (!group.matchedAutoOffer && matched) group.matchedAutoOffer = matched;
         if (!group.image && item.image) group.image = item.image;
       }
     });
@@ -32,11 +61,11 @@ export const PosProductCatalog = ({ products = [], onSelectProduct, onViewSpec, 
       ...g,
       stock: g.totalStock
     }));
-  }, [products]);
+  }, [products, posOffers]);
 
   if (loading) {
     return (
-      <div className="p-4 grid grid-cols-1 @min-[640px]:grid-cols-2 @min-[960px]:grid-cols-3 gap-3 overflow-y-auto max-h-[calc(100vh-280px)]">
+      <div className="p-4 grid grid-cols-1 @min-[640px]:grid-cols-2 @min-[960px]:grid-cols-3 gap-3 overflow-y-auto scrollbar-thin max-h-[calc(100vh-280px)]">
         {[1, 2, 3, 4, 5, 6].map((i) => (
           <div key={i} className="bg-slate-900 border border-slate-800 rounded-xl p-3 animate-pulse h-44"></div>
         ))}
@@ -55,7 +84,7 @@ export const PosProductCatalog = ({ products = [], onSelectProduct, onViewSpec, 
   }
 
   return (
-    <div className="p-3 grid grid-cols-1 @min-[640px]:grid-cols-2 @min-[960px]:grid-cols-3 gap-3 overflow-y-auto max-h-[calc(100vh-270px)] pr-1">
+    <div className="p-3 grid grid-cols-1 @min-[640px]:grid-cols-2 @min-[960px]:grid-cols-3 gap-3">
       {groupedProducts.map((product) => {
         const isOutOfStock = product.totalStock <= 0;
         const isLowStock = product.totalStock > 0 && product.totalStock <= 5;
@@ -68,33 +97,33 @@ export const PosProductCatalog = ({ products = [], onSelectProduct, onViewSpec, 
             className={`group bg-slate-900 border rounded-xl p-3 flex flex-col justify-between transition-all select-none relative ${
               isOutOfStock
                 ? 'opacity-50 border-slate-800 cursor-not-allowed'
-                : 'border-slate-800 hover:border-blue-500/80 hover:bg-slate-850 hover:shadow-lg hover:shadow-blue-500/5 cursor-pointer active:scale-[0.98]'
+                : 'border-slate-800 hover:border-blue-500/80 hover:bg-slate-800/70 hover:shadow-lg hover:shadow-blue-500/5 cursor-pointer active:scale-[0.98]'
             }`}
           >
             {/* Top info: Badge Serial, Tổng tồn kho & Nút Spec Sheet */}
             <div className="flex items-center justify-between gap-1 mb-2.5">
-              <div className="flex items-center gap-1">
+              <div className="flex items-center gap-1 min-w-0">
                 {product.hasSerial ? (
-                  <span className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-cyan-500/10 text-cyan-400 border border-cyan-500/20 flex items-center gap-1">
-                    <Hash className="w-2.5 h-2.5" />
+                  <span className="px-1.5 py-0.5 rounded text-[11px] font-bold whitespace-nowrap bg-cyan-500/10 text-cyan-400 border border-cyan-500/20 flex items-center gap-1">
+                    <Hash className="w-2.5 h-2.5 shrink-0" />
                     SERIAL
                   </span>
                 ) : (
-                  <span className="px-1.5 py-0.5 rounded text-[10px] font-medium bg-slate-800 text-slate-400">
+                  <span className="px-1.5 py-0.5 rounded text-[11px] font-medium whitespace-nowrap bg-slate-800 text-slate-300">
                     SỐ LƯỢNG
                   </span>
                 )}
                 {variantCount > 1 && (
-                  <span className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-blue-500/15 text-blue-300 border border-blue-500/30 flex items-center gap-0.5">
-                    <Layers className="w-2.5 h-2.5" />
+                  <span className="px-1.5 py-0.5 rounded text-[11px] font-bold whitespace-nowrap tabular-nums bg-blue-500/15 text-blue-300 border border-blue-500/30 flex items-center gap-0.5">
+                    <Layers className="w-2.5 h-2.5 shrink-0" />
                     {variantCount} SKU
                   </span>
                 )}
               </div>
 
-              <div className="flex items-center gap-1">
+              <div className="flex items-center gap-1 shrink-0">
                 <span
-                  className={`text-[11px] font-bold px-1.5 py-0.5 rounded ${
+                  className={`text-xs font-bold px-1.5 py-0.5 rounded whitespace-nowrap tabular-nums ${
                     isOutOfStock
                       ? 'bg-rose-500/20 text-rose-400'
                       : isLowStock
@@ -102,7 +131,7 @@ export const PosProductCatalog = ({ products = [], onSelectProduct, onViewSpec, 
                         : 'bg-emerald-500/20 text-emerald-400'
                   }`}
                 >
-                  {isLowStock && <AlertTriangle className="w-2.5 h-2.5" />}
+                  {isLowStock && <AlertTriangle className="w-3 h-3 shrink-0" />}
                   Tổng kho: {product.totalStock}
                 </span>
 
@@ -114,9 +143,10 @@ export const PosProductCatalog = ({ products = [], onSelectProduct, onViewSpec, 
                       onViewSpec(product);
                     }}
                     title="Xem nhanh thông số & tồn kho từng biến thể"
+                    aria-label="Xem thông số sản phẩm"
                     className="p-1 rounded-md bg-slate-800 hover:bg-blue-600 text-slate-400 hover:text-white transition-colors cursor-pointer"
                   >
-                    <Info className="w-3 h-3" />
+                    <Info className="w-3.5 h-3.5" />
                   </button>
                 )}
               </div>
@@ -140,7 +170,7 @@ export const PosProductCatalog = ({ products = [], onSelectProduct, onViewSpec, 
                 <h4 title={product.baseName || product.name} className="font-semibold text-xs text-slate-200 truncate leading-snug group-hover:text-blue-400 transition-colors">
                   {product.baseName || product.name}
                 </h4>
-                <p className="text-[11px] font-mono text-slate-400 truncate mt-0.5">
+                <p className="text-xs font-mono text-slate-400 truncate mt-0.5 tabular-nums">
                   {variantCount > 1
                     ? `${variantCount} biến thể${product.brand ? ` • ${product.brand}` : ''}`
                     : `${product.sku}${product.unit ? ` • ${product.unit}` : ''}`}
@@ -148,14 +178,50 @@ export const PosProductCatalog = ({ products = [], onSelectProduct, onViewSpec, 
               </div>
             </div>
 
+            {/* CTKM tự động (nếu có) */}
+            {product.matchedAutoOffer && (
+              <div className="mb-2">
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    onOpenPromotions?.();
+                  }}
+                  title={product.matchedAutoOffer.name}
+                  className="inline-flex items-center gap-1 max-w-full px-1.5 py-0.5 rounded bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/30 text-[11px] font-semibold text-emerald-300 whitespace-nowrap truncate cursor-pointer transition-colors"
+                >
+                  <TicketPercent className="w-3 h-3 shrink-0" />
+                  <span className="truncate">
+                    CTKM {formatShortDiscount(product.matchedAutoOffer)}
+                  </span>
+                </button>
+              </div>
+            )}
+
             {/* Price */}
-            <div className="pt-2 border-t border-slate-800/80 flex items-center justify-between gap-2">
-              <span className="text-xs font-bold text-blue-400 font-mono truncate">
-                {product.minPrice === product.maxPrice
-                  ? formatPrice(product.minPrice)
-                  : `${formatPrice(product.minPrice)} – ${formatPrice(product.maxPrice)}`}
-              </span>
-              <span className="text-[10px] text-slate-400 group-hover:text-slate-200 font-medium shrink-0">
+            <div className="pt-2 border-t border-slate-800/80 flex items-end justify-between gap-2">
+              <div className="min-w-0">
+                <span className="text-[13px] font-bold text-blue-400 font-mono tabular-nums truncate block">
+                  {product.minPrice === product.maxPrice
+                    ? formatPrice(product.minPrice)
+                    : `${formatPrice(product.minPrice)} – ${formatPrice(product.maxPrice)}`}
+                </span>
+                {product.maxDiscountPercent > 0 &&
+                  (product.minOriginalPrice > product.minPrice ||
+                    product.maxOriginalPrice > product.maxPrice) && (
+                    <div className="flex items-center gap-1.5 mt-0.5 min-w-0">
+                      <span className="text-xs text-slate-400 font-mono tabular-nums line-through decoration-slate-500/60 truncate">
+                        {product.minOriginalPrice === product.maxOriginalPrice
+                          ? formatPrice(product.minOriginalPrice)
+                          : `${formatPrice(product.minOriginalPrice)} – ${formatPrice(product.maxOriginalPrice)}`}
+                      </span>
+                      <span className="px-1.5 py-0.5 rounded bg-rose-500/20 border border-rose-500/35 text-rose-300 text-[11px] font-bold leading-none tabular-nums whitespace-nowrap shrink-0">
+                        -{product.maxDiscountPercent}%
+                      </span>
+                    </div>
+                  )}
+              </div>
+              <span className="text-xs text-slate-400 group-hover:text-slate-200 font-medium shrink-0 whitespace-nowrap">
                 {variantCount > 1 ? '+ Chọn SKU' : '+ Chọn'}
               </span>
             </div>

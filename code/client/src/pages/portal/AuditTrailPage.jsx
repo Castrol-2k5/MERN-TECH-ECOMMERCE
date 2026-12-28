@@ -23,7 +23,14 @@ import {
 } from 'lucide-react';
 import auditLogService from '../../features/audit/services/auditLogService.js';
 import branchService from '../../features/branches/services/branchService.js';
-import DataTablePagination from '../../components/common/DataTablePagination.jsx';
+import {
+  Badge,
+  Button,
+  DataTablePagination,
+  EmptyState,
+  KpiCard,
+  PageHeader
+} from '../../components/common/index.js';
 
 function ChangeTable({ before, after, diff }) {
   const rows = changeRows(before, after, diff);
@@ -310,138 +317,107 @@ export const AuditTrailPage = () => {
   const getSeverityBadge = (sev) => {
     if (sev === 'CRITICAL') {
       return (
-        <span className="px-2 py-0.5 rounded-full whitespace-nowrap text-[10px] font-bold bg-rose-500/20 text-rose-400 border border-rose-500/30 flex items-center gap-1 w-fit">
-          <AlertOctagon className="w-3 h-3" />
+        <Badge variant="danger" theme="dark" size="sm" dot={false}>
+          <AlertOctagon className="w-3 h-3 shrink-0" />
           <span>Nghiêm trọng</span>
-        </span>
+        </Badge>
       );
     }
     if (sev === 'WARNING') {
       return (
-        <span className="px-2 py-0.5 rounded-full whitespace-nowrap text-[10px] font-bold bg-amber-500/20 text-amber-300 border border-amber-500/30 flex items-center gap-1 w-fit">
-          <AlertTriangle className="w-3 h-3" />
+        <Badge variant="warning" theme="dark" size="sm" dot={false}>
+          <AlertTriangle className="w-3 h-3 shrink-0" />
           <span>Cảnh báo</span>
-        </span>
+        </Badge>
       );
     }
     return (
-      <span className="px-2 py-0.5 rounded-full whitespace-nowrap text-[10px] font-bold bg-blue-500/20 text-blue-300 border border-blue-500/30 flex items-center gap-1 w-fit">
-        <CheckCircle2 className="w-3 h-3" />
+      <Badge variant="info" theme="dark" size="sm" dot={false}>
+        <CheckCircle2 className="w-3 h-3 shrink-0" />
         <span>Thông thường</span>
-      </span>
+      </Badge>
     );
   };
 
   return (
-    <div className="space-y-5 select-none font-sans text-slate-100">
+    <div className="space-y-5 font-sans text-slate-100">
       {/* Top Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div>
-          <div className="flex items-center gap-2 text-xs font-semibold text-rose-400 uppercase tracking-wider mb-1">
-            <ShieldAlert className="w-4 h-4 text-rose-400" />
-            <span>An Ninh &amp; Giám Sát Tuân Thủ</span>
-          </div>
-          <h1 className="text-xl font-black text-slate-100 tracking-tight">
-            Nhật Ký Hệ Thống &amp; Kiểm Toán
-          </h1>
-          <p className="text-xs text-slate-400 mt-0.5">
-            Tra cứu lịch sử các thao tác nhạy cảm về tiền mặt, điều chỉnh kho, chuyển hàng và phân quyền trên toàn chuỗi
-          </p>
-        </div>
+      <PageHeader
+        title="Nhật Ký Hệ Thống & Kiểm Toán"
+        subtitle="Tra cứu lịch sử các thao tác nhạy cảm về tiền mặt, điều chỉnh kho, chuyển hàng và phân quyền trên toàn chuỗi."
+        badge="An Ninh & Giám Sát Tuân Thủ"
+        badgeVariant="danger"
+        actions={
+          <>
+            <Button
+              type="button"
+              variant="secondary"
+              theme="dark"
+              size="sm"
+              leftIcon={RefreshCw}
+              loading={loading}
+              disabled={loading || exporting}
+              onClick={() => {
+                fetchStats();
+                fetchLogs();
+              }}
+            >
+              Làm mới
+            </Button>
 
-        {/* Action buttons */}
-        <div className="flex items-center gap-2">
-          <button
-            type="button"
-            onClick={() => {
-              fetchStats();
-              fetchLogs();
-            }}
-            disabled={loading || exporting}
-            className="px-3 py-2 bg-slate-900 hover:bg-slate-800 border border-slate-800 rounded-xl text-xs font-semibold text-slate-300 flex items-center gap-1.5 transition-colors cursor-pointer"
-          >
-            <RefreshCw className={`w-3.5 h-3.5 text-blue-400 ${loading ? 'animate-spin' : ''}`} />
-            <span>Làm mới</span>
-          </button>
+            <Button
+              type="button"
+              variant="danger"
+              theme="dark"
+              size="sm"
+              leftIcon={Download}
+              loading={exporting}
+              disabled={totalItems === 0 || loading || exporting}
+              onClick={handleExportCsv}
+            >
+              {exporting ? 'Đang xuất CSV…' : `Xuất CSV (${totalItems} bản ghi đang lọc)`}
+            </Button>
+          </>
+        }
+      />
 
-          <button
-            type="button"
-            onClick={handleExportCsv}
-            disabled={totalItems === 0 || loading || exporting}
-            className="px-3.5 py-2 bg-rose-600 hover:bg-rose-500 disabled:bg-slate-800 disabled:text-slate-500 text-white rounded-xl text-xs font-bold flex items-center gap-1.5 transition-all shadow-lg shadow-rose-600/20 cursor-pointer"
-          >
-            <Download className="w-3.5 h-3.5" />
-            <span>{exporting ? 'Đang xuất CSV…' : `Xuất CSV (${totalItems} bản ghi đang lọc)`}</span>
-          </button>
-        </div>
-      </div>
-
-      {/* 4 KPI Cards */}
+      {/* 5 KPI Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3.5">
-        <div className="p-4 rounded-2xl bg-slate-900 border border-blue-500/20 shadow-lg">
-          <div className="flex items-center justify-between mb-2">
-            <span className="text-[11px] font-bold text-slate-400 tracking-wider">HOẠT ĐỘNG HÔM NAY</span>
-            <div className="w-8 h-8 rounded-xl bg-blue-500/10 text-blue-400 flex items-center justify-center">
-              <FileText className="w-4 h-4" />
-            </div>
-          </div>
-          <div className="text-2xl font-black font-mono text-blue-400">
-            {stats.totalToday ?? 0}
-          </div>
-          <p className="text-[11px] text-slate-400 mt-1 truncate">Sự kiện nhạy cảm được ghi nhận</p>
-        </div>
-
-        <div className="p-4 rounded-2xl bg-slate-900 border border-rose-500/20 shadow-lg">
-          <div className="flex items-center justify-between mb-2">
-            <span className="text-[11px] font-bold text-slate-400 tracking-wider">CẢNH BÁO RỦI RO CAO</span>
-            <div className="w-8 h-8 rounded-xl bg-rose-500/10 text-rose-400 flex items-center justify-center">
-              <AlertOctagon className="w-4 h-4" />
-            </div>
-          </div>
-          <div className="text-2xl font-black font-mono text-rose-400">
-            {stats.criticalToday || 0}
-          </div>
-          <p className="text-[11px] text-slate-400 mt-1 truncate">Cần kiểm tra đối soát ngay lập tức</p>
-        </div>
-
-        <div className="p-4 rounded-2xl bg-slate-900 border border-rose-500/20 shadow-lg">
-          <div className="flex items-center justify-between mb-2">
-            <span className="text-[11px] font-bold text-slate-400 tracking-wider">LỖI &amp; ĐĂNG NHẬP SAI</span>
-            <div className="w-8 h-8 rounded-xl bg-rose-500/10 text-rose-400 flex items-center justify-center">
-              <ShieldAlert className="w-4 h-4" />
-            </div>
-          </div>
-          <div className="text-2xl font-black font-mono text-rose-400">
-            {stats.failedToday || 0}
-          </div>
-          <p className="text-[11px] text-slate-400 mt-1 truncate">Thao tác thất bại hoặc sai mật khẩu</p>
-        </div>
-
-        <div className="p-4 rounded-2xl bg-slate-900 border border-amber-500/20 shadow-lg">
-          <div className="flex items-center justify-between mb-2">
-            <span className="text-[11px] font-bold text-slate-400 tracking-wider">ĐIỀU CHỈNH TỒN KHO</span>
-            <div className="w-8 h-8 rounded-xl bg-amber-500/10 text-amber-400 flex items-center justify-center">
-              <SlidersHorizontal className="w-4 h-4" />
-            </div>
-          </div>
-          <div className="text-2xl font-black font-mono text-amber-400">
-            {stats.stockAdjustmentsToday || 0}
-          </div>
-          <p className="text-[11px] text-slate-400 mt-1 truncate">Lệnh tăng / giảm tồn thực tế</p>
-        </div>
-
-        <div className="p-4 rounded-2xl bg-slate-900 border border-orange-500/20 shadow-lg">
-          <div className="flex items-center justify-between mb-2">
-            <span className="text-[11px] font-bold text-slate-400 tracking-wider">LỆCH KÉT TIỀN CA POS</span>
-            <div className="w-8 h-8 rounded-xl bg-orange-500/10 text-orange-400 flex items-center justify-center">
-              <Coins className="w-4 h-4" />
-            </div>
-          </div>
-          <div className="text-2xl font-black font-mono text-orange-400">
-            {stats.shiftDiscrepanciesToday || 0}
-          </div>
-          <p className="text-[11px] text-slate-400 mt-1 truncate">Ca phát sinh chênh lệch tiền mặt</p>
-        </div>
+        <KpiCard
+          title="Hoạt động hôm nay"
+          value={stats.totalToday ?? 0}
+          subtitle="Sự kiện nhạy cảm được ghi nhận"
+          icon={FileText}
+          tone="info"
+        />
+        <KpiCard
+          title="Cảnh báo rủi ro cao"
+          value={stats.criticalToday || 0}
+          subtitle="Cần kiểm tra đối soát ngay lập tức"
+          icon={AlertOctagon}
+          tone="danger"
+        />
+        <KpiCard
+          title="Lỗi & Đăng nhập sai"
+          value={stats.failedToday || 0}
+          subtitle="Thao tác thất bại hoặc sai mật khẩu"
+          icon={ShieldAlert}
+          tone="danger"
+        />
+        <KpiCard
+          title="Điều chỉnh tồn kho"
+          value={stats.stockAdjustmentsToday || 0}
+          subtitle="Lệnh tăng / giảm tồn thực tế"
+          icon={SlidersHorizontal}
+          tone="warning"
+        />
+        <KpiCard
+          title="Lệch két tiền ca POS"
+          value={stats.shiftDiscrepanciesToday || 0}
+          subtitle="Ca phát sinh chênh lệch tiền mặt"
+          icon={Coins}
+          tone="warning"
+        />
       </div>
 
       {/* Main Table Container */}
@@ -538,7 +514,7 @@ export const AuditTrailPage = () => {
                     setStartDate(e.target.value);
                     setCurrentPage(1);
                   }}
-                  className="bg-transparent text-slate-200 text-[11px] focus:outline-none [color-scheme:dark]"
+                  className="bg-transparent text-slate-200 text-xs focus:outline-none [color-scheme:dark]"
                 />
                 <span className="text-slate-500">→</span>
                 <input
@@ -548,7 +524,7 @@ export const AuditTrailPage = () => {
                     setEndDate(e.target.value);
                     setCurrentPage(1);
                   }}
-                  className="bg-transparent text-slate-200 text-[11px] focus:outline-none [color-scheme:dark]"
+                  className="bg-transparent text-slate-200 text-xs focus:outline-none [color-scheme:dark]"
                 />
               </div>
 
@@ -572,32 +548,36 @@ export const AuditTrailPage = () => {
         )}
 
         {/* Audit Log Table */}
-        <div className="overflow-x-auto">
-          <table className="w-full text-left border-collapse text-xs text-slate-300">
-            <thead>
-              <tr className="border-b border-slate-800 bg-slate-950/90 text-[11px] font-bold text-slate-400 uppercase tracking-wider whitespace-nowrap">
-                <th className="py-3 px-4">Thời gian</th>
-                <th className="py-3 px-4">Người thực hiện</th>
-                <th className="py-3 px-3">Hoạt động</th>
-                <th className="py-3 px-3">Mức độ</th>
-                <th className="py-3 px-4">Đối tượng</th>
-                <th className="py-3 px-4">Giải trình / Ghi chú</th>
-                <th className="py-3 px-4 text-center">Chi tiết</th>
+        <div className="overflow-x-auto scrollbar-thin">
+          <table className="w-full text-left border-separate border-spacing-0 text-xs text-slate-300">
+            <thead className="sticky top-0 z-10 bg-slate-950/95 backdrop-blur-sm">
+              <tr className="text-xs font-bold text-slate-400 uppercase tracking-wider whitespace-nowrap">
+                <th className="border-b border-slate-800 py-3.5 px-4 whitespace-nowrap">Thời gian</th>
+                <th className="border-b border-slate-800 py-3.5 px-4 whitespace-nowrap">Người thực hiện</th>
+                <th className="border-b border-slate-800 py-3.5 px-3 whitespace-nowrap">Hoạt động</th>
+                <th className="border-b border-slate-800 py-3.5 px-3 whitespace-nowrap">Mức độ</th>
+                <th className="border-b border-slate-800 py-3.5 px-4 whitespace-nowrap">Đối tượng</th>
+                <th className="border-b border-slate-800 py-3.5 px-4 whitespace-nowrap">Giải trình / Ghi chú</th>
+                <th className="border-b border-slate-800 py-3.5 px-4 text-center whitespace-nowrap">Chi tiết</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-800/60 font-medium">
               {loading ? (
                 <tr>
-                  <td colSpan="7" className="py-12 text-center text-slate-500">
+                  <td colSpan="7" className="py-12 text-center text-slate-400">
                     <div className="w-6 h-6 border-2 border-rose-500 border-t-transparent rounded-full animate-spin mx-auto mb-2"></div>
                     Đang nạp nhật ký kiểm toán hệ thống...
                   </td>
                 </tr>
               ) : logs.length === 0 ? (
                 <tr>
-                  <td colSpan="7" className="py-12 text-center text-slate-500">
-                    <ShieldAlert className="w-8 h-8 mx-auto mb-2 text-slate-600" />
-                    Không tìm thấy bản ghi nhật ký kiểm toán nào khớp bộ lọc
+                  <td colSpan="7" className="p-4">
+                    <EmptyState
+                      icon={ShieldAlert}
+                      title="Không có bản ghi kiểm toán"
+                      description="Không tìm thấy bản ghi nhật ký kiểm toán nào khớp bộ lọc."
+                      theme="dark"
+                    />
                   </td>
                 </tr>
               ) : (
@@ -619,62 +599,61 @@ export const AuditTrailPage = () => {
                       <tr
                         onClick={() => setExpandedLogId((prev) => (prev === log._id ? null : log._id))}
                         className={`cursor-pointer transition-colors ${
-                          isExpanded ? 'bg-slate-800/70' : 'hover:bg-slate-850/60'
+                          isExpanded ? 'bg-slate-800/70' : 'hover:bg-slate-800/40'
                         }`}
                       >
                         {/* Timestamp */}
-                        <td className="py-3 px-4 font-mono text-slate-400 text-[11px] whitespace-nowrap">
+                        <td className="py-3.5 px-4 font-mono text-slate-400 text-xs whitespace-nowrap tabular-nums">
                           {dateStr}
                         </td>
 
                         {/* Actor */}
-                        <td className="py-3 px-4">
-                          <div className="font-bold text-slate-100 text-xs">
+                        <td className="py-3.5 px-4">
+                          <div className="font-bold text-slate-100 text-xs truncate max-w-[180px]" title={log.actor?.fullName || 'Hệ thống'}>
                             {log.actor?.fullName || 'Hệ thống'}
                           </div>
-                          <div className="text-[11px] text-slate-400 flex flex-wrap items-center gap-1.5 mt-0.5">
-                            <span className="break-all">{log.actor?.email || ''}</span>
+                          <div className="text-xs text-slate-400 flex flex-wrap items-center gap-1.5 mt-0.5">
+                            <span className="truncate max-w-[160px]" title={log.actor?.email || ''}>{log.actor?.email || ''}</span>
                             {log.actor?.branchCode && (
-                              <span className="shrink-0 whitespace-nowrap px-1.5 py-0.2 rounded bg-slate-800 text-cyan-300 text-[10px] font-mono">
+                              <Badge variant="info" theme="dark" size="sm" dot={false}>
                                 {log.actor.branchCode}
-                              </span>
+                              </Badge>
                             )}
                           </div>
                         </td>
 
                         {/* Action */}
-                        <td className="py-3 px-3">
+                        <td className="py-3.5 px-3 whitespace-nowrap">
                           <span className="font-semibold text-xs text-slate-200">
                             {ACTION_LABELS[log.action] || 'Hoạt động khác'}
                           </span>
                         </td>
 
                         {/* Severity */}
-                        <td className="py-3 px-3">
+                        <td className="py-3.5 px-3 whitespace-nowrap">
                           {getSeverityBadge(log.severity)}
                         </td>
 
                         {/* Target */}
-                        <td className="py-3 px-4">
+                        <td className="py-3.5 px-4">
                           <div className="font-semibold text-slate-200 truncate max-w-[200px]" title={targetName(log)}>
                             {targetName(log)}
                           </div>
-                          <div className="text-[10px] text-slate-400 font-mono">
+                          <div className="text-xs text-slate-400 font-mono whitespace-nowrap">
                             {targetCode(log)}
                           </div>
                         </td>
 
                         {/* Context / Notes */}
-                        <td className="py-3 px-4 text-slate-300 max-w-[240px]">
+                        <td className="py-3.5 px-4 text-slate-300 max-w-[240px]">
                           <p className="truncate text-xs" title={note(log)}>
                             {note(log)}
                           </p>
-
                         </td>
 
                         {/* Expand indicator */}
-                        <td className="py-3 px-4 text-center">
-                          <span className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-slate-800/80 text-slate-300 border border-slate-700/80 text-[11px] font-semibold">
+                        <td className="py-3.5 px-4 text-center whitespace-nowrap">
+                          <span className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-slate-800/80 text-slate-300 border border-slate-700/80 text-xs font-semibold">
                             {isExpanded ? <ChevronUp className="w-3.5 h-3.5 text-blue-400" /> : <ChevronDown className="w-3.5 h-3.5 text-slate-400" />}
                           </span>
                         </td>
