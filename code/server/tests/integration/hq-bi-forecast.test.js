@@ -92,9 +92,8 @@ describe('HQ Chain Director Wave 5: Real Store Ranking Metrics & Demand Forecast
   });
 
   test('UC-HQ-11: Analytics Overview tính Growth kỳ trước thật, Tỷ lệ hoàn thật, Biên LN & % Đạt Target', async () => {
-    const now = new Date();
-    const prevDate = new Date(now);
-    prevDate.setDate(prevDate.getDate() - 40); // Kỳ trước 30 ngày trước
+    const prevDate = new Date('2026-12-05T12:00:00.000Z'); // Kỳ trước (2026-11-29..2026-12-09)
+    const currDate = new Date('2026-12-15T12:00:00.000Z'); // Kỳ hiện tại (2026-12-10..2026-12-20)
 
     // Đơn kỳ trước: 15.000.000 ₫ (COMPLETED)
     await Order.collection.insertOne({
@@ -143,7 +142,9 @@ describe('HQ Chain Director Wave 5: Real Store Ranking Metrics & Demand Forecast
             costPrice: 24000000,
             subtotal: 30000000
           }
-        ]
+        ],
+        createdAt: currDate,
+        updatedAt: currDate
       },
       {
         orderCode: 'ORD-W5-CURR-RET',
@@ -165,12 +166,14 @@ describe('HQ Chain Director Wave 5: Real Store Ranking Metrics & Demand Forecast
             costPrice: 24000000,
             subtotal: 30000000
           }
-        ]
+        ],
+        createdAt: currDate,
+        updatedAt: currDate
       }
     ]);
 
-    const startStr = new Date(now.getTime() - 10 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
-    const endStr = now.toISOString().slice(0, 10);
+    const startStr = '2026-12-10';
+    const endStr = '2026-12-20';
 
     const res = await request(app)
       .get(`/api/v1/analytics/overview?startDate=${startStr}&endDate=${endStr}`)
