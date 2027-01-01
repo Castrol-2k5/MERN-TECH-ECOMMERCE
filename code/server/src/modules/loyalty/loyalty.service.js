@@ -1,3 +1,4 @@
+import { MAX_ORDER_POINTS, MONTHLY_LIMIT, monthlyUses, orderPoints, expiredCredits } from './loyalty.rules.js';
 import mongoose from 'mongoose';
 import { randomBytes } from 'node:crypto';
 import { AppError } from '../../utils/appError.js';
@@ -29,7 +30,7 @@ function getEffectiveRefunded(order) {
 function publicProgram(program) {
   if (!program) return { ...LOYALTY_DEFAULTS, startedAt: null };
   const { enabled, spendPerPoint, minOrderAmount, startedAt } = program;
-  return { enabled, spendPerPoint, minOrderAmount, startedAt };
+  return { enabled, spendPerPoint, minOrderAmount, startedAt, maxOrderPoints: MAX_ORDER_POINTS, monthlyLimit: MONTHLY_LIMIT };
 }
 
 function publicEntry(entry) {
@@ -131,9 +132,10 @@ export class LoyaltyService {
       const eligible = current.paymentStatus === PAYMENT_STATUS.PAID && ELIGIBLE_STATES.includes(current.orderStatus);
       const effectiveRefunded = getEffectiveRefunded(current);
       const paidAmount = Math.max(0, (current.totalAmount || 0) - effectiveRefunded);
-      const earned = eligible && paidAmount >= policy.minOrderAmount
-        ? Math.floor(paidAmount / policy.spendPerPoint)
-        : 0;
+      const expired = previousAccrual?.expired || 0;
+      const grossPoints = eligible ? orderPoints(paidAmount, policy) : 0;
+      // A return must not debit already expired points a second time.
+      const earned = expired ? Math.min(previousAccrual.points, grossPoints) : grossPoints;
       const delta = earned - (previousAccrual?.points || 0);
       if (delta === 0) return;
       if (!previousAccrual && !(await User.exists({ _id: current.customerId, role: USER_ROLES.CUSTOMER }))) return;
@@ -150,6 +152,7 @@ export class LoyaltyService {
           $set: {
             [accrualPath]: {
               points: earned,
+              expired,
               spendPerPoint: policy.spendPerPoint,
               minOrderAmount: policy.minOrderAmount,
               sourceUpdatedAt: current.updatedAt
@@ -185,6 +188,7 @@ export class LoyaltyService {
     const empty = { clawbackAmount: 0, clawbackPoints: 0, revokedVoucherCodes: [] };
     if (!order?.customerId || !order._id || grossRefundAmount <= 0) return empty;
 
+    await this.expirePoints(order.customerId?._id || order.customerId);
     await this.syncOrder(order);
 
     const customerId = order.customerId?._id || order.customerId;
@@ -195,9 +199,8 @@ export class LoyaltyService {
     const alreadyRefunded = getEffectiveRefunded(order);
     const projectedRefunded = alreadyRefunded + Number(grossRefundAmount || 0);
     const projectedPaid = Math.max(0, Number(order.totalAmount || 0) - projectedRefunded);
-    const projectedEarned = !isFullyReturned && projectedPaid >= previousAccrual.minOrderAmount
-      ? Math.floor(projectedPaid / previousAccrual.spendPerPoint)
-      : 0;
+    const projectedEarned = isFullyReturned ? 0
+      : orderPoints(projectedPaid, previousAccrual);
     const pointsToReclaim = Math.max(0, previousAccrual.points - projectedEarned);
     if (pointsToReclaim <= 0) return empty;
 
@@ -336,9 +339,37 @@ export class LoyaltyService {
     throw retryError();
   }
 
+  static async expirePoints(customerId, now = new Date()) {
+    for (let attempt = 0; attempt < MAX_RETRIES; attempt += 1) {
+      const account = await LoyaltyAccount.findById(customerId).lean();
+      if (!account?.balance || account.balance < 0) return;
+      const expired = expiredCredits(account.entries, now);
+      if (!expired.length) return;
+      let balance = account.balance;
+      const increments = { version: 1 };
+      const entries = expired.map(({ entry, remaining }) => {
+        const path = `accruals.${entry.orderId}`;
+        increments[`${path}.expired`] = (increments[`${path}.expired`] || 0) + remaining;
+        increments[`${path}.points`] = (increments[`${path}.points`] || 0) - remaining;
+        balance -= remaining;
+        return {
+          type: 'ADJUST', points: -remaining, balanceAfter: balance, createdAt: now,
+          orderId: entry.orderId, orderCode: entry.orderCode, reason: 'Điểm hết hạn sau 12 tháng'
+        };
+      });
+      const result = await LoyaltyAccount.updateOne(
+        { _id: customerId, version: account.version },
+        { $inc: increments, $set: { balance }, $push: { entries: { $each: entries } } }
+      );
+      if (result.modifiedCount) return;
+    }
+    throw retryError();
+  }
+
   static async reconcile(customerId, program) {
     if (!program?.startedAt) return;
     const account = await LoyaltyAccount.findById(customerId).select('reconciledAt').lean();
+    await this.expirePoints(customerId);
     const previous = account?.reconciledAt || program.startedAt;
     const startedAt = new Date(Math.max(program.startedAt.getTime(), previous.getTime() - 1000));
     // The overlap covers equal timestamps and state changes made while the cursor is open.
@@ -404,7 +435,9 @@ export class LoyaltyService {
     return {
       program: publicProgram(program),
       balance: wallet?.balance || 0,
-      rewards,
+      rewards: rewards.map(reward => ({
+        ...reward, remainingThisMonth: Math.max(0, MONTHLY_LIMIT - monthlyUses(pendingDoc?.entries || [], reward._id, now))
+      })),
       entries: entries.map((entry) => ({
         ...publicEntry(entry),
         voucherStatus: entry.type === 'REDEEM' ? voucherStatus(promotionsByCode.get(entry.voucherCode), entry, now) : undefined
@@ -478,10 +511,10 @@ export class LoyaltyService {
 
     for (let attempt = 0; attempt < MAX_RETRIES; attempt += 1) {
       const account = await LoyaltyAccount.findById(customerId).select({
-        balance: 1, version: 1, entries: { $elemMatch: { requestId } }
+        balance: 1, version: 1, entries: 1
       }).lean();
-      if (account.entries?.length) {
-        const entry = account.entries[0];
+      const entry = account.entries.find(item => item.requestId === requestId);
+      if (entry) {
         if (String(entry.rewardId) !== rewardId) {
           throw new AppError('Mã yêu cầu đã dùng cho một phần thưởng khác.', 409, 'LOYALTY_REQUEST_CONFLICT');
         }
@@ -492,12 +525,16 @@ export class LoyaltyService {
         throw new AppError('Số dư điểm chưa đủ để đổi phần thưởng này.', 409, 'LOYALTY_INSUFFICIENT_POINTS');
       }
 
-      const entry = {
+      const now = new Date();
+      if (monthlyUses(account.entries, rewardId, now) >= MONTHLY_LIMIT) {
+        throw new AppError('Đã hết lượt đổi phần thưởng này trong tháng.', 409, 'LOYALTY_MONTHLY_LIMIT');
+      }
+      const redemption = {
         _id: new mongoose.Types.ObjectId(),
         type: 'REDEEM',
         points: -reward.pointsCost,
         balanceAfter: account.balance - reward.pointsCost,
-        createdAt: new Date(),
+        createdAt: now,
         requestId,
         rewardId: reward._id,
         rewardName: reward.name,
@@ -508,12 +545,12 @@ export class LoyaltyService {
       };
       const result = await LoyaltyAccount.updateOne(
         { _id: customerId, version: account.version, balance: { $gte: reward.pointsCost } },
-        { $inc: { balance: -reward.pointsCost, version: 1 }, $push: { entries: entry } }
+        { $inc: { balance: -reward.pointsCost, version: 1 }, $push: { entries: redemption } }
       );
       if (result.modifiedCount !== 1) continue;
 
-      await this.publishVoucher(customerId, entry);
-      return publicEntry(entry);
+      await this.publishVoucher(customerId, redemption);
+      return publicEntry(redemption);
     }
     throw retryError();
   }

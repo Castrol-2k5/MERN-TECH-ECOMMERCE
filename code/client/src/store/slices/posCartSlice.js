@@ -92,6 +92,8 @@ export const posCartSlice = createSlice({
             unit: it.unit || 'Cái',
             attributes: Array.isArray(it.attributes) ? it.attributes : [],
             price: Number(it.price ?? it.unitPrice ?? 0),
+            originalPrice: Number(it.originalPrice ?? it.price ?? it.unitPrice ?? 0),
+            categoryId: String(it.categoryId || ''),
             quantity: Math.max(1, Number(it.quantity || 1)),
             hasSerial: Boolean(it.hasSerial ?? it.trackSerial),
             serialsAssigned: Array.isArray(it.serialsAssigned) ? it.serialsAssigned : [],
@@ -308,6 +310,8 @@ export const posCartSlice = createSlice({
           unit: p.unit || 'Cái',
           attributes: Array.isArray(p.attributes) ? p.attributes : [],
           price: p.price || 0,
+          originalPrice: Number(p.originalPrice ?? p.price ?? 0),
+          categoryId: String(p.categoryId || ''),
           quantity: p.quantity || 1,
           hasSerial: Boolean(p.hasSerial),
           serialsAssigned: p.serialNumber ? [p.serialNumber] : (p.serialsAssigned || []),
@@ -404,6 +408,8 @@ export const posCartSlice = createSlice({
           optionLabel: newSkuItem.optionLabel ?? oldItem.optionLabel,
           optionValues: Array.isArray(newSkuItem.optionValues) ? newSkuItem.optionValues : oldItem.optionValues,
           price: Number(newSkuItem.price ?? oldItem.price),
+          originalPrice: Number(newSkuItem.originalPrice ?? newSkuItem.price ?? oldItem.originalPrice ?? oldItem.price),
+          categoryId: String(newSkuItem.categoryId ?? oldItem.categoryId ?? ''),
           hasSerial: Boolean(newSkuItem.hasSerial ?? oldItem.hasSerial),
           image: newSkuItem.image || oldItem.image,
           availableSerials: Array.isArray(newSkuItem.availableSerials) ? newSkuItem.availableSerials : [],
@@ -425,6 +431,9 @@ export const posCartSlice = createSlice({
       const order = getActiveOrder(state);
       order.customerPaid = Math.max(0, Number(action.payload) || 0);
     },
+    setRefundMethod: (state, action) => {
+      getActiveOrder(state).refundMethod = action.payload;
+    },
     setPaymentMethod: (state, action) => {
       const order = getActiveOrder(state);
       order.paymentMethod = action.payload;
@@ -440,6 +449,7 @@ export const posCartSlice = createSlice({
       order.customerPaid = 0;
       order.customerInfo = { fullName: '', phone: '', address: '' };
       order.note = '';
+      order.refundMethod = null;
       order.paymentMethod = 'CASH';
       order.tabMode = 'SALE';
       order.sourceOrderId = null;
@@ -481,6 +491,7 @@ export const {
   setDiscount,
   setCustomerPaid,
   setPaymentMethod,
+  setRefundMethod,
   setNote,
   clearCart,
   resetAllPosOrders,

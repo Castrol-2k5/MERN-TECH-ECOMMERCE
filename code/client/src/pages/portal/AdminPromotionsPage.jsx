@@ -1,79 +1,164 @@
-import { vnd as money } from '../../utils/formatters.js';
-import { confirmAction } from '../../components/common/confirm.js';
 import { useEffect, useState } from 'react';
-import DataTablePagination from '../../components/common/DataTablePagination.jsx';
+import { Plus, RefreshCw, Clock, Edit3, Trash2, CheckCircle2, AlertCircle } from 'lucide-react';
+import {
+  Badge,
+  Button,
+  DataTable,
+  FilterBar,
+  PageHeader,
+  Select,
+  StatusBadge
+} from '../../components/common/index.js';
+import { confirmAction } from '../../components/common/confirm.js';
+import { vnd as money } from '../../utils/formatters.js';
 import PromotionEditor from '../../features/promotions/components/PromotionEditor.jsx';
 import { promotionService } from '../../features/promotions/services/promotionService.js';
 
-const dateTime = new Intl.DateTimeFormat('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh', dateStyle: 'short', timeStyle: 'short' });
-const secondaryButton = 'rounded-lg border border-slate-700 px-3 py-2 text-sm text-slate-100 hover:bg-slate-800 disabled:opacity-50';
-const usageLabels = { RESERVED: 'Đang giữ lượt', COMMITTED: 'Đã sử dụng', RELEASED: 'Đã nhả lượt' };
+const dateTime = new Intl.DateTimeFormat('vi-VN', {
+  timeZone: 'Asia/Ho_Chi_Minh',
+  dateStyle: 'short',
+  timeStyle: 'short'
+});
 
-function statusLabel(promotion) {
-  if (promotion.status === 'DRAFT') return 'Bản nháp';
-  if (promotion.status === 'PAUSED') return 'Tạm dừng';
-  if (Date.now() < new Date(promotion.startsAt).getTime()) return 'Đã lên lịch';
-  if (Date.now() >= new Date(promotion.endsAt).getTime()) return 'Đã kết thúc';
-  if (promotion.maxUses !== null && promotion.usedCount >= promotion.maxUses) return 'Hết lượt';
-  return 'Đang chạy';
-}
+const usageMeta = {
+  RESERVED: { label: 'Đang giữ lượt', tone: 'warning' },
+  COMMITTED: { label: 'Đã sử dụng', tone: 'success' },
+  RELEASED: { label: 'Đã nhả lượt', tone: 'neutral' }
+};
 
-function Pagination({ page, total, limit, onPageChange }) {
-  return <DataTablePagination currentPage={page} totalPages={Math.max(1, Math.ceil(total / limit))}
-    totalItems={total} pageSize={limit} onPageChange={onPageChange} />;
+function getPromotionStatusKey(promotion) {
+  if (promotion.status === 'DRAFT') return 'DRAFT';
+  if (promotion.status === 'PAUSED') return 'PAUSED';
+  if (Date.now() < new Date(promotion.startsAt).getTime()) return 'SCHEDULED';
+  if (Date.now() >= new Date(promotion.endsAt).getTime()) return 'ENDED';
+  if (promotion.maxUses !== null && promotion.usedCount >= promotion.maxUses) return 'EXHAUSTED';
+  return 'ACTIVE';
 }
 
 function PromotionUsage({ promotion, onClose }) {
   const [page, setPage] = useState(1);
   const [result, setResult] = useState(null);
   const current = result?.page === page ? result : null;
+
   useEffect(() => {
     let active = true;
-    promotionService.usage(promotion._id, page)
-      .then((data) => { if (active) setResult({ page, data }); })
-      .catch((error) => { if (active) setResult({ page, error: error.message }); });
-    return () => { active = false; };
+    promotionService
+      .usage(promotion._id, page)
+      .then((data) => {
+        if (active) setResult({ page, data });
+      })
+      .catch((error) => {
+        if (active) setResult({ page, error: error.message });
+      });
+    return () => {
+      active = false;
+    };
   }, [promotion._id, page]);
+
   const data = current?.data;
 
+  const usageColumns = [
+    {
+      key: 'orderCode',
+      header: 'Đơn hàng',
+      render: (item) => (
+        <span className="font-mono font-bold text-blue-300">{item.orderId?.orderCode || '—'}</span>
+      )
+    },
+    {
+      key: 'branch',
+      header: 'Chi nhánh',
+      truncate: true,
+      maxWidth: 'max-w-[200px]',
+      title: (item) => item.branchId?.name || '',
+      render: (item) => item.branchId?.name || '—'
+    },
+    {
+      key: 'amount',
+      header: 'Mức giảm',
+      numeric: true,
+      render: (item) => <span className="font-mono text-emerald-300">{money.format(item.amount)}</span>
+    },
+    {
+      key: 'status',
+      header: 'Trạng thái',
+      render: (item) => {
+        const meta = usageMeta[item.status] || { label: item.status, tone: 'neutral' };
+        return (
+          <Badge variant={meta.tone} theme="dark" size="sm" dot>
+            {meta.label}
+          </Badge>
+        );
+      }
+    },
+    {
+      key: 'updatedAt',
+      header: 'Ghi nhận',
+      render: (item) => (
+        <span className="font-mono text-slate-400">{dateTime.format(new Date(item.updatedAt))}</span>
+      )
+    }
+  ];
+
   return (
-    <section className="space-y-4 rounded-2xl border border-slate-800 bg-slate-900 p-5">
+    <section className="space-y-4 rounded-2xl border border-slate-800 bg-slate-900/95 p-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <h2 className="text-lg font-semibold">Lượt sử dụng · {promotion.name}</h2>
-        <button type="button" className={secondaryButton} onClick={onClose}>Đóng</button>
+        <div>
+          <h2 className="text-base font-bold text-white">Lịch sử sử dụng · {promotion.name}</h2>
+          <p className="text-xs text-slate-400 mt-0.5">Theo dõi các đơn hàng đã giữ lượt hoặc áp dụng ưu đãi này</p>
+        </div>
+        <Button theme="dark" variant="secondary" size="sm" onClick={onClose}>
+          Đóng
+        </Button>
       </div>
-      {!current && <p role="status" className="text-sm text-slate-400">Đang tải lịch sử…</p>}
-      {current?.error && <p role="alert" className="text-sm text-rose-300">{current.error}</p>}
-      {data && data.redemptions.length === 0 && <p className="text-sm text-slate-400">Chưa có lượt sử dụng.</p>}
-      {data && data.redemptions.length > 0 && (
-        <>
-          <ul className="flex flex-wrap gap-3 text-sm">
-            {data.totals.map((total) => <li key={total._id} className="rounded-lg bg-slate-800 p-3">
-              {usageLabels[total._id]} · {total.count} lượt · {money.format(total.amount)}
-            </li>)}
-          </ul>
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-sm">
-              <thead className="text-slate-400">
-                <tr><th className="p-2">Đơn hàng</th><th className="p-2">Chi nhánh</th><th className="p-2">Mức giảm</th>
-                  <th className="p-2">Trạng thái</th><th className="p-2">Ghi nhận</th></tr>
-              </thead>
-              <tbody>
-                {data.redemptions.map((item) => (
-                  <tr key={item._id} className="border-t border-slate-800">
-                    <td className="p-2">{item.orderId?.orderCode || '—'}</td>
-                    <td className="p-2">{item.branchId?.name || '—'}</td>
-                    <td className="p-2">{money.format(item.amount)}</td>
-                    <td className="p-2">{usageLabels[item.status]}</td>
-                    <td className="p-2">{dateTime.format(new Date(item.updatedAt))}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-          <Pagination page={page} total={data.total} limit={data.limit} onPageChange={setPage} />
-        </>
+
+      {current?.error && (
+        <div role="alert" className="rounded-xl border border-rose-500/30 bg-rose-500/10 px-3.5 py-2.5 text-xs font-medium text-rose-300">
+          {current.error}
+        </div>
       )}
+
+      {data && data.totals?.length > 0 && (
+        <ul className="flex flex-wrap gap-2.5 text-xs">
+          {data.totals.map((total) => {
+            const meta = usageMeta[total._id] || { label: total._id, tone: 'neutral' };
+            return (
+              <li
+                key={total._id}
+                className="inline-flex items-center gap-2 rounded-xl border border-slate-800 bg-slate-950/70 px-3.5 py-2 font-semibold text-slate-200 tabular-nums"
+              >
+                <Badge variant={meta.tone} theme="dark" size="sm" dot>
+                  {meta.label}
+                </Badge>
+                <span>{total.count} lượt</span>
+                <span className="text-slate-500">·</span>
+                <span className="font-mono text-white">{money.format(total.amount)}</span>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+
+      <DataTable
+        theme="dark"
+        ariaLabel="Lịch sử sử dụng khuyến mãi"
+        columns={usageColumns}
+        data={data?.redemptions || []}
+        loading={!current}
+        emptyTitle="Chưa có lượt sử dụng"
+        emptyDescription="Ưu đãi này chưa ghi nhận giao dịch giữ lượt hoặc áp dụng nào."
+        pagination={
+          data && data.total > 0
+            ? {
+                currentPage: page,
+                totalItems: data.total,
+                pageSize: data.limit,
+                onPageChange: setPage,
+                itemName: 'lượt'
+              }
+            : null
+        }
+      />
     </section>
   );
 }
@@ -90,7 +175,7 @@ export default function AdminPromotionsPage() {
   const requestKey = `${trigger}:${page}:${refresh}`;
 
   const handleDeleteDraft = async (promotion) => {
-    if (!await confirmAction(`Xóa bản nháp ưu đãi "${promotion.name}"?`)) return;
+    if (!(await confirmAction(`Xóa bản nháp ưu đãi "${promotion.name}"?`))) return;
     setDeleteError('');
     try {
       await promotionService.remove(promotion._id);
@@ -100,27 +185,164 @@ export default function AdminPromotionsPage() {
       setDeleteError(err.message || 'Không xóa được bản nháp ưu đãi.');
     }
   };
+
   const current = result?.requestKey === requestKey ? result : null;
 
   useEffect(() => {
     let active = true;
-    promotionService.list({ page, trigger: trigger || undefined })
-      .then((data) => { if (active) setResult({ requestKey, data }); })
-      .catch((error) => { if (active) setResult({ requestKey, error: error.message }); });
-    return () => { active = false; };
+    promotionService
+      .list({ page, trigger: trigger || undefined })
+      .then((data) => {
+        if (active) setResult({ requestKey, data });
+      })
+      .catch((error) => {
+        if (active) setResult({ requestKey, error: error.message });
+      });
+    return () => {
+      active = false;
+    };
   }, [page, trigger, requestKey]);
 
+  const promotionColumns = [
+    {
+      key: 'name',
+      header: 'Ưu đãi',
+      truncate: true,
+      maxWidth: 'max-w-[280px]',
+      title: (p) => p.name,
+      render: (promotion) => (
+        <div className="min-w-0">
+          <p className="font-semibold text-white truncate">{promotion.name}</p>
+          <p className="mt-0.5 text-xs text-slate-400 truncate">
+            {promotion.ownerCustomerId ? 'Phiếu đổi điểm' : promotion.code || 'Tự động'} ·{' '}
+            {promotion.channels.join(' / ')}
+          </p>
+        </div>
+      )
+    },
+    {
+      key: 'discountValue',
+      header: 'Mức giảm',
+      numeric: true,
+      render: (promotion) => (
+        <span className="font-mono text-emerald-300">
+          {promotion.discountType === 'PERCENT'
+            ? `${promotion.discountValue}%`
+            : money.format(promotion.discountValue)}
+        </span>
+      )
+    },
+    {
+      key: 'period',
+      header: 'Hiệu lực (VN)',
+      render: (promotion) => (
+        <span className="font-mono text-xs text-slate-300">
+          {dateTime.format(new Date(promotion.startsAt))} – {dateTime.format(new Date(promotion.endsAt))}
+        </span>
+      )
+    },
+    {
+      key: 'status',
+      header: 'Trạng thái',
+      render: (promotion) => (
+        <StatusBadge domain="promotion" status={getPromotionStatusKey(promotion)} theme="dark" />
+      )
+    },
+    {
+      key: 'usage',
+      header: 'Đã giữ / Dùng',
+      numeric: true,
+      render: (promotion) => (
+        <span className="font-mono text-slate-200">
+          {promotion.usedCount} / {promotion.maxUses ?? '∞'}
+        </span>
+      )
+    },
+    {
+      key: 'actions',
+      header: 'Thao tác',
+      align: 'right',
+      render: (promotion) => (
+        <div className="inline-flex items-center justify-end gap-1.5">
+          {!promotion.ownerCustomerId && (
+            <Button
+              theme="dark"
+              variant="secondary"
+              size="sm"
+              icon={Edit3}
+              onClick={() => {
+                setUsage(null);
+                setEditor({ promotion });
+              }}
+            >
+              Sửa
+            </Button>
+          )}
+          {!promotion.ownerCustomerId &&
+            promotion.status === 'DRAFT' &&
+            (promotion.usedCount || 0) === 0 && (
+              <Button
+                theme="dark"
+                variant="danger"
+                size="sm"
+                icon={Trash2}
+                onClick={() => handleDeleteDraft(promotion)}
+              >
+                Xóa nháp
+              </Button>
+            )}
+          <Button
+            theme="dark"
+            variant="ghost"
+            size="sm"
+            icon={Clock}
+            onClick={() => {
+              setEditor(null);
+              setUsage(promotion);
+            }}
+          >
+            Lịch sử
+          </Button>
+        </div>
+      )
+    }
+  ];
+
   return (
-    <section className="space-y-5 text-slate-100">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <h1 className="text-2xl font-bold">Mã giảm giá và chương trình khuyến mãi</h1>
-        <button type="button" className="rounded-lg bg-blue-700 px-4 py-2 text-sm font-semibold text-white" onClick={() => {
-          setUsage(null);
-          setEditor({});
-        }}>Tạo ưu đãi</button>
-      </div>
-      {notice && <p role="status" className="text-sm text-emerald-300">{notice}</p>}
-      {deleteError && <p role="alert" className="text-sm text-rose-300">{deleteError}</p>}
+    <section className="space-y-5">
+      <PageHeader
+        theme="dark"
+        title="Mã giảm giá và chương trình khuyến mãi"
+        subtitle="Thiết lập voucher nhập mã, khuyến mãi tự động toàn chuỗi và theo dõi lượt sử dụng"
+        actions={
+          <Button
+            theme="dark"
+            variant="primary"
+            size="md"
+            icon={Plus}
+            onClick={() => {
+              setUsage(null);
+              setEditor({});
+            }}
+          >
+            Tạo ưu đãi
+          </Button>
+        }
+      />
+
+      {notice && (
+        <div role="status" className="rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-4 py-3 text-xs font-semibold text-emerald-300 flex items-center gap-2">
+          <CheckCircle2 className="w-4 h-4 shrink-0" />
+          <span>{notice}</span>
+        </div>
+      )}
+      {deleteError && (
+        <div role="alert" className="rounded-xl border border-rose-500/30 bg-rose-500/10 px-4 py-3 text-xs font-semibold text-rose-300 flex items-center gap-2">
+          <AlertCircle className="w-4 h-4 shrink-0" />
+          <span>{deleteError}</span>
+        </div>
+      )}
+
       {editor && (
         <PromotionEditor
           key={editor.promotion?._id || 'new'}
@@ -133,72 +355,63 @@ export default function AdminPromotionsPage() {
           }}
         />
       )}
+
       {usage && <PromotionUsage key={usage._id} promotion={usage} onClose={() => setUsage(null)} />}
-      <div className="overflow-hidden rounded-2xl border border-slate-800 bg-slate-900">
-        <div className="flex flex-wrap items-center gap-3 p-4">
-          <label className="flex items-center gap-2 text-sm">
-            <span>Cách áp dụng</span>
-            <select className="rounded-lg border border-slate-700 bg-slate-950 p-2" value={trigger} onChange={(event) => {
+
+      <FilterBar theme="dark">
+        <div className="w-full sm:w-60">
+          <Select
+            theme="dark"
+            aria-label="Cách áp dụng"
+            value={trigger}
+            onChange={(event) => {
               setTrigger(event.target.value);
               setPage(1);
-            }}>
-              <option value="">Tất cả</option>
-              <option value="CODE">Nhập mã</option>
-              <option value="AUTOMATIC">Tự động</option>
-            </select>
-          </label>
-          <button type="button" className={secondaryButton} onClick={() => setRefresh((value) => value + 1)}>Tải lại</button>
+            }}
+            options={[
+              { value: '', label: 'Cách áp dụng: Tất cả' },
+              { value: 'CODE', label: 'Nhập mã (CODE)' },
+              { value: 'AUTOMATIC', label: 'Tự động (AUTOMATIC)' }
+            ]}
+          />
         </div>
-        {!current && <p role="status" className="p-4 text-sm text-slate-400">Đang tải ưu đãi…</p>}
-        {current?.error && <p role="alert" className="p-4 text-sm text-rose-300">{current.error}</p>}
-        {current?.data && (
-          <>
-            {current.data.promotions.length === 0 ? <p className="p-4 text-sm text-slate-400">Chưa có ưu đãi.</p> : (
-              <div className="overflow-x-auto">
-                <table className="w-full text-left text-sm">
-                  <thead className="bg-slate-950 text-slate-400">
-                    <tr><th className="p-3">Ưu đãi</th><th className="p-3">Mức giảm</th><th className="p-3">Hiệu lực (giờ Việt Nam)</th>
-                      <th className="p-3">Trạng thái</th><th className="p-3">Đã giữ / dùng</th><th className="p-3">Thao tác</th></tr>
-                  </thead>
-                  <tbody>
-                    {current.data.promotions.map((promotion) => (
-                      <tr key={promotion._id} className="border-t border-slate-800">
-                        <td className="min-w-44 p-3">
-                          <p className="font-medium">{promotion.name}</p>
-                          <p className="mt-1 text-xs text-slate-400">
-                            {promotion.ownerCustomerId ? 'Phiếu đổi điểm' : promotion.code || 'Tự động'} · {promotion.channels.join(' / ')}
-                          </p>
-                        </td>
-                        <td className="p-3">{promotion.discountType === 'PERCENT' ? `${promotion.discountValue}%` : money.format(promotion.discountValue)}</td>
-                        <td className="whitespace-nowrap p-3">{dateTime.format(new Date(promotion.startsAt))} – {dateTime.format(new Date(promotion.endsAt))}</td>
-                        <td className="whitespace-nowrap p-3">{statusLabel(promotion)}</td>
-                        <td className="p-3">{promotion.usedCount} / {promotion.maxUses ?? '∞'}</td>
-                        <td className="p-3">
-                          <div className="flex flex-wrap gap-2">
-                            {!promotion.ownerCustomerId && <button type="button" className={secondaryButton} onClick={() => {
-                              setUsage(null);
-                              setEditor({ promotion });
-                            }}>Sửa</button>}
-                            {!promotion.ownerCustomerId && promotion.status === 'DRAFT' && (promotion.usedCount || 0) === 0 && (
-                              <button type="button" className="rounded-lg border border-rose-500/40 px-3 py-2 text-sm text-rose-300 hover:bg-rose-950/50"
-                                onClick={() => handleDeleteDraft(promotion)}>Xóa nháp</button>
-                            )}
-                            <button type="button" className={secondaryButton} onClick={() => {
-                              setEditor(null);
-                              setUsage(promotion);
-                            }}>Lịch sử</button>
-                          </div>
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            )}
-            <Pagination page={page} total={current.data.total} limit={current.data.limit} onPageChange={setPage} />
-          </>
-        )}
-      </div>
+        <Button
+          theme="dark"
+          variant="secondary"
+          size="md"
+          icon={RefreshCw}
+          onClick={() => setRefresh((value) => value + 1)}
+        >
+          Tải lại
+        </Button>
+      </FilterBar>
+
+      {current?.error && (
+        <div role="alert" className="rounded-xl border border-rose-500/30 bg-rose-500/10 px-4 py-3 text-xs font-semibold text-rose-300">
+          {current.error}
+        </div>
+      )}
+
+      <DataTable
+        theme="dark"
+        ariaLabel="Danh sách chương trình khuyến mãi"
+        columns={promotionColumns}
+        data={current?.data?.promotions || []}
+        loading={!current}
+        emptyTitle="Chưa có ưu đãi"
+        emptyDescription="Tạo chương trình khuyến mãi hoặc mã giảm giá mới để bắt đầu."
+        pagination={
+          current?.data && current.data.total > 0
+            ? {
+                currentPage: page,
+                totalItems: current.data.total,
+                pageSize: current.data.limit,
+                onPageChange: setPage,
+                itemName: 'ưu đãi'
+              }
+            : null
+        }
+      />
     </section>
   );
 }

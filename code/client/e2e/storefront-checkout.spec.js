@@ -1,12 +1,10 @@
 import { test, expect } from '@playwright/test';
+import { login } from './login.js';
 
 test.describe('E2E Sơ đồ 1: Đặt hàng B2C, Trừ kho nguyên tử & Thanh toán COD', () => {
   test('khách hàng đăng nhập, chọn sản phẩm, vào giỏ hàng và đặt hàng COD thành công', async ({ page }) => {
     // 1. Đăng nhập tài khoản khách hàng seed (có sẵn địa chỉ mặc định)
-    await page.goto('/login');
-    await page.getByPlaceholder(/admin@techstore\.com/i).fill('customer@gmail.com');
-    await page.getByPlaceholder(/Nhập mật khẩu/i).fill('123456');
-    await page.getByRole('button', { name: /ĐĂNG NHẬP/i }).click();
+    await login(page, 'customer@gmail.com');
     await expect(page).toHaveURL('/');
 
     // 2. Mở danh sách sản phẩm và vào chi tiết sản phẩm đầu tiên

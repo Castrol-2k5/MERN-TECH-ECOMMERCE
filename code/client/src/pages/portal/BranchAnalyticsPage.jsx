@@ -29,6 +29,13 @@ import {
 import analyticsService from '../../features/analytics/services/analyticsService.js';
 import { branchService } from '../../features/branches/services/branchService.js';
 import BranchReportHubTab from '../../features/analytics/components/BranchReportHubTab.jsx';
+import {
+  Badge,
+  Button,
+  EmptyState,
+  KpiCard,
+  PageHeader
+} from '../../components/common/index.js';
 
 
 const DAY_FILTERS = [
@@ -123,70 +130,66 @@ export const BranchAnalyticsPage = () => {
   return (
     <div className="space-y-5 font-sans text-slate-100">
       {/* Header */}
-      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-        <div>
-          <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-cyan-400 mb-1">
-            <BarChart3 className="w-4 h-4" />
-            <span>Phân Tích &amp; Báo Cáo Vận Hành</span>
-          </div>
-          <h1 className="text-xl font-black text-white">
-            Báo Cáo &amp; Phân Tích Chi Nhánh
-          </h1>
-          <p className="text-xs text-slate-400 mt-0.5">
-            Theo dõi doanh thu tại quầy và online, khung giờ cao điểm, hàng tồn chậm và xuất các mẫu báo cáo chi nhánh
-          </p>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-2">
-          {isSuperAdmin && branches.length > 0 && (
-            <select
-              value={selectedBranchId}
-              onChange={(e) => setSelectedBranchId(e.target.value)}
-              className="px-3 py-2 bg-slate-900 border border-slate-700 rounded-xl text-xs text-slate-100 cursor-pointer [color-scheme:dark]"
-            >
-              <option value="" className="bg-slate-900 text-slate-100">
-                Toàn chuỗi
-              </option>
-              {branches
-                .filter((b) => !b.isHeadquarter && b.branchCode !== 'BR-HQ')
-                .map((b) => (
-                  <option key={b._id} value={b._id} className="bg-slate-900 text-slate-100">
-                    {b.name}
-                  </option>
-                ))}
-            </select>
-          )}
-
-          {activeTab === 'BI' && (
-            <>
-              <div className="inline-flex bg-slate-900 border border-slate-800 rounded-xl p-1">
-                {DAY_FILTERS.map((d) => (
-                  <button
-                    key={d.value}
-                    type="button"
-                    onClick={() => setDays(d.value)}
-                    className={`px-3 py-1.5 rounded-lg text-xs font-semibold cursor-pointer ${
-                      days === d.value ? 'bg-blue-600 text-white' : 'text-slate-400 hover:text-white'
-                    }`}
-                  >
-                    {d.label}
-                  </button>
-                ))}
-              </div>
-
-              <button
-                type="button"
-                onClick={() => setRefreshTick((t) => t + 1)}
-                disabled={isLoading}
-                className="px-3 py-2 bg-slate-900 hover:bg-slate-800 border border-slate-800 rounded-xl text-xs font-semibold text-slate-200 inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+      <PageHeader
+        title="Báo Cáo & Phân Tích Chi Nhánh"
+        subtitle="Theo dõi doanh thu tại quầy và online, khung giờ cao điểm, hàng tồn chậm và xuất các mẫu báo cáo chi nhánh."
+        badge="Phân Tích & Báo Cáo Vận Hành"
+        badgeVariant="info"
+        actions={
+          <>
+            {isSuperAdmin && branches.length > 0 && (
+              <select
+                value={selectedBranchId}
+                onChange={(e) => setSelectedBranchId(e.target.value)}
+                className="px-3 h-9 bg-slate-900 border border-slate-700 rounded-xl text-xs text-slate-100 cursor-pointer [color-scheme:dark]"
               >
-                <RefreshCw className={`w-3.5 h-3.5 text-cyan-400 ${isLoading ? 'animate-spin' : ''}`} />
-                <span>Làm mới</span>
-              </button>
-            </>
-          )}
-        </div>
-      </div>
+                <option value="" className="bg-slate-900 text-slate-100">
+                  Toàn chuỗi
+                </option>
+                {branches
+                  .filter((b) => !b.isHeadquarter && b.branchCode !== 'BR-HQ')
+                  .map((b) => (
+                    <option key={b._id} value={b._id} className="bg-slate-900 text-slate-100">
+                      {b.name}
+                    </option>
+                  ))}
+              </select>
+            )}
+
+            {activeTab === 'BI' && (
+              <>
+                <div className="inline-flex bg-slate-900 border border-slate-800 rounded-xl p-1">
+                  {DAY_FILTERS.map((d) => (
+                    <button
+                      key={d.value}
+                      type="button"
+                      onClick={() => setDays(d.value)}
+                      className={`px-3 py-1.5 rounded-lg text-xs font-semibold cursor-pointer ${
+                        days === d.value ? 'bg-blue-600 text-white' : 'text-slate-400 hover:text-white'
+                      }`}
+                    >
+                      {d.label}
+                    </button>
+                  ))}
+                </div>
+
+                <Button
+                  type="button"
+                  variant="secondary"
+                  theme="dark"
+                  size="sm"
+                  leftIcon={RefreshCw}
+                  loading={isLoading}
+                  disabled={isLoading}
+                  onClick={() => setRefreshTick((t) => t + 1)}
+                >
+                  Làm mới
+                </Button>
+              </>
+            )}
+          </>
+        }
+      />
 
       {/* Main 2-Tab Switcher: BI+ vs Report Hub */}
       <div className="inline-flex bg-slate-900 border border-slate-800 rounded-2xl p-1">
@@ -232,79 +235,49 @@ export const BranchAnalyticsPage = () => {
 
       {/* 5 Strategic KPI Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3.5">
-        <div className="p-4 rounded-2xl bg-slate-900 border border-emerald-500/30 flex items-center justify-between">
-          <div className="min-w-0">
-            <div className="flex items-center gap-1.5">
-              <p className="text-xs text-slate-400 truncate">Doanh thu đa kênh ({days}d)</p>
-              {omni.revenueGrowthPercent !== null && omni.revenueGrowthPercent !== undefined && (
-                <span
-                  className={`px-1.5 py-0.5 rounded text-[10px] font-mono font-bold ${
-                    omni.revenueGrowthPercent >= 0
-                      ? 'bg-emerald-500/15 text-emerald-300'
-                      : 'bg-rose-500/15 text-rose-300'
-                  }`}
-                >
-                  {omni.revenueGrowthPercent >= 0 ? '+' : ''}
-                  {omni.revenueGrowthPercent}%
-                </span>
-              )}
-            </div>
-            <p className="text-lg font-black font-mono text-emerald-400 mt-1 truncate">{formatVND(omni.totalRevenue)}</p>
-            <p className="text-[11px] text-slate-500 mt-0.5">{omni.posOrders + omni.onlineOrders} đơn trong kỳ</p>
-          </div>
-          <TrendingUp className="w-5 h-5 text-emerald-400 shrink-0" />
-        </div>
-
-        <div className="p-4 rounded-2xl bg-slate-900 border border-teal-500/30 flex items-center justify-between">
-          <div className="min-w-0">
-            <p className="text-xs text-slate-400">Lợi nhuận gộp ({days}d)</p>
-            <p className="text-lg font-black font-mono text-teal-300 mt-1 truncate">
-              {formatVND(omni.grossProfit || 0)}
-            </p>
-            <p className="text-[11px] text-slate-400 mt-0.5">
-              Biên lãi gộp: <span className="font-mono font-bold text-teal-300">{omni.grossMarginPercent || 0}%</span>
-            </p>
-          </div>
-          <BarChart3 className="w-5 h-5 text-teal-400 shrink-0" />
-        </div>
-
-        <div className="p-4 rounded-2xl bg-slate-900 border border-cyan-500/30 flex items-center justify-between">
-          <div className="min-w-0">
-            <p className="text-xs text-slate-400">Tỷ trọng POS vs Online</p>
-            <p className="text-base font-black font-mono text-cyan-400 mt-1">
-              {omni.posSharePercent}% • {omni.onlineSharePercent}%
-            </p>
-            <p className="text-[11px] text-slate-500 mt-0.5">
-              {omni.posOrders} quầy / {omni.onlineOrders} web
-            </p>
-          </div>
-          <div className="flex gap-1 text-cyan-400 shrink-0">
-            <Store className="w-4 h-4" />
-            <Globe className="w-4 h-4 text-blue-400" />
-          </div>
-        </div>
-
-        <div className="p-4 rounded-2xl bg-slate-900 border border-blue-500/30 flex items-center justify-between">
-          <div className="min-w-0">
-            <p className="text-xs text-slate-400">Khung giờ cao điểm</p>
-            <p className="text-lg font-black font-mono text-blue-400 mt-1">
-              {data?.peakHourSlot?.hourLabel || 'Chưa có'}
-            </p>
-            <p className="text-[11px] text-slate-500 mt-0.5">
-              {data?.peakHourSlot ? `${data.peakHourSlot.totalOrders} đơn trong giờ` : 'Chờ phát sinh'}
-            </p>
-          </div>
-          <Clock className="w-5 h-5 text-blue-400 shrink-0" />
-        </div>
-
-        <div className="p-4 rounded-2xl bg-slate-900 border border-amber-500/30 flex items-center justify-between">
-          <div className="min-w-0">
-            <p className="text-xs text-slate-400">Tồn kho &gt; 30 ngày</p>
-            <p className="text-lg font-black font-mono text-amber-400 mt-1">{agingStock.length} mã SKU</p>
-            <p className="text-[11px] text-slate-500 mt-0.5">Cần xả / điều chuyển</p>
-          </div>
-          <AlertTriangle className="w-5 h-5 text-amber-400 shrink-0" />
-        </div>
+        <KpiCard
+          title={`Doanh thu đa kênh (${days}d)`}
+          value={formatVND(omni.totalRevenue)}
+          subtitle={`${omni.posOrders + omni.onlineOrders} đơn trong kỳ`}
+          icon={TrendingUp}
+          tone="success"
+          trend={
+            omni.revenueGrowthPercent !== null && omni.revenueGrowthPercent !== undefined
+              ? {
+                  label: `${omni.revenueGrowthPercent >= 0 ? '+' : ''}${omni.revenueGrowthPercent}%`,
+                  positive: omni.revenueGrowthPercent >= 0
+                }
+              : undefined
+          }
+        />
+        <KpiCard
+          title={`Lợi nhuận gộp (${days}d)`}
+          value={formatVND(omni.grossProfit || 0)}
+          subtitle={`Biên lãi gộp: ${omni.grossMarginPercent || 0}%`}
+          icon={BarChart3}
+          tone="info"
+        />
+        <KpiCard
+          title="Tỷ trọng POS vs Online"
+          value={`${omni.posSharePercent}% • ${omni.onlineSharePercent}%`}
+          subtitle={`${omni.posOrders} quầy / ${omni.onlineOrders} web`}
+          icon={Store}
+          tone="purple"
+        />
+        <KpiCard
+          title="Khung giờ cao điểm"
+          value={data?.peakHourSlot?.hourLabel || 'Chưa có'}
+          subtitle={data?.peakHourSlot ? `${data.peakHourSlot.totalOrders} đơn trong giờ` : 'Chờ phát sinh'}
+          icon={Clock}
+          tone="info"
+        />
+        <KpiCard
+          title="Tồn kho > 30 ngày"
+          value={`${agingStock.length} mã SKU`}
+          subtitle="Cần xả / điều chuyển"
+          icon={AlertTriangle}
+          tone="warning"
+        />
       </div>
 
       {/* 2 Charts: Daily Trend & 24h Peak Hours */}
@@ -479,14 +452,14 @@ export const BranchAnalyticsPage = () => {
       {/* Velocity & Aging Stock Tables */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
         {/* Sales Velocity */}
-        <div className="bg-slate-900 border border-slate-800 rounded-2xl overflow-hidden">
+        <div className="bg-slate-900/80 border border-slate-800 rounded-2xl overflow-hidden shadow-xs">
           <div className="px-5 py-3.5 border-b border-slate-800 flex flex-wrap items-center justify-between gap-2">
             <div>
               <h2 className="text-sm font-bold text-white">Tốc độ bán hàng &amp; Lãi gộp theo SKU</h2>
               <p className="text-xs text-slate-400">Đã trừ hàng trả lại • Tính trên tồn khả dụng thực tế</p>
             </div>
             <div className="flex items-center gap-1.5">
-              <div className="inline-flex bg-slate-950 border border-slate-800 rounded-lg p-0.5 text-[10px]">
+              <div className="inline-flex bg-slate-950 border border-slate-800 rounded-lg p-0.5 text-xs">
                 <button
                   type="button"
                   onClick={() => setVelocitySort('UNITS')}
@@ -508,58 +481,58 @@ export const BranchAnalyticsPage = () => {
               </div>
               <Link
                 to="/portal/inventory?tab=requests"
-                className="px-2.5 py-1 rounded-lg bg-blue-600/20 hover:bg-blue-600/30 border border-blue-500/30 text-blue-300 text-[11px] font-semibold inline-flex items-center gap-1 shrink-0"
+                className="px-2.5 py-1 rounded-lg bg-blue-600/20 hover:bg-blue-600/30 border border-blue-500/30 text-blue-300 text-xs font-semibold inline-flex items-center gap-1 shrink-0 whitespace-nowrap"
               >
                 <span>Xin cấp</span>
                 <ArrowRight className="w-3 h-3" />
               </Link>
             </div>
           </div>
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-xs text-slate-300">
-              <thead>
-                <tr className="bg-slate-950/90 border-b border-slate-800 text-[11px] font-bold uppercase tracking-wider text-slate-400">
-                  <th className="py-3 px-4">Sản phẩm / SKU</th>
-                  <th className="py-3 px-3 text-center">Đã bán / Lãi gộp</th>
-                  <th className="py-3 px-3 text-center">Khả dụng</th>
-                  <th className="py-3 px-4 text-right">Cảnh báo &amp; Xử lý</th>
+          <div className="overflow-x-auto scrollbar-thin">
+            <table className="w-full border-separate border-spacing-0 text-left text-xs text-slate-300">
+              <thead className="sticky top-0 z-10 bg-slate-950/95 backdrop-blur-sm">
+                <tr className="text-xs font-bold uppercase tracking-wider text-slate-400">
+                  <th className="border-b border-slate-800 py-3 px-4 whitespace-nowrap">Sản phẩm / SKU</th>
+                  <th className="border-b border-slate-800 py-3 px-3 text-center whitespace-nowrap">Đã bán / Lãi gộp</th>
+                  <th className="border-b border-slate-800 py-3 px-3 text-center whitespace-nowrap">Khả dụng</th>
+                  <th className="border-b border-slate-800 py-3 px-4 text-right whitespace-nowrap">Cảnh báo &amp; Xử lý</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-800/70">
                 {salesVelocity.map((v) => (
                   <tr key={v.productSkuId || v.sku} className="hover:bg-slate-800/40 transition-colors">
-                    <td className="py-2.5 px-4">
-                      <div className="font-bold text-slate-100">{v.productName}</div>
-                      <div className="text-[11px] font-mono text-slate-500">
+                    <td className="py-3 px-4">
+                      <div className="font-bold text-slate-100 truncate max-w-[200px]" title={v.productName}>{v.productName}</div>
+                      <div className="text-xs font-mono text-slate-400 whitespace-nowrap tabular-nums">
                         {v.sku} • {v.dailyVelocity}/ngày
                       </div>
                     </td>
-                    <td className="py-2.5 px-3 text-center font-mono">
+                    <td className="py-3 px-3 text-center font-mono whitespace-nowrap tabular-nums">
                       <div className="font-bold text-emerald-400">{v.unitsSold} SP</div>
-                      <div className="text-[10px] text-teal-300">
+                      <div className="text-xs text-teal-300">
                         +{formatVND(v.grossProfit || 0)} ({v.marginPercent || 0}%)
                       </div>
                     </td>
-                    <td className="py-2.5 px-3 text-center font-mono text-slate-200">{v.currentStock}</td>
-                    <td className="py-2.5 px-4 text-right space-y-1">
+                    <td className="py-3 px-3 text-center font-mono text-slate-200 whitespace-nowrap tabular-nums">{v.currentStock}</td>
+                    <td className="py-3 px-4 text-right space-y-1 whitespace-nowrap">
                       <div>
                         {v.restockAlert ? (
-                          <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-rose-500/15 text-rose-300 border border-rose-500/30">
+                          <Badge variant="danger" theme="dark" size="sm" dot={false}>
                             Cần xin nhập ({v.daysOfSupply ?? 0}d)
-                          </span>
+                          </Badge>
                         ) : (
-                          <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-800 text-slate-300">
+                          <Badge variant="neutral" theme="dark" size="sm" dot={false}>
                             Đủ ~{v.daysOfSupply ?? '—'} ngày
-                          </span>
+                          </Badge>
                         )}
                       </div>
-                      <div className="flex items-center justify-end gap-1.5 text-[10px]">
+                      <div className="flex items-center justify-end gap-1.5 text-xs">
                         <Link
                           to={`/portal/inventory?tab=stock&search=${encodeURIComponent(v.sku || '')}`}
                           className="text-cyan-400 hover:underline inline-flex items-center gap-0.5"
                         >
                           <span>Xem kho</span>
-                          <ExternalLink className="w-2.5 h-2.5" />
+                          <ExternalLink className="w-3 h-3" />
                         </Link>
                         {v.restockAlert && (
                           <>
@@ -575,8 +548,13 @@ export const BranchAnalyticsPage = () => {
                 ))}
                 {salesVelocity.length === 0 && (
                   <tr>
-                    <td colSpan="4" className="py-8 text-center text-slate-500">
-                      Chưa có dữ liệu bán hàng trong kỳ.
+                    <td colSpan="4" className="p-4">
+                      <EmptyState
+                        icon={TrendingUp}
+                        title="Chưa có dữ liệu bán hàng"
+                        description="Chưa có dữ liệu bán hàng trong kỳ."
+                        theme="dark"
+                      />
                     </td>
                   </tr>
                 )}
@@ -586,7 +564,7 @@ export const BranchAnalyticsPage = () => {
         </div>
 
         {/* Aging Stock (> 30 days) */}
-        <div className="bg-slate-900 border border-slate-800 rounded-2xl overflow-hidden">
+        <div className="bg-slate-900/80 border border-slate-800 rounded-2xl overflow-hidden shadow-xs">
           <div className="px-5 py-3.5 border-b border-slate-800 flex items-center justify-between gap-2">
             <div>
               <h2 className="text-sm font-bold text-white">Hàng tồn kho lưu lâu (&gt; 30 ngày)</h2>
@@ -594,40 +572,40 @@ export const BranchAnalyticsPage = () => {
             </div>
             <Link
               to="/portal/inventory?tab=transfers"
-              className="px-2.5 py-1 rounded-lg bg-amber-600/20 hover:bg-amber-600/30 border border-amber-500/30 text-amber-300 text-[11px] font-semibold inline-flex items-center gap-1 shrink-0"
+              className="px-2.5 py-1 rounded-lg bg-amber-600/20 hover:bg-amber-600/30 border border-amber-500/30 text-amber-300 text-xs font-semibold inline-flex items-center gap-1 shrink-0 whitespace-nowrap"
             >
               <span>Điều chuyển kho</span>
               <ArrowRight className="w-3 h-3" />
             </Link>
           </div>
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-xs text-slate-300">
-              <thead>
-                <tr className="bg-slate-950/90 border-b border-slate-800 text-[11px] font-bold uppercase tracking-wider text-slate-400">
-                  <th className="py-3 px-4">Sản phẩm / SKU</th>
-                  <th className="py-3 px-3 text-center">Số lượng tồn lâu</th>
-                  <th className="py-3 px-4 text-right">Tuổi tồn &amp; Xử lý</th>
+          <div className="overflow-x-auto scrollbar-thin">
+            <table className="w-full border-separate border-spacing-0 text-left text-xs text-slate-300">
+              <thead className="sticky top-0 z-10 bg-slate-950/95 backdrop-blur-sm">
+                <tr className="text-xs font-bold uppercase tracking-wider text-slate-400">
+                  <th className="border-b border-slate-800 py-3 px-4 whitespace-nowrap">Sản phẩm / SKU</th>
+                  <th className="border-b border-slate-800 py-3 px-3 text-center whitespace-nowrap">Số lượng tồn lâu</th>
+                  <th className="border-b border-slate-800 py-3 px-4 text-right whitespace-nowrap">Tuổi tồn &amp; Xử lý</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-800/70">
                 {agingStock.map((a) => (
                   <tr key={a.productSkuId || a.sku} className="hover:bg-slate-800/40 transition-colors">
-                    <td className="py-2.5 px-4">
-                      <div className="font-bold text-slate-100">{a.productName}</div>
-                      <div className="text-[11px] font-mono text-slate-500">
+                    <td className="py-3 px-4">
+                      <div className="font-bold text-slate-100 truncate max-w-[200px]" title={a.productName}>{a.productName}</div>
+                      <div className="text-xs font-mono text-slate-400 truncate max-w-[220px]" title={a.sampleSerials?.join(', ')}>
                         {a.sku} {a.sampleSerials?.length ? `• ${a.sampleSerials.join(', ')}` : ''}
                       </div>
                     </td>
-                    <td className="py-2.5 px-3 text-center font-mono font-bold text-amber-400">{a.agedQuantity}</td>
-                    <td className="py-2.5 px-4 text-right space-y-1">
-                      <div className="font-mono font-bold text-rose-400">{a.ageDays} ngày</div>
-                      <div className="flex items-center justify-end gap-1.5 text-[10px]">
+                    <td className="py-3 px-3 text-center font-mono font-bold text-amber-400 whitespace-nowrap tabular-nums">{a.agedQuantity}</td>
+                    <td className="py-3 px-4 text-right space-y-1 whitespace-nowrap">
+                      <div className="font-mono font-bold text-rose-400 tabular-nums">{a.ageDays} ngày</div>
+                      <div className="flex items-center justify-end gap-1.5 text-xs">
                         <Link
                           to={`/portal/inventory?tab=stock&search=${encodeURIComponent(a.sku || '')}`}
                           className="text-cyan-400 hover:underline inline-flex items-center gap-0.5"
                         >
                           <span>Xem Serial</span>
-                          <ExternalLink className="w-2.5 h-2.5" />
+                          <ExternalLink className="w-3 h-3" />
                         </Link>
                         <span className="text-slate-600">•</span>
                         <Link to="/portal/inventory?tab=transfers" className="text-amber-300 hover:underline font-semibold">
@@ -639,8 +617,13 @@ export const BranchAnalyticsPage = () => {
                 ))}
                 {agingStock.length === 0 && (
                   <tr>
-                    <td colSpan="3" className="py-8 text-center text-slate-500">
-                      Tuyệt vời! Không có hàng tồn kho lưu quá 30 ngày.
+                    <td colSpan="3" className="p-4">
+                      <EmptyState
+                        icon={Globe}
+                        title="Tồn kho khỏe mạnh"
+                        description="Tuyệt vời! Không có hàng tồn kho lưu quá 30 ngày."
+                        theme="dark"
+                      />
                     </td>
                   </tr>
                 )}

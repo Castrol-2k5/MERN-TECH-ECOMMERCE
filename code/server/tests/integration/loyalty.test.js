@@ -214,3 +214,35 @@ test('Wave 3 (2C): Khấu trừ trực tiếp giá trị ưu đãi vào tiền h
   expect((await wallet()).body.data.balance).toBe(25);
   expect(await AuditLog.countDocuments({ action: AUDIT_ACTIONS.LOYALTY_MANUAL_ADJUST, 'target.entityId': member._id })).toBe(1);
 });
+
+test('caps large orders, enforces monthly quota and expires only unused points once', async () => {
+  await saveProgram({ spendPerPoint: 50000, minOrderAmount: 500000 });
+  const order = await createPaidOrder();
+  expect((await wallet()).body.data.balance).toBe(0);
+  order.totalAmount = 89000000;
+  await order.save();
+  expect((await wallet()).body.data.balance).toBe(1000);
+  const rewardId = await createReward();
+  const key = randomUUID();
+  expect((await redeem(rewardId, key)).status).toBe(200);
+  const results = await Promise.all([redeem(rewardId, randomUUID()), redeem(rewardId, randomUUID())]);
+  expect(results.map(r => r.status).sort()).toEqual([200, 409]);
+  expect((await redeem(rewardId, key)).status).toBe(200);
+  const data = (await wallet()).body.data;
+  expect(data.balance).toBe(984);
+  expect(data.rewards[0].remainingThisMonth).toBe(0);
+  const future = new Date(Date.now() + 367 * 86400000);
+  await LoyaltyService.expirePoints(member._id, future);
+  await LoyaltyService.expirePoints(member._id, future);
+  await LoyaltyService.syncOrder(order);
+  expect((await wallet()).body.data.balance).toBe(0);
+  order.refundedAmount = 88000000;
+  order.orderStatus = 'PARTIALLY_RETURNED';
+  await order.save();
+  await LoyaltyService.syncOrder(order);
+  expect((await wallet()).body.data.balance).toBe(0);
+  order.orderStatus = 'RETURNED';
+  await order.save();
+  await LoyaltyService.syncOrder(order);
+  expect((await wallet()).body.data.balance).toBe(-16);
+});

@@ -1,3 +1,4 @@
+import MoneyInput from '../../../components/common/MoneyInput.jsx';
 import { formatVND as formatVnd } from '../../../utils/formatters.js';
 import { X, AlertCircle } from 'lucide-react';
 
@@ -76,13 +77,12 @@ export default function PayVendorModal({
             </div>
             <div>
               <label className="text-slate-300 block mb-1">Số tiền thanh toán (VND) *</label>
-              <input
-                type="number"
+              <MoneyInput
                 min="1000"
                 max={payingVendor.outstandingDebt}
                 required
                 value={paymentForm.amount}
-                onChange={(e) => setPaymentForm({ ...paymentForm, amount: e.target.value })}
+                onValueChange={(raw) => setPaymentForm({ ...paymentForm, amount: raw })}
                 className="w-full px-3 py-1.5 bg-slate-950 border border-slate-700 rounded-lg font-mono text-emerald-400"
               />
             </div>

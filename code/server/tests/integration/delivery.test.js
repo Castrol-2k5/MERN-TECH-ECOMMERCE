@@ -217,14 +217,20 @@ describe('Shipper, vận đơn và đối soát COD', () => {
       .send({ rewardId: reward.body.data.reward._id, requestId: randomUUID() });
     const code = redeemed.body.data.entry.voucherCode;
     expect((await wallet()).body.data.balance).toBe(4);
-    expect((await quote(code)).body.data.quote.totalAmount).toBe(880000);
+    const stackedQuote = {
+      totalAmount: 830000,
+      discountAmount: 170000,
+      applied: { trigger: 'AUTOMATIC', reward: { code, amount: 120000 } }
+    };
+    expect((await quote(code)).body.data.quote).toMatchObject(stackedQuote);
 
-    const second = await checkout(code, 880000);
+    const second = await checkout(code, stackedQuote.totalAmount);
     expect(second.status).toBe(201);
+    expect(second.body.data.order.totalAmount).toBe(stackedQuote.totalAmount);
     const cancel = () => request(app).patch(orderApi + '/' + second.body.data.order._id + '/cancel')
       .set('Authorization', auth(manager)).send({ reason: 'Khách đổi ý' });
     expect((await Promise.all([cancel(), cancel()])).filter(({ status }) => status === 200)).toHaveLength(1);
-    expect((await quote(code)).body.data.quote.totalAmount).toBe(880000);
+    expect((await quote(code)).body.data.quote).toMatchObject(stackedQuote);
     expect((await BranchInventory.findOne(stock)).quantity).toBe(2);
     expect(await AuditLog.countDocuments({ action: AUDIT_ACTIONS.ORDER_DISPATCH, 'target.code': first.orderCode })).toBe(1);
     expect(await AuditLog.countDocuments({ action: AUDIT_ACTIONS.DELIVERY_COD_REMIT, 'target.name': first.orderCode })).toBe(1);

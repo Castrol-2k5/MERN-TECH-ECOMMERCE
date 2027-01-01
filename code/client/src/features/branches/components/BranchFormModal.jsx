@@ -1,3 +1,4 @@
+import MoneyInput from '../../../components/common/MoneyInput.jsx';
 import { useState, useEffect } from 'react';
 import { X, Store, Navigation, Check, QrCode, TrendingUp, MapPin, Loader2 } from 'lucide-react';
 import { branchService } from '../services/branchService.js';
@@ -300,13 +301,12 @@ export const BranchFormModal = ({
             <label className="text-[11px] font-semibold text-slate-300 block">
               Chỉ tiêu doanh thu tháng (Monthly Target - VND):
             </label>
-            <input
-              type="number"
+            <MoneyInput
               min="0"
               step="1000000"
               value={monthlyRevenueTarget}
-              onChange={(e) => setMonthlyRevenueTarget(e.target.value)}
-              placeholder="500000000"
+              onValueChange={(raw) => setMonthlyRevenueTarget(raw)}
+              placeholder="500.000.000"
               className="w-full px-3 py-1.5 bg-slate-950 border border-slate-700 rounded-lg text-xs font-mono text-emerald-400 focus:outline-none focus:border-blue-500"
             />
             {branch?._id && (

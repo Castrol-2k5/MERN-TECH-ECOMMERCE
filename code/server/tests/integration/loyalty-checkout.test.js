@@ -9,7 +9,9 @@ import { BranchInventory } from '../../src/modules/inventory/inventory.model.js'
 import { LoyaltyService } from '../../src/modules/loyalty/loyalty.service.js';
 import { Order } from '../../src/modules/orders/order.model.js';
 import { Product } from '../../src/modules/products/product.model.js';
-import { PromotionRedemption } from '../../src/modules/promotions/promotion.model.js';
+import { Promotion, PromotionRedemption } from '../../src/modules/promotions/promotion.model.js';
+import { PromotionService } from '../../src/modules/promotions/promotion.service.js';
+import { getLineRefund } from '../../src/modules/orders/orderPricing.js';
 import { User, USER_ROLES } from '../../src/modules/users/user.model.js';
 import { generateAccessToken } from '../../src/utils/token.js';
 
@@ -84,5 +86,41 @@ test('applies a redeemed reward only to its owner at checkout and restores the v
   expect(cancelled.status).toBe(200);
   expect((await PromotionRedemption.findOne({ orderId: order._id })).status).toBe('RELEASED');
   expect((await LoyaltyService.getWallet(member.id, { page: 1, limit: 12 })).entries[0].voucherStatus).toBe('AVAILABLE');
-  expect((await checkout(member)).status).toBe(201);
+  const automatic = await Promotion.create({
+    name: 'Giảm 3%', trigger: 'AUTOMATIC', status: 'ACTIVE', discountType: 'PERCENT', discountValue: 3,
+    startsAt: new Date(Date.now() - 60000), endsAt: new Date(Date.now() + 60000),
+    minOrderAmount: 100000, categoryIds: [category._id], maxUses: 1
+  });
+  const preview = await request(app).post('/api/v1/promotions/quote').set('Authorization', token(member)).send({
+    branchId: branch.id, items: [{ productId: product.id, productSkuId: String(sku._id), quantity: 1 }],
+    couponCode: voucherCode
+  });
+  expect(preview.body.data.quote).toMatchObject({
+    totalAmount: 77000, discountAmount: 23000, couponMessage: null, lineDiscounts: [23000],
+    applied: { trigger: 'AUTOMATIC', reward: { code: voucherCode, amount: 20000 } }
+  });
+  expect(preview.body.data.quote.applied.reward).not.toHaveProperty('promotionId');
+  expect((await checkout(other)).status).toBe(400);
+  const stacked = await checkout(member);
+  expect(stacked.status).toBe(201);
+  const combined = stacked.body.data.order;
+  expect(combined).toMatchObject({
+    totalAmount: 77000, discountAmount: 23000, items: [{ promotionDiscountAmount: 23000 }],
+    promotion: { amount: 23000, reward: { code: voucherCode, amount: 20000 } }
+  });
+  expect(getLineRefund(combined, combined.items[0], 1)).toBe(77000);
+  const voucher = await Promotion.findOne({ code: voucherCode });
+  const offers = [[automatic.id, 3000], [voucher.id, 20000]];
+  expect((await checkout(member)).status).toBe(400);
+  for (const [id, amount] of offers) {
+    expect((await Promotion.findById(id)).usedCount).toBe(1);
+    const usage = await PromotionService.usage(id, { page: 1, limit: 10 });
+    expect(usage.redemptions.find(row => row.status === 'RESERVED').amount).toBe(amount);
+    expect(usage.totals.find(row => row._id === 'RESERVED').amount).toBe(amount);
+  }
+  const cancelStack = await request(app).patch(`/api/v1/orders/${combined._id}/cancel`)
+    .set('Authorization', token(admin)).send({ reason: 'Khách đổi ngày nhận hàng' });
+  expect(cancelStack.status).toBe(200);
+  for (const [id] of offers) expect((await Promotion.findById(id)).usedCount).toBe(0);
+  expect((await LoyaltyService.getWallet(member.id, { page: 1, limit: 12 })).entries[0].voucherStatus).toBe('AVAILABLE');
 });

@@ -3,19 +3,21 @@ import { confirmAction } from '../../components/common/confirm.js';
 import { useState, useEffect, useCallback } from 'react';
 import { useSelector } from 'react-redux';
 import {
-  Truck,
   RefreshCw,
-  CheckCircle2,
-  AlertCircle,
-  X,
   MapPin,
   Phone,
   User,
-  Package,
   CreditCard,
   Send,
   Printer
 } from 'lucide-react';
+import {
+  Badge,
+  Button,
+  Modal,
+  PageHeader,
+  Toast
+} from '../../components/common/index.js';
 import B2COrderDispatchTable from '../../features/orders/components/B2COrderDispatchTable';
 import BranchAllocationModal from '../../features/orders/components/BranchAllocationModal';
 import OrderSerialAssignDrawer from '../../features/orders/components/OrderSerialAssignDrawer';
@@ -322,56 +324,31 @@ export const OrderDispatchPage = () => {
   };
 
   return (
-    <div className="space-y-5 select-none font-sans text-slate-100">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div>
-          <div className="flex items-center gap-2 text-xs font-semibold text-blue-400 uppercase tracking-wider mb-1">
-            <Truck className="w-4 h-4" />
-            <span>Điều Phối Giao Hàng Toàn Chuỗi</span>
-          </div>
-          <h1 className="text-xl font-black text-slate-100 tracking-tight">
-            Điều Phối Đơn Online
-          </h1>
-          <p className="text-xs text-slate-400 mt-0.5">
-            Tự động gợi ý chi nhánh gần địa chỉ giao hàng và đủ tồn kho nhất để phân bổ đơn giao tận nơi
-          </p>
-        </div>
-
-        <div className="flex items-center gap-2">
-          <button
-            type="button"
+    <div className="space-y-5">
+      <PageHeader
+        theme="dark"
+        title="Điều Phối Đơn Online"
+        badge="Toàn chuỗi"
+        badgeVariant="info"
+        subtitle="Tự động gợi ý chi nhánh gần địa chỉ giao hàng và đủ tồn kho nhất để phân bổ đơn giao tận nơi"
+        actions={
+          <Button
+            theme="dark"
+            variant="secondary"
+            size="md"
+            icon={RefreshCw}
+            disabled={loading}
             onClick={async () => {
               await fetchLiveOrders();
               setToastMsg({ type: 'success', message: 'Dữ liệu đơn hàng B2C đã được đồng bộ mới nhất!' });
-              setTimeout(() => setToastMsg(null), 3000);
             }}
-            className="px-3.5 py-2 bg-slate-900 hover:bg-slate-800 border border-slate-800 rounded-xl text-xs font-semibold text-slate-300 flex items-center gap-1.5 transition-colors cursor-pointer"
           >
-            <RefreshCw className="w-3.5 h-3.5 text-blue-400" />
-            <span>Làm mới danh sách</span>
-          </button>
-        </div>
-      </div>
+            Làm mới danh sách
+          </Button>
+        }
+      />
 
-      {toastMsg && (
-        <div
-          className={`p-3 rounded-xl border text-xs font-semibold flex items-center justify-between animate-in fade-in ${
-            toastMsg.type === 'success'
-              ? 'bg-emerald-950/80 border-emerald-500/50 text-emerald-300'
-              : 'bg-rose-950/80 border-rose-500/50 text-rose-300'
-          }`}
-        >
-          <div className="flex items-center gap-2">
-            {toastMsg.type === 'success' ? (
-              <CheckCircle2 className="w-4 h-4 text-emerald-400" />
-            ) : (
-              <AlertCircle className="w-4 h-4 text-rose-400" />
-            )}
-            <span>{toastMsg.message}</span>
-          </div>
-          <button onClick={() => setToastMsg(null)} className="opacity-70 hover:opacity-100">✕</button>
-        </div>
-      )}
+      <Toast toast={toastMsg} onClose={() => setToastMsg(null)} />
 
       <B2COrderDispatchTable
         orders={orders}
@@ -441,142 +418,130 @@ export const OrderDispatchPage = () => {
       />
 
       {/* Order Detail Modal */}
-      {selectedOrder && (
-        <div
-          onMouseDown={(e) => {
-            if (e.target === e.currentTarget) setSelectedOrder(null);
-          }}
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-sm"
-        >
-          <div className="bg-slate-900 border border-slate-700 rounded-2xl w-full max-w-2xl shadow-2xl overflow-hidden text-slate-100 max-h-[90vh] flex flex-col">
-            <div className="px-5 py-4 border-b border-slate-800 flex items-center justify-between bg-slate-950/70">
-              <div>
-                <h3 className="font-bold text-sm text-white flex items-center gap-2">
-                  <Package className="w-4 h-4 text-blue-400" />
-                  <span>Chi tiết đơn hàng #{selectedOrder.orderCode}</span>
-                </h3>
-                <p className="text-[11px] text-slate-400 mt-0.5">
-                  Tạo lúc: {selectedOrder.createdAt ? new Date(selectedOrder.createdAt).toLocaleString('vi-VN') : '—'} • SLA: {selectedOrder.slaRemaining}
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={() => setSelectedOrder(null)}
-                className="p-1 text-slate-400 hover:text-white rounded-lg hover:bg-slate-800 cursor-pointer"
-              >
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-
-            <div className="p-5 space-y-4 overflow-y-auto text-xs">
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div className="p-3.5 rounded-xl bg-slate-950 border border-slate-800 space-y-1.5">
-                  <p className="text-[10px] font-bold uppercase text-slate-400">Thông tin khách hàng &amp; Địa chỉ giao</p>
-                  <p className="font-bold text-white flex items-center gap-1.5">
-                    <User className="w-3.5 h-3.5 text-blue-400" />
-                    <span>{selectedOrder.customerName}</span>
-                  </p>
-                  <p className="text-slate-300 font-mono flex items-center gap-1.5">
-                    <Phone className="w-3.5 h-3.5 text-slate-400" />
-                    <span>{selectedOrder.phone || '—'}</span>
-                  </p>
-                  <p className="text-slate-300 flex items-start gap-1.5 leading-relaxed">
-                    <MapPin className="w-3.5 h-3.5 text-rose-400 shrink-0 mt-0.5" />
-                    <span>{selectedOrder.shippingAddress}</span>
-                  </p>
-                  {selectedOrder.customerCoords && (
-                    <span className="inline-block px-2 py-0.5 rounded bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 text-[10px] font-mono">
-                      Đã có tọa độ: {selectedOrder.customerCoords.lat.toFixed(4)}, {selectedOrder.customerCoords.lng.toFixed(4)}
-                    </span>
-                  )}
-                </div>
-
-                <div className="p-3.5 rounded-xl bg-slate-950 border border-slate-800 space-y-1.5">
-                  <p className="text-[10px] font-bold uppercase text-slate-400">Điều phối &amp; Thanh toán</p>
-                  <p className="text-slate-300">
-                    Hình thức: <strong className="text-white">{selectedOrder.fulfillmentType}</strong>
-                  </p>
-                  <p className="text-slate-300">
-                    Chi nhánh gán: <strong className="text-cyan-300">{selectedOrder.assignedBranchName}</strong>
-                  </p>
-                  <p className="text-slate-300 flex items-center gap-1.5">
-                    <CreditCard className="w-3.5 h-3.5 text-amber-400" />
-                    <span>
-                      {selectedOrder.paymentMethod} •{' '}
-                      <strong className={selectedOrder.paymentStatus === 'PAID' ? 'text-emerald-400' : 'text-amber-300'}>
-                        {selectedOrder.paymentStatus}
-                      </strong>
-                    </span>
-                  </p>
-                  <p className="text-slate-300">
-                    Tổng tiền:{' '}
-                    <strong className="text-white font-mono">
-                      {new Intl.NumberFormat('vi-VN', { style: 'currency', currency: 'VND' }).format(selectedOrder.totalAmount || 0)}
-                    </strong>
-                  </p>
-                </div>
-              </div>
-
-              <div className="rounded-xl border border-slate-800 overflow-hidden">
-                <div className="px-3.5 py-2 bg-slate-950 border-b border-slate-800 text-[11px] font-bold text-slate-300">
-                  Danh sách sản phẩm ({selectedOrder.items?.length || 0} dòng)
-                </div>
-                <div className="divide-y divide-slate-800/70">
-                  {(selectedOrder.items || []).map((it, idx) => (
-                    <div key={`${it.productSkuId || idx}`} className="p-3 flex items-center justify-between gap-3">
-                      <div className="min-w-0">
-                        <p className="font-bold text-white truncate">{it.productName}</p>
-                        <p className="text-[11px] text-slate-400 font-mono">SKU: {it.sku} • SL: x{it.quantity}</p>
-                        {Array.isArray(it.serialsAssigned) && it.serialsAssigned.length > 0 && (
-                          <p className="text-[10px] text-cyan-300 font-mono mt-0.5">
-                            Serial: {it.serialsAssigned.join(', ')}
-                          </p>
-                        )}
-                      </div>
-                      <div className="text-right font-mono font-bold text-slate-200 shrink-0">
-                        {new Intl.NumberFormat('vi-VN', { style: 'currency', currency: 'VND' }).format(
-                          it.subtotal ?? (it.unitPrice || 0) * (it.quantity || 1)
-                        )}
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            </div>
-
-            <div className="px-5 py-3.5 border-t border-slate-800 bg-slate-950/60 flex items-center justify-end gap-2">
-              <button
-                type="button"
+      <Modal
+        isOpen={Boolean(selectedOrder)}
+        onClose={() => setSelectedOrder(null)}
+        title={selectedOrder ? `Chi tiết đơn hàng #${selectedOrder.orderCode}` : 'Chi tiết đơn hàng'}
+        subtitle={
+          selectedOrder
+            ? `Tạo lúc: ${selectedOrder.createdAt ? new Date(selectedOrder.createdAt).toLocaleString('vi-VN') : '—'} • SLA: ${selectedOrder.slaRemaining}`
+            : undefined
+        }
+        size="lg"
+        theme="dark"
+        footer={
+          selectedOrder && (
+            <div className="flex flex-wrap items-center justify-end gap-2.5">
+              <Button
+                theme="dark"
+                variant="secondary"
+                size="sm"
+                icon={Printer}
                 onClick={() => {
                   const target = selectedOrder;
                   setSelectedOrder(null);
                   setPickPackOrder(target);
                 }}
-                className="px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
               >
-                <Printer className="w-3.5 h-3.5 text-cyan-400" />
-                <span>In Pick &amp; Pack</span>
-              </button>
+                In Pick &amp; Pack
+              </Button>
               {authUser?.role === 'SUPER_ADMIN' &&
                 selectedOrder.fulfillmentMethod !== 'CLICK_COLLECT' &&
                 ['PENDING', 'PROCESSING'].includes(selectedOrder.status) && (
-                  <button
-                    type="button"
+                  <Button
+                    theme="dark"
+                    variant="primary"
+                    size="sm"
+                    icon={Send}
                     onClick={() => {
                       const target = selectedOrder;
                       setSelectedOrder(null);
                       setAllocationOrder(target);
                     }}
-                    className="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
                   >
-                    <Send className="w-3.5 h-3.5" />
-                    <span>Phân bổ / Đổi CN</span>
-                  </button>
+                    Phân bổ / Đổi CN
+                  </Button>
                 )}
             </div>
+          )
+        }
+      >
+        {selectedOrder && (
+          <div className="space-y-4 text-xs">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+              <div className="p-4 rounded-xl bg-slate-950/80 border border-slate-800 space-y-2">
+                <p className="text-xs font-bold uppercase text-slate-400">Thông tin khách hàng &amp; Địa chỉ giao</p>
+                <p className="font-bold text-sm text-white flex items-center gap-1.5">
+                  <User className="w-4 h-4 text-blue-400" />
+                  <span>{selectedOrder.customerName}</span>
+                </p>
+                <p className="text-slate-200 font-mono flex items-center gap-1.5">
+                  <Phone className="w-3.5 h-3.5 text-slate-400" />
+                  <span>{selectedOrder.phone || '—'}</span>
+                </p>
+                <p className="text-slate-300 flex items-start gap-1.5 leading-relaxed">
+                  <MapPin className="w-3.5 h-3.5 text-rose-400 shrink-0 mt-0.5" />
+                  <span>{selectedOrder.shippingAddress}</span>
+                </p>
+                {selectedOrder.customerCoords && (
+                  <Badge theme="dark" variant="success" size="sm" className="font-mono">
+                    Tọa độ: {selectedOrder.customerCoords.lat.toFixed(4)}, {selectedOrder.customerCoords.lng.toFixed(4)}
+                  </Badge>
+                )}
+              </div>
+
+              <div className="p-4 rounded-xl bg-slate-950/80 border border-slate-800 space-y-2">
+                <p className="text-xs font-bold uppercase text-slate-400">Điều phối &amp; Thanh toán</p>
+                <p className="text-slate-300">
+                  Hình thức: <strong className="text-white">{selectedOrder.fulfillmentType}</strong>
+                </p>
+                <p className="text-slate-300">
+                  Chi nhánh gán: <strong className="text-blue-300">{selectedOrder.assignedBranchName}</strong>
+                </p>
+                <p className="text-slate-300 flex items-center gap-1.5">
+                  <CreditCard className="w-3.5 h-3.5 text-amber-400" />
+                  <span>{selectedOrder.paymentMethod} •</span>
+                  <Badge theme="dark" variant={selectedOrder.paymentStatus === 'PAID' ? 'success' : 'warning'} size="sm">
+                    {selectedOrder.paymentStatus}
+                  </Badge>
+                </p>
+                <p className="text-slate-300">
+                  Tổng tiền:{' '}
+                  <strong className="text-base text-white font-mono tabular-nums">
+                    {new Intl.NumberFormat('vi-VN', { style: 'currency', currency: 'VND' }).format(selectedOrder.totalAmount || 0)}
+                  </strong>
+                </p>
+              </div>
+            </div>
+
+            <div className="rounded-xl border border-slate-800 overflow-hidden">
+              <div className="px-4 py-2.5 bg-slate-950 border-b border-slate-800 text-xs font-bold text-slate-300">
+                Danh sách sản phẩm ({selectedOrder.items?.length || 0} dòng)
+              </div>
+              <div className="divide-y divide-slate-800/70">
+                {(selectedOrder.items || []).map((it, idx) => (
+                  <div key={`${it.productSkuId || idx}`} className="p-3.5 flex items-center justify-between gap-3">
+                    <div className="min-w-0">
+                      <p className="font-bold text-white truncate">{it.productName}</p>
+                      <p className="text-xs text-slate-400 font-mono">SKU: {it.sku} • SL: x{it.quantity}</p>
+                      {Array.isArray(it.serialsAssigned) && it.serialsAssigned.length > 0 && (
+                        <p className="text-xs text-blue-300 font-mono mt-0.5 break-all">
+                          Serial: {it.serialsAssigned.join(', ')}
+                        </p>
+                      )}
+                    </div>
+                    <div className="text-right font-mono tabular-nums font-bold text-slate-100 shrink-0">
+                      {new Intl.NumberFormat('vi-VN', { style: 'currency', currency: 'VND' }).format(
+                        it.subtotal ?? (it.unitPrice || 0) * (it.quantity || 1)
+                      )}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
           </div>
-        </div>
-      )}
+        )}
+      </Modal>
     </div>
   );
 };

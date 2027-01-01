@@ -5,14 +5,21 @@ import {
   RefreshCw,
   Download,
   Store,
-  MapPin,
-  X,
   Layers,
   ArrowLeftRight,
   PackagePlus,
   Barcode,
   Wrench
 } from 'lucide-react';
+import {
+  Badge,
+  Button,
+  Input,
+  Modal,
+  PageHeader,
+  Select,
+  Toast
+} from '../../components/common/index.js';
 import inventoryService from '../../features/inventory/services/inventoryService';
 import branchService from '../../features/branches/services/branchService';
 import BranchStockKpiCards from '../../features/inventory/components/BranchStockKpiCards';
@@ -38,6 +45,7 @@ export const BranchInventoryPage = () => {
   const handleSelectHubTab = (tabKey) => {
     setSearchParams({ tab: tabKey });
   };
+
   const [branches, setBranches] = useState([]);
   const [selectedBranchId, setSelectedBranchId] = useState('');
   const [transferBranchScope, setTransferBranchScope] = useState('ALL');
@@ -47,7 +55,6 @@ export const BranchInventoryPage = () => {
   const [category, setCategory] = useState('TẤT CẢ');
   const [status, setStatus] = useState('ALL');
 
-  // Modals state
   const [activeSerialItem, setActiveSerialItem] = useState(null);
   const [activeAdjustItem, setActiveAdjustItem] = useState(null);
   const [activeShelfItem, setActiveShelfItem] = useState(null);
@@ -56,29 +63,31 @@ export const BranchInventoryPage = () => {
   const [shelfError, setShelfError] = useState('');
   const [toastMsg, setToastMsg] = useState(null);
 
-  // Fetch branches on mount
   useEffect(() => {
     let ignore = false;
-    branchService.getBranches().then((list) => {
-      if (!ignore && list && list.length > 0) {
-        const sortedList = [...list].sort((a, b) => {
-          const aHq = Boolean(a.isHeadquarter || a.branchCode === 'BR-HQ');
-          const bHq = Boolean(b.isHeadquarter || b.branchCode === 'BR-HQ');
-          return Number(bHq) - Number(aHq);
-        });
-        setBranches(sortedList);
-        const hqBranch = sortedList.find((b) => b.isHeadquarter || b.branchCode === 'BR-HQ');
-        const defaultBranchId =
-          authUser?.branchId && sortedList.some((b) => b._id === authUser.branchId)
-            ? authUser.branchId
-            : hqBranch?._id || sortedList[0]._id;
-        setSelectedBranchId(defaultBranchId);
-      } else if (!ignore) {
-        setLoading(false);
-      }
-    }).catch(() => {
-      if (!ignore) setLoading(false);
-    });
+    branchService
+      .getBranches()
+      .then((list) => {
+        if (!ignore && list && list.length > 0) {
+          const sortedList = [...list].sort((a, b) => {
+            const aHq = Boolean(a.isHeadquarter || a.branchCode === 'BR-HQ');
+            const bHq = Boolean(b.isHeadquarter || b.branchCode === 'BR-HQ');
+            return Number(bHq) - Number(aHq);
+          });
+          setBranches(sortedList);
+          const hqBranch = sortedList.find((b) => b.isHeadquarter || b.branchCode === 'BR-HQ');
+          const defaultBranchId =
+            authUser?.branchId && sortedList.some((b) => b._id === authUser.branchId)
+              ? authUser.branchId
+              : hqBranch?._id || sortedList[0]._id;
+          setSelectedBranchId(defaultBranchId);
+        } else if (!ignore) {
+          setLoading(false);
+        }
+      })
+      .catch(() => {
+        if (!ignore) setLoading(false);
+      });
     return () => {
       ignore = true;
     };
@@ -145,7 +154,6 @@ export const BranchInventoryPage = () => {
     };
 
     loadInventory();
-
     return () => {
       active = false;
     };
@@ -154,13 +162,12 @@ export const BranchInventoryPage = () => {
   const handleAdjustSubmit = async (payload) => {
     const res = await inventoryService.adjustStock({
       ...payload,
-      branchId: selectedBranchId,
+      branchId: selectedBranchId
     });
     setToastMsg({
       type: 'success',
-      message: res?.message || 'Cập nhật điều chỉnh tồn kho thành công!',
+      message: res?.message || 'Cập nhật điều chỉnh tồn kho thành công!'
     });
-    setTimeout(() => setToastMsg(null), 4000);
     fetchInventory();
   };
 
@@ -177,13 +184,12 @@ export const BranchInventoryPage = () => {
       await inventoryService.updateShelfLocation({
         branchId: selectedBranchId,
         productSkuId: activeShelfItem.productSkuId,
-        shelfLocation: clean,
+        shelfLocation: clean
       });
       setToastMsg({
         type: 'success',
-        message: `Đã cập nhật vị trí kệ "${clean}" cho SKU ${activeShelfItem.sku}`,
+        message: `Đã cập nhật vị trí kệ "${clean}" cho SKU ${activeShelfItem.sku}`
       });
-      setTimeout(() => setToastMsg(null), 4000);
       setActiveShelfItem(null);
       fetchInventory();
     } catch (err) {
@@ -194,80 +200,73 @@ export const BranchInventoryPage = () => {
   };
 
   return (
-    <div className="space-y-5 select-none font-sans text-slate-100">
-      {/* Top Page Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div>
-          <div className="flex items-center gap-2 text-xs font-semibold text-blue-400 uppercase tracking-wider mb-1">
-            <Store className="w-4 h-4" />
-            <span>Kho Chi Nhánh:</span>
-            {branches.length > 0 && (
-              authUser?.role === 'SUPER_ADMIN' ? (
-                <select
-                  value={activeHubTab === 'transfers' ? transferBranchScope : selectedBranchId}
-                  onChange={(e) => {
-                    const val = e.target.value;
-                    if (activeHubTab === 'transfers') {
-                      setTransferBranchScope(val);
-                      if (val !== 'ALL') {
+    <div className="space-y-5">
+      <PageHeader
+        theme="dark"
+        title="Tồn Kho Chi Nhánh"
+        badge="Kho 5-in-1"
+        badgeVariant="info"
+        subtitle="Theo dõi tồn kho tại cửa hàng, vị trí quầy kệ, điều chuyển hàng, xin cấp hàng từ kho tổng, kiểm kê và trả hàng lỗi"
+        actions={
+          <div className="flex flex-wrap items-center gap-2.5">
+            {branches.length > 0 &&
+              (authUser?.role === 'SUPER_ADMIN' ? (
+                <div className="w-60">
+                  <Select
+                    theme="dark"
+                    aria-label="Chọn kho chi nhánh"
+                    value={activeHubTab === 'transfers' ? transferBranchScope : selectedBranchId}
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      if (activeHubTab === 'transfers') {
+                        setTransferBranchScope(val);
+                        if (val !== 'ALL') setSelectedBranchId(val);
+                      } else {
                         setSelectedBranchId(val);
+                        setTransferBranchScope(val);
                       }
-                    } else {
-                      setSelectedBranchId(val);
-                      setTransferBranchScope(val);
-                    }
-                  }}
-                  className="bg-slate-800 text-slate-200 border border-slate-700 rounded-lg px-2.5 py-1 text-xs font-bold cursor-pointer hover:bg-slate-700 transition-colors"
-                >
-                  {activeHubTab === 'transfers' && (
-                    <option value="ALL">Tất cả chi nhánh (Toàn chuỗi)</option>
-                  )}
-                  {branches.map((b) => (
-                    <option key={b._id} value={b._id}>
-                      {b.branchName || b.name}
-                    </option>
-                  ))}
-                </select>
+                    }}
+                    options={[
+                      ...(activeHubTab === 'transfers'
+                        ? [{ value: 'ALL', label: 'Tất cả chi nhánh (Toàn chuỗi)' }]
+                        : []),
+                      ...branches.map((b) => ({ value: b._id, label: b.branchName || b.name }))
+                    ]}
+                  />
+                </div>
               ) : (
-                <span className="bg-slate-800/80 text-cyan-300 border border-slate-700 rounded-lg px-2.5 py-1 text-xs font-bold normal-case">
+                <Badge theme="dark" variant="info" size="md" icon={Store}>
                   {selectedBranch?.branchName || selectedBranch?.name || authUser?.branch?.name || 'Chi nhánh trực thuộc'}
-                </span>
-              )
+                </Badge>
+              ))}
+
+            {activeHubTab === 'stock' && (
+              <>
+                <Button
+                  theme="dark"
+                  variant="secondary"
+                  size="md"
+                  icon={RefreshCw}
+                  disabled={loading}
+                  onClick={fetchInventory}
+                >
+                  Làm mới
+                </Button>
+                <Button
+                  theme="dark"
+                  variant="primary"
+                  size="md"
+                  icon={Download}
+                  disabled={safeItems.length === 0}
+                  onClick={handleExportCsv}
+                >
+                  Xuất CSV Kiểm Kê
+                </Button>
+              </>
             )}
           </div>
-          <h1 className="text-xl font-black text-slate-100 tracking-tight">
-            Tồn Kho Chi Nhánh
-          </h1>
-          <p className="text-xs text-slate-400 mt-0.5">
-            Theo dõi tồn kho tại cửa hàng, vị trí quầy kệ, điều chuyển hàng, xin cấp hàng từ kho tổng, kiểm kê và trả hàng lỗi
-          </p>
-        </div>
-
-        {/* Action buttons (only shown on Tồn kho tab) */}
-        {activeHubTab === 'stock' && (
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={fetchInventory}
-              disabled={loading}
-              className="px-3 py-2 bg-slate-900 hover:bg-slate-800 border border-slate-800 rounded-xl text-xs font-semibold text-slate-300 flex items-center gap-1.5 transition-colors cursor-pointer"
-            >
-              <RefreshCw className={`w-3.5 h-3.5 text-blue-400 ${loading ? 'animate-spin' : ''}`} />
-              <span>Làm mới</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={handleExportCsv}
-              disabled={safeItems.length === 0}
-              className="px-3.5 py-2 bg-blue-600 hover:bg-blue-500 disabled:bg-slate-800 disabled:text-slate-500 text-white rounded-xl text-xs font-bold flex items-center gap-1.5 transition-all shadow-lg shadow-blue-600/20 cursor-pointer"
-            >
-              <Download className="w-3.5 h-3.5" />
-              <span>Xuất CSV Kiểm Kê</span>
-            </button>
-          </div>
-        )}
-      </div>
+        }
+      />
 
       {/* Unified 5-Tab Warehouse Hub Navigation */}
       <div className="flex flex-wrap gap-1.5 bg-slate-900 border border-slate-800 rounded-2xl p-1.5">
@@ -279,13 +278,13 @@ export const BranchInventoryPage = () => {
               key={tab.key}
               type="button"
               onClick={() => handleSelectHubTab(tab.key)}
-              className={`px-3.5 py-2 rounded-xl text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer transition-all ${
+              className={`h-9 px-3.5 rounded-xl text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer transition-all whitespace-nowrap ${
                 isActive
-                  ? 'bg-blue-600 text-white shadow-md shadow-blue-600/25'
-                  : 'text-slate-400 hover:text-white hover:bg-slate-800/60'
+                  ? 'bg-blue-600 text-white shadow-sm'
+                  : 'text-slate-300 hover:text-white hover:bg-slate-800/70'
               }`}
             >
-              <Icon className="w-3.5 h-3.5" />
+              <Icon className="w-4 h-4" />
               <span>{tab.label}</span>
             </button>
           );
@@ -295,145 +294,105 @@ export const BranchInventoryPage = () => {
       {activeHubTab === 'transfers' && (
         <StockTransferPage
           embedded
-          externalBranchId={
-            authUser?.role === 'SUPER_ADMIN' ? transferBranchScope : authUser?.branchId
-          }
+          externalBranchId={authUser?.role === 'SUPER_ADMIN' ? transferBranchScope : authUser?.branchId}
         />
       )}
-      {activeHubTab === 'requests' && <BranchStocktakePage externalBranchId={selectedBranchId} key={selectedBranchId} embedded forcedTab="REQUESTS" />}
-      {activeHubTab === 'stocktakes' && <BranchStocktakePage externalBranchId={selectedBranchId} key={selectedBranchId} embedded forcedTab="STOCKTAKE" />}
-      {activeHubTab === 'rma' && <BranchStocktakePage externalBranchId={selectedBranchId} key={selectedBranchId} embedded forcedTab="RMA" />}
+      {activeHubTab === 'requests' && (
+        <BranchStocktakePage externalBranchId={selectedBranchId} key={selectedBranchId} embedded forcedTab="REQUESTS" />
+      )}
+      {activeHubTab === 'stocktakes' && (
+        <BranchStocktakePage externalBranchId={selectedBranchId} key={selectedBranchId} embedded forcedTab="STOCKTAKE" />
+      )}
+      {activeHubTab === 'rma' && (
+        <BranchStocktakePage externalBranchId={selectedBranchId} key={selectedBranchId} embedded forcedTab="RMA" />
+      )}
 
       {activeHubTab === 'stock' && (
         <>
+          <Toast toast={toastMsg} onClose={() => setToastMsg(null)} />
 
-      {/* Notification Toast */}
-      {toastMsg && (
-        <div className="p-3 bg-emerald-950/80 border border-emerald-500/50 rounded-xl text-xs font-semibold text-emerald-300 flex items-center justify-between animate-in fade-in">
-          <span>{toastMsg.message}</span>
-          <button onClick={() => setToastMsg(null)} className="opacity-70 hover:opacity-100">✕</button>
-        </div>
-      )}
+          <BranchStockKpiCards items={safeItems} />
 
-      {/* 4 KPI Cards */}
-      <BranchStockKpiCards items={safeItems} />
+          <BranchStockTable
+            key={searchParams.get('search') || selectedBranchId}
+            items={safeItems}
+            loading={loading}
+            canAdjust={canAdjustSelectedBranch}
+            initialSearch={searchParams.get('search') || ''}
+            onOpenSerials={(item) => setActiveSerialItem(item)}
+            onOpenAdjust={(item) => setActiveAdjustItem(item)}
+            onOpenShelfEdit={(item) => {
+              setActiveShelfItem(item);
+              setShelfInput(item.shelfLocation || '');
+              setShelfError('');
+            }}
+            onSearch={setSearch}
+            onFilterCategory={setCategory}
+            onFilterStatus={setStatus}
+            selectedCategory={category}
+            selectedStatus={status}
+          />
 
-      {/* Branch Stock Table */}
-      <BranchStockTable key={searchParams.get('search') || selectedBranchId}
-        items={safeItems}
-        loading={loading}
-        canAdjust={canAdjustSelectedBranch}
-        initialSearch={searchParams.get('search') || ''}
-        onOpenSerials={(item) => setActiveSerialItem(item)}
-        onOpenAdjust={(item) => setActiveAdjustItem(item)}
-        onOpenShelfEdit={(item) => {
-          setActiveShelfItem(item);
-          setShelfInput(item.shelfLocation || '');
-          setShelfError('');
-        }}
-        onSearch={setSearch}
-        onFilterCategory={setCategory}
-        onFilterStatus={setStatus}
-        selectedCategory={category}
-        selectedStatus={status}
-      />
+          <SerialListDrawer
+            isOpen={Boolean(activeSerialItem)}
+            onClose={() => setActiveSerialItem(null)}
+            item={activeSerialItem}
+            branchId={selectedBranchId}
+          />
 
-      {/* Serial Drawer */}
-      <SerialListDrawer
-        isOpen={Boolean(activeSerialItem)}
-        onClose={() => setActiveSerialItem(null)}
-        item={activeSerialItem}
-        branchId={selectedBranchId}
-      />
+          <StockAdjustModal
+            isOpen={Boolean(activeAdjustItem)}
+            onClose={() => setActiveAdjustItem(null)}
+            item={activeAdjustItem}
+            onSubmit={handleAdjustSubmit}
+          />
 
-      {/* Stock Adjust Modal */}
-      <StockAdjustModal
-        isOpen={Boolean(activeAdjustItem)}
-        onClose={() => setActiveAdjustItem(null)}
-        item={activeAdjustItem}
-        onSubmit={handleAdjustSubmit}
-      />
-
-      {/* Shelf Location Modal */}
-      {activeShelfItem && (
-        <div
-          onMouseDown={(e) => {
-            if (e.target === e.currentTarget) setActiveShelfItem(null);
-          }}
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-sm animate-in fade-in"
-        >
-          <div className="bg-slate-900 border border-slate-700 rounded-2xl w-full max-w-md shadow-2xl overflow-hidden text-slate-100">
-            <div className="px-5 py-4 border-b border-slate-800 flex items-center justify-between bg-slate-950/60">
-              <div className="flex items-center gap-2">
-                <MapPin className="w-4 h-4 text-blue-400" />
-                <div>
-                  <h3 className="font-bold text-sm text-white">Cập nhật Vị trí Quầy Kệ</h3>
-                  <p className="text-[11px] text-slate-400 truncate max-w-xs">
-                    {activeShelfItem.productName} ({activeShelfItem.sku})
-                  </p>
-                </div>
-              </div>
-              <button
-                type="button"
-                onClick={() => setActiveShelfItem(null)}
-                className="p-1 text-slate-400 hover:text-white rounded-lg hover:bg-slate-800 cursor-pointer"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-
-            <form onSubmit={handleShelfSubmit} className="p-5 space-y-4 text-xs">
-              <div>
-                <label className="font-semibold text-slate-300 block mb-1.5">
-                  Vị trí lưu trữ tại cửa hàng:
-                </label>
-                <input
-                  type="text"
+          <Modal
+            isOpen={Boolean(activeShelfItem)}
+            onClose={() => setActiveShelfItem(null)}
+            title="Cập nhật Vị trí Quầy Kệ"
+            subtitle={activeShelfItem ? `${activeShelfItem.productName} (${activeShelfItem.sku})` : undefined}
+            size="sm"
+            theme="dark"
+          >
+            {activeShelfItem && (
+              <form onSubmit={handleShelfSubmit} className="space-y-4">
+                <Input
+                  theme="dark"
+                  label="Vị trí lưu trữ tại cửa hàng"
                   value={shelfInput}
                   onChange={(e) => setShelfInput(e.target.value)}
                   placeholder="VD: Tủ kính A-01, Kệ B-02, Kho sau C-03..."
                   maxLength={60}
                   autoFocus
-                  className="w-full px-3 py-2 bg-slate-950 border border-slate-700 rounded-xl text-slate-100 font-mono focus:outline-none focus:border-blue-500"
+                  className="font-mono"
+                  error={shelfError}
                 />
-                <div className="flex flex-wrap gap-1.5 mt-2">
+
+                <div className="flex flex-wrap gap-1.5">
                   {['Tủ kính A-01', 'Kệ trưng bày B-01', 'Kho sau C-01', 'Kệ phụ kiện D-01'].map((preset) => (
                     <button
                       key={preset}
                       type="button"
                       onClick={() => setShelfInput(preset)}
-                      className="px-2 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 text-[11px] cursor-pointer"
+                      className="h-8 px-2.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 text-xs font-medium cursor-pointer"
                     >
                       {preset}
                     </button>
                   ))}
                 </div>
-              </div>
 
-              {shelfError && (
-                <p className="text-rose-400 text-[11px] font-semibold">{shelfError}</p>
-              )}
-
-              <div className="flex justify-end gap-2 pt-2 border-t border-slate-800">
-                <button
-                  type="button"
-                  onClick={() => setActiveShelfItem(null)}
-                  className="px-3.5 py-2 rounded-xl bg-slate-800 text-slate-300 font-semibold cursor-pointer"
-                >
-                  Hủy
-                </button>
-                <button
-                  type="submit"
-                  disabled={savingShelf}
-                  className="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-500 text-white font-bold cursor-pointer disabled:opacity-50"
-                >
-                  {savingShelf ? 'Đang lưu...' : 'Lưu vị trí kệ'}
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
+                <div className="flex justify-end gap-2.5 pt-2">
+                  <Button theme="dark" variant="secondary" size="md" onClick={() => setActiveShelfItem(null)}>
+                    Hủy
+                  </Button>
+                  <Button type="submit" theme="dark" variant="primary" size="md" isLoading={savingShelf}>
+                    {savingShelf ? 'Đang lưu...' : 'Lưu vị trí kệ'}
+                  </Button>
+                </div>
+              </form>
+            )}
+          </Modal>
         </>
       )}
     </div>

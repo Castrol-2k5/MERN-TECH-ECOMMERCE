@@ -64,7 +64,7 @@ export const Toast = ({
           <div className="flex-1 min-w-0 pr-2">
             <div className="flex items-center gap-2 mb-1">
               <span
-                className={`px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider border ${style.badge}`}
+                className={`px-2 py-0.5 rounded-full text-xs font-bold uppercase tracking-wider border whitespace-nowrap ${style.badge}`}
               >
                 {type === 'success'
                   ? 'Thành công'
@@ -86,7 +86,8 @@ export const Toast = ({
           <button
             type="button"
             onClick={onClose}
-            className="p-1 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 transition-colors shrink-0"
+            aria-label="Đóng thông báo"
+            className="p-1 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 transition-colors shrink-0 cursor-pointer"
           >
             <X className="w-4 h-4" />
           </button>

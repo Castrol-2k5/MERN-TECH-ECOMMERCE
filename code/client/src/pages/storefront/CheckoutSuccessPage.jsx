@@ -17,6 +17,7 @@ import {
   Info
 } from 'lucide-react';
 import { orderService } from '../../features/orders/services/orderService.js';
+import Modal from '../../components/common/Modal.jsx';
 export const CheckoutSuccessPage = () => {
   const location = useLocation();
   const navigate = useNavigate();
@@ -210,20 +211,20 @@ export const CheckoutSuccessPage = () => {
                 <CreditCard className="w-4 h-4 text-blue-600" />
                 <span>Thanh toán VNPAY thành công</span>
               </span>
-              <span className="text-[10px] font-black uppercase tracking-wider px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800">
+              <span className="text-xs font-black uppercase tracking-wider px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800 whitespace-nowrap">
                 Đã thanh toán
               </span>
             </div>
-            <div className="grid grid-cols-2 gap-2 text-[11px] text-slate-600 pt-1 border-t border-blue-100">
+            <div className="grid grid-cols-2 gap-2 text-xs text-slate-600 pt-1 border-t border-blue-100">
               {vnpTransactionNo && (
                 <div>
-                  <span className="text-slate-400 block">Mã giao dịch VNPAY:</span>
-                  <span className="font-mono font-bold text-slate-800">{vnpTransactionNo}</span>
+                  <span className="text-slate-500 block">Mã giao dịch VNPAY:</span>
+                  <span className="font-mono font-bold text-slate-800 tabular-nums">{vnpTransactionNo}</span>
                 </div>
               )}
               {vnpBankCode && (
                 <div>
-                  <span className="text-slate-400 block">Ngân hàng thanh toán:</span>
+                  <span className="text-slate-500 block">Ngân hàng thanh toán:</span>
                   <span className="font-bold text-slate-800">{vnpBankCode}</span>
                 </div>
               )}
@@ -235,7 +236,7 @@ export const CheckoutSuccessPage = () => {
         <div className="p-5 rounded-2xl bg-slate-50 border border-slate-200/80 max-w-lg mx-auto space-y-3 text-left">
           <div className="flex items-center justify-between pb-3 border-b border-slate-200">
             <div>
-              <span className="text-[11px] font-bold text-slate-400 block uppercase">
+              <span className="text-xs font-bold text-slate-500 block uppercase">
                 Mã đơn hàng
               </span>
               <span className="font-mono font-black text-base text-blue-600">
@@ -264,19 +265,19 @@ export const CheckoutSuccessPage = () => {
 
           <div className="grid grid-cols-2 gap-3 text-xs">
             <div>
-              <span className="text-slate-400 block text-[11px]">Người nhận:</span>
+              <span className="text-slate-500 block text-xs">Người nhận:</span>
               <span className="font-bold text-slate-800">{customerInfo.fullName || 'Khách hàng'}</span>
             </div>
             <div>
-              <span className="text-slate-400 block text-[11px]">Số điện thoại:</span>
-              <span className="font-bold text-slate-800">{customerInfo.phone || 'Đã ghi nhận'}</span>
+              <span className="text-slate-500 block text-xs">Số điện thoại:</span>
+              <span className="font-bold text-slate-800 tabular-nums">{customerInfo.phone || 'Đã ghi nhận'}</span>
             </div>
           </div>
 
           {totalAmount > 0 && (
             <div className="pt-2 border-t border-slate-200 flex justify-between items-baseline">
               <span className="text-xs font-bold text-slate-600">Tổng thanh toán:</span>
-              <span className="text-xl font-black text-blue-600">{formatPrice(totalAmount)}</span>
+              <span className="text-xl font-black text-blue-600 tabular-nums">{formatPrice(totalAmount)}</span>
             </div>
           )}
         </div>
@@ -296,12 +297,12 @@ export const CheckoutSuccessPage = () => {
                   <strong className="text-slate-800">Chi nhánh nhận máy:</strong> {orderState?.branchId?.name || customerInfo.address || 'Hệ thống showroom TechOne'}
                 </span>
               </p>
-              <p className="flex items-center gap-1.5 text-[11px] text-slate-500">
+              <p className="flex items-center gap-1.5 text-xs text-slate-500">
                 <Clock className="w-3.5 h-3.5 text-slate-400 shrink-0" />
-                <span>Hàng sẵn sàng nhận sau: <strong>15 - 30 phút</strong> từ khi đặt đơn</span>
+                <span>Hàng sẵn sàng nhận sau: <strong className="tabular-nums">15 - 30 phút</strong> từ khi đặt đơn</span>
               </p>
-              <p className="text-[11px] text-blue-700 bg-white/80 p-2.5 rounded-xl border border-blue-200 font-medium">
-                💡 Khi đến quầy thu ngân, vui lòng xuất trình <strong>Mã đơn hàng {orderCode}</strong> để nhân viên bàn giao máy kèm kích hoạt bảo hành điện tử.
+              <p className="text-xs text-blue-800 bg-white/80 p-2.5 rounded-xl border border-blue-200 font-medium">
+                Khi đến quầy thu ngân, vui lòng xuất trình <strong>Mã đơn hàng {orderCode}</strong> để nhân viên bàn giao máy kèm kích hoạt bảo hành điện tử.
               </p>
             </div>
           ) : (
@@ -314,9 +315,9 @@ export const CheckoutSuccessPage = () => {
                   </span>
                 </p>
               )}
-              <p className="flex items-center gap-1.5 text-[11px] text-slate-500">
+              <p className="flex items-center gap-1.5 text-xs text-slate-500">
                 <Clock className="w-3.5 h-3.5 text-slate-400 shrink-0" />
-                <span>Thời gian giao hàng dự kiến: <strong>2h - 48h</strong> làm việc</span>
+                <span>Thời gian giao hàng dự kiến: <strong className="tabular-nums">2h - 48h</strong> làm việc</span>
               </p>
             </div>
           )}
@@ -389,76 +390,62 @@ export const CheckoutSuccessPage = () => {
       </div>
 
       {/* Confirm Guest Saved Order Info Modal */}
-      {pendingNavPath && (
-        <div
-          className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4"
-          onClick={() => setPendingNavPath(null)}
-        >
-          <div
-            onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-md bg-white rounded-3xl border border-slate-200 p-6 shadow-2xl space-y-4 text-left"
-          >
-            <div className="flex items-start gap-3">
-              <div className="w-10 h-10 rounded-2xl bg-amber-100 text-amber-600 flex items-center justify-center shrink-0">
-                <AlertTriangle className="w-5 h-5" />
-              </div>
-              <div>
-                <h3 className="text-sm font-black text-slate-900">Bạn đã lưu thông tin tra cứu đơn hàng chưa?</h3>
-                <p className="text-xs text-slate-500 mt-1 leading-relaxed">
-                  Vì bạn đặt hàng không cần tài khoản và hệ thống không lưu thông tin cá nhân trên trình duyệt, vui lòng lưu lại 2 thông tin sau trước khi rời trang:
-                </p>
-              </div>
-            </div>
-
-            <div className="rounded-2xl bg-slate-50 border border-slate-200 p-3.5 space-y-1.5 text-xs">
-              <div className="flex justify-between">
-                <span className="text-slate-500">Mã đơn hàng:</span>
-                <strong className="font-mono text-slate-900 select-all">{orderCode}</strong>
-              </div>
-              <div className="flex justify-between">
-                <span className="text-slate-500">Số điện thoại nhận:</span>
-                <strong className="font-mono text-slate-900 select-all">{customerInfo.phone || 'Đã ghi nhận'}</strong>
-              </div>
-            </div>
-
-            <div className="flex flex-col sm:flex-row justify-end gap-2 pt-1">
-              <button
-                type="button"
-                onClick={() => setPendingNavPath(null)}
-                className="px-4 py-2.5 rounded-xl border border-slate-200 text-xs font-bold text-slate-600 hover:bg-slate-50 cursor-pointer"
-              >
-                Ở lại trang này
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  const dest = pendingNavPath;
-                  setHasSavedCode(true);
-                  setPendingNavPath(null);
-                  navigate(dest);
-                }}
-                className="px-4 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-bold cursor-pointer"
-              >
-                Tôi đã lưu, tiếp tục
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  const dest = pendingNavPath;
-                  navigator.clipboard.writeText(orderCode);
-                  setHasSavedCode(true);
-                  setPendingNavPath(null);
-                  navigate(dest);
-                }}
-                className="px-4 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer"
-              >
-                <Copy className="w-3.5 h-3.5" />
-                <span>Sao chép mã &amp; Tiếp tục</span>
-              </button>
-            </div>
+      <Modal
+        isOpen={Boolean(pendingNavPath)}
+        onClose={() => setPendingNavPath(null)}
+        theme="light"
+        size="sm"
+        title="Bạn đã lưu thông tin tra cứu đơn hàng chưa?"
+        subtitle="Vì bạn đặt hàng không cần tài khoản và hệ thống không lưu thông tin cá nhân trên trình duyệt, vui lòng lưu lại 2 thông tin sau trước khi rời trang:"
+        footer={
+          <div className="flex flex-col sm:flex-row justify-end gap-2 w-full">
+            <button
+              type="button"
+              onClick={() => setPendingNavPath(null)}
+              className="px-4 py-2.5 rounded-xl border border-slate-200 text-xs font-bold text-slate-600 hover:bg-slate-100 cursor-pointer"
+            >
+              Ở lại trang này
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                const dest = pendingNavPath;
+                setHasSavedCode(true);
+                setPendingNavPath(null);
+                navigate(dest);
+              }}
+              className="px-4 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-bold cursor-pointer"
+            >
+              Tôi đã lưu, tiếp tục
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                const dest = pendingNavPath;
+                navigator.clipboard.writeText(orderCode);
+                setHasSavedCode(true);
+                setPendingNavPath(null);
+                navigate(dest);
+              }}
+              className="px-4 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer"
+            >
+              <Copy className="w-3.5 h-3.5" />
+              <span>Sao chép mã &amp; Tiếp tục</span>
+            </button>
+          </div>
+        }
+      >
+        <div className="rounded-2xl bg-slate-50 border border-slate-200 p-3.5 space-y-2 text-xs">
+          <div className="flex justify-between items-center gap-2">
+            <span className="text-slate-500">Mã đơn hàng:</span>
+            <strong className="font-mono text-slate-900 select-all">{orderCode}</strong>
+          </div>
+          <div className="flex justify-between items-center gap-2">
+            <span className="text-slate-500">Số điện thoại nhận:</span>
+            <strong className="font-mono text-slate-900 select-all tabular-nums">{customerInfo.phone || 'Đã ghi nhận'}</strong>
           </div>
         </div>
-      )}
+      </Modal>
     </div>
   );
 };

@@ -28,7 +28,7 @@ export const ProductImageGallery = ({
     <div className="flex flex-col gap-3 w-full">
       <div className="relative group w-full aspect-4/3 sm:aspect-square lg:h-[460px] rounded-2xl bg-white border border-slate-200/80 p-6 flex items-center justify-center overflow-hidden shadow-xs">
         {discountPercentage > 0 && (
-          <span className="absolute top-4 left-4 z-10 px-3 py-1 bg-red-600 text-white text-xs font-black rounded-lg shadow-sm">
+          <span className="absolute top-4 left-4 z-10 px-3 py-1 bg-rose-600 text-white text-xs font-bold tabular-nums whitespace-nowrap rounded-lg shadow-sm">
             -{discountPercentage}% • TECH FEST
           </span>
         )}
@@ -57,7 +57,7 @@ export const ProductImageGallery = ({
             >
               <ChevronRight className="w-5 h-5" />
             </button>
-            <span className="absolute bottom-3 right-3 px-2.5 py-1 rounded-full bg-slate-900/75 text-white text-[11px] font-bold">
+            <span className="absolute bottom-3 right-3 px-2.5 py-1 rounded-full bg-slate-900/75 text-white text-xs font-bold tabular-nums whitespace-nowrap">
               {safeIndex + 1} / {displayImages.length}
             </span>
           </>

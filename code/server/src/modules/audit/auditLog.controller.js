@@ -19,7 +19,7 @@ export class AuditLogController {
 
   static getStats = catchAsync(async (req, res) => {
     const scopedBranchId = req.scopedBranchId || req.query.branchId || null;
-    const stats = await AuditLogService.getStats(scopedBranchId);
+    const stats = await AuditLogService.getStats(scopedBranchId, req.query.view);
 
     return sendSuccess(res, {
       statusCode: 200,

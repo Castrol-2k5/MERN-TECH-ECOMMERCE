@@ -1,16 +1,15 @@
 import { galleryImages } from '../../features/products/utils/variant.js';
 import { formatVND as formatPrice } from '../../utils/formatters.js';
 import { defaultSku as chooseSku } from '../../features/products/utils/defaultSku.js';
-import { useState, useEffect, useMemo } from 'react';
-import { useParams, Link, useNavigate } from 'react-router-dom';
-import { useDispatch } from 'react-redux';
+import { useState, useEffect, useLayoutEffect, useMemo } from 'react';
+import { useParams, Link, useNavigate, useLocation } from 'react-router-dom';
+import { useDispatch, useSelector } from 'react-redux';
 import {
   Truck,
   RotateCcw,
   ShieldCheck,
   Gift,
   Star,
-  CheckCircle2,
   Scale,
   ShoppingCart,
   AlertCircle,
@@ -24,7 +23,8 @@ import MultiBranchStockBox from '../../features/inventory/components/MultiBranch
 import ProductCard from '../../features/products/components/ProductCard.jsx';
 import AccessoryRecommendations from '../../features/products/components/AccessoryRecommendations.jsx';
 import productService from '../../features/products/services/productService.js';
-import reviewService from '../../features/reviews/services/reviewService.js';
+import ProductReviews from '../../features/reviews/ProductReviews.jsx';
+import useProductReviews from '../../features/reviews/useProductReviews.js';
 import { createCartItem } from '../../features/products/services/productAdapter.js';
 import { addToCart } from '../../store/slices/cartSlice.js';
 import { addToCompare } from '../../store/slices/compareSlice.js';
@@ -32,27 +32,49 @@ import Spinner from '../../components/common/Spinner.jsx';
 
 export const ProductDetailPage = () => {
   const { slug } = useParams();
+  useLayoutEffect(() => {
+    window.scrollTo({ top: 0, left: 0, behavior: 'instant' });
+  }, [slug]);
+
   return <ProductContent key={slug} slug={slug} />;
 };
 
 const ProductContent = ({ slug }) => {
   const navigate = useNavigate();
   const dispatch = useDispatch();
+  const authUser = useSelector((state) => state.auth?.user);
+  const isInternalAccount = Boolean(authUser?.role && authUser.role !== 'CUSTOMER');
   const { product, isLoading } = useProductDetail(slug);
 
   const [selectedSkuId, setSelectedSkuId] = useState(null);
   const [previewImage, setPreviewImage] = useState(null);
-  const [activeTab, setActiveTab] = useState('specs');
+  const { search } = useLocation();
+  const [activeTab, setActiveTab] = useState(() =>
+    new URLSearchParams(search).get('tab') === 'reviews' ? 'reviews' : 'specs'
+  );
   const [branchChoice, setSelectedBranch] = useState(null);
-  const [toastInfo, setToastInfo] = useState(null);
   const [relatedProducts, setRelatedProducts] = useState([]);
   const [stock, setStockSummary] = useState(null);
-  const [productReviews, setProductReviews] = useState([]);
-  const [reviewSummary, setReviewSummary] = useState({ totalReviews: 0, avgRating: 0 });
+  const feedback = useProductReviews(product?._id || product?.id);
+  const reviewSummary = feedback.data?.summary || { totalReviews: 0 };
+  const { setQuery: setReviewQuery } = feedback;
+  useEffect(() => {
+    // Khách có thể vừa gửi đánh giá từ trang đơn hàng ở tab khác.
+    const refreshReviews = () => setReviewQuery(query => ({ ...query }));
+    window.addEventListener('focus', refreshReviews);
+    return () => window.removeEventListener('focus', refreshReviews);
+  }, [setReviewQuery]);
+
+  useEffect(() => {
+    if (activeTab === 'reviews' && !isLoading) {
+      document.getElementById('product-tabs')?.scrollIntoView({ block: 'start' });
+    }
+  }, [activeTab, isLoading]);
 
   const activeSku = product?.skus?.find((sku) => sku._id === selectedSkuId && sku.isActive !== false)
     ?? chooseSku(product?.skus);
   const selectedOptions = activeSku?.options ?? {};
+  const selectedStorage = selectedOptions['Bộ nhớ trong'] || selectedOptions['Dung lượng SSD'];
   const isVariantAvailable = Boolean(activeSku);
   const stockSummary = stock?.skuId && stock.skuId === activeSku?._id
     ? stock : { totalStock: null, branches: [] };
@@ -77,13 +99,8 @@ const ProductContent = ({ slug }) => {
       stockSummary.branches.length > 0 &&
       stockSummary.totalStock <= 0);
 
-  const showToast = (title, subtitle) => {
-    setToastInfo({ title, subtitle });
-    setTimeout(() => setToastInfo(null), 3500);
-  };
-
   const handleAddToCartOnly = () => {
-    if (!product || !isVariantAvailable || isOutOfStockAllBranches) return;
+    if (!product || !isVariantAvailable || isOutOfStockAllBranches || isInternalAccount) return;
     const item = createCartItem({
       product,
       activeSku,
@@ -91,14 +108,10 @@ const ProductContent = ({ slug }) => {
       options: selectedOptions,
     });
     dispatch(addToCart(item));
-    showToast(
-      'Đã thêm sản phẩm vào giỏ hàng!',
-      `${product.name} (${currentSkuCode})`
-    );
   };
 
   const handleBuyNow = () => {
-    if (!product || !isVariantAvailable || isOutOfStockAllBranches) return;
+    if (!product || !isVariantAvailable || isOutOfStockAllBranches || isInternalAccount) return;
     const item = createCartItem({
       product,
       activeSku,
@@ -106,12 +119,12 @@ const ProductContent = ({ slug }) => {
       options: selectedOptions,
       fulfillmentType: 'DELIVERY',
     });
-    dispatch(addToCart(item));
+    dispatch(addToCart({ ...item, silent: true }));
     navigate('/checkout?mode=DELIVERY', { state: { selectedSkuIds: [item.productSkuId] } });
   };
 
   const handleReserveClickCollect = () => {
-    if (!canReserve || isOutOfStockAllBranches) return;
+    if (!canReserve || isOutOfStockAllBranches || isInternalAccount) return;
     const effectiveBranch =
       selectedBranch ||
       (stockSummary.branches || []).find((b) => Number(b.quantity || 0) > 0) ||
@@ -127,7 +140,7 @@ const ProductContent = ({ slug }) => {
       pickupBranch: branchName,
       pickupBranchId: branchId,
     });
-    dispatch(addToCart(item));
+    dispatch(addToCart({ ...item, silent: true }));
     if (effectiveBranch && branchId) {
       try {
         localStorage.setItem(
@@ -175,22 +188,6 @@ const ProductContent = ({ slug }) => {
         }
       });
 
-    if (pid) {
-      reviewService
-        .getProductReviews(pid)
-        .then((res) => {
-          if (isMounted) {
-            setProductReviews(res.reviews || []);
-            setReviewSummary(res.summary || { totalReviews: 0, avgRating: 0 });
-          }
-        })
-        .catch(() => {
-          if (isMounted) {
-            setProductReviews([]);
-            setReviewSummary({ totalReviews: 0, avgRating: 0 });
-          }
-        });
-    }
 
     return () => {
       isMounted = false;
@@ -218,17 +215,7 @@ const ProductContent = ({ slug }) => {
 
   return (
     <div className="max-w-7xl mx-auto px-4 md:px-12 py-6">
-      {toastInfo && (
-        <div className="fixed bottom-6 right-6 z-50 bg-slate-900 text-white px-5 py-3.5 rounded-2xl shadow-2xl flex items-center gap-3 border border-slate-700 animate-slide-up">
-          <CheckCircle2 className="w-5 h-5 text-emerald-400 shrink-0" />
-          <div className="text-xs">
-            <p className="font-bold">{toastInfo.title}</p>
-            <p className="text-slate-300">{toastInfo.subtitle}</p>
-          </div>
-        </div>
-      )}
-
-      <nav className="text-xs text-slate-400 mb-6 flex items-center gap-1.5">
+      <nav className="text-xs text-slate-500 mb-6 flex items-center gap-1.5">
         <Link to="/" className="hover:text-blue-600 transition-colors">
           Trang chủ
         </Link>
@@ -257,19 +244,22 @@ const ProductContent = ({ slug }) => {
 
         <div className="lg:col-span-6 flex flex-col gap-4">
           <h1 className="text-2xl sm:text-3xl font-black text-slate-900 tracking-tight leading-tight">
-            {product.name}
+            {product.name}{selectedStorage && ` · ${selectedStorage}`}
           </h1>
 
           <div className="flex items-center gap-3 text-xs text-slate-500">
             <button
               type="button"
-              onClick={() => setActiveTab('reviews')}
-              className="flex items-center gap-1 font-bold text-amber-500 hover:text-amber-600 cursor-pointer"
+              onClick={() => {
+                setActiveTab('reviews');
+                document.getElementById('product-tabs')?.scrollIntoView();
+              }}
+              className="flex items-center gap-1 font-bold text-amber-600 hover:text-amber-700 cursor-pointer tabular-nums"
             >
               <Star className="w-4 h-4 fill-amber-400 text-amber-400" />
               <span>
                 {reviewSummary.totalReviews > 0
-                  ? `${reviewSummary.avgRating} (${reviewSummary.totalReviews} đánh giá)`
+                  ? `${reviewSummary.avgRating} (${reviewSummary.totalReviews} đánh giá${reviewSummary.isDemo ? ' mẫu' : ''})`
                   : 'Chưa có đánh giá'}
               </span>
             </button>
@@ -278,16 +268,16 @@ const ProductContent = ({ slug }) => {
           </div>
 
           <div className="flex flex-wrap items-baseline gap-3 pt-2">
-            <span className="text-3xl sm:text-4xl font-black text-blue-600">
+            <span className="text-3xl sm:text-4xl font-black text-blue-600 tabular-nums">
               {formatPrice(currentPrice)}
             </span>
             {currentOriginalPrice > currentPrice && (
-              <span className="text-base text-slate-400 line-through">
+              <span className="text-base text-slate-400 line-through tabular-nums">
                 {formatPrice(currentOriginalPrice)}
               </span>
             )}
             {currentOriginalPrice > currentPrice && (
-              <span className="px-2.5 py-1 bg-emerald-50 text-emerald-700 text-xs font-bold rounded-lg border border-emerald-200">
+              <span className="px-2.5 py-1 bg-emerald-50 text-emerald-700 text-xs font-bold rounded-lg border border-emerald-200 whitespace-nowrap tabular-nums">
                 Tiết kiệm {formatPrice(currentOriginalPrice - currentPrice)}
               </span>
             )}
@@ -335,29 +325,39 @@ const ProductContent = ({ slug }) => {
 
           {/* Low-stock urgency warning banner */}
           {selectedBranch && selectedBranch.quantity > 0 && selectedBranch.quantity <= 3 ? (
-            <div className="flex items-center gap-2.5 px-4 py-2.5 bg-gradient-to-r from-amber-50 to-orange-50 border border-amber-300/80 rounded-2xl text-amber-950 text-xs font-semibold shadow-xs">
-              <span className="flex h-2.5 w-2.5 relative">
-                <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-amber-400 opacity-75"></span>
-                <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-amber-500"></span>
-              </span>
+            <div className="flex items-center gap-2.5 px-4 py-2.5 bg-amber-50 border border-amber-300 rounded-2xl text-amber-950 text-xs font-semibold shadow-xs">
               <Flame className="w-4 h-4 text-amber-600 shrink-0" />
               <span>
-                Chỉ còn <strong className="text-amber-700">{selectedBranch.quantity} sản phẩm</strong> tại showroom <strong className="text-slate-900">{selectedBranch.branchName || 'được chọn'}</strong> — Đặt giữ ngay trước khi hết!
+                Chỉ còn <strong className="text-amber-700 tabular-nums">{selectedBranch.quantity} sản phẩm</strong> tại showroom <strong className="text-slate-900">{selectedBranch.branchName || 'được chọn'}</strong> — Đặt giữ ngay trước khi hết!
               </span>
             </div>
           ) : stockSummary.totalStock !== null && stockSummary.totalStock > 0 && stockSummary.totalStock <= 5 ? (
-            <div className="flex items-center gap-2.5 px-4 py-2.5 bg-gradient-to-r from-rose-50 to-orange-50 border border-rose-300/80 rounded-2xl text-rose-950 text-xs font-semibold shadow-xs">
+            <div className="flex items-center gap-2.5 px-4 py-2.5 bg-rose-50 border border-rose-300 rounded-2xl text-rose-950 text-xs font-semibold shadow-xs">
               <Flame className="w-4 h-4 text-rose-600 shrink-0" />
               <span>
-                ⚡ Toàn hệ thống chỉ còn <strong className="text-rose-700">{stockSummary.totalStock} sản phẩm</strong> — Nhanh tay đặt hàng!
+                Toàn hệ thống chỉ còn <strong className="text-rose-700 tabular-nums">{stockSummary.totalStock} sản phẩm</strong> — Nhanh tay đặt hàng!
               </span>
             </div>
           ) : null}
 
+          {isInternalAccount && (
+            <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 bg-amber-50 border border-amber-300 rounded-2xl text-amber-950 text-xs">
+              <span>
+                Tài khoản nội bộ (<strong>{authUser.role}</strong>) chỉ xem sản phẩm — đăng xuất hoặc dùng tài khoản <strong>Khách hàng</strong> để mua.
+              </span>
+              <Link
+                to={authUser.role === 'SHIPPER' ? '/portal/delivery' : '/portal'}
+                className="font-bold text-amber-800 hover:underline whitespace-nowrap"
+              >
+                Về Cổng Quản Lý
+              </Link>
+            </div>
+          )}
+
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2">
             <button
               onClick={handleBuyNow}
-              disabled={!isVariantAvailable || isOutOfStockAllBranches}
+              disabled={!isVariantAvailable || isOutOfStockAllBranches || isInternalAccount}
               className="py-3.5 px-6 rounded-2xl bg-blue-600 hover:bg-blue-700 text-white font-black text-sm flex flex-col items-center justify-center transition-all cursor-pointer shadow-lg shadow-blue-600/30 disabled:opacity-50 disabled:cursor-not-allowed"
             >
               <span>
@@ -367,7 +367,7 @@ const ProductContent = ({ slug }) => {
                   ? 'TẠM HẾT HÀNG'
                   : 'MUA NGAY'}
               </span>
-              <span className="text-[11px] font-normal text-blue-100">
+              <span className="text-xs font-normal text-blue-100">
                 {!isVariantAvailable
                   ? 'Vui lòng chọn kết hợp tùy chọn khác'
                   : isOutOfStockAllBranches
@@ -378,11 +378,11 @@ const ProductContent = ({ slug }) => {
 
             <button
               onClick={handleReserveClickCollect}
-              disabled={!canReserve || isOutOfStockAllBranches}
+              disabled={!canReserve || isOutOfStockAllBranches || isInternalAccount}
               className="py-3.5 px-6 rounded-2xl bg-white hover:bg-blue-50 text-blue-600 border-2 border-blue-600 font-black text-sm flex flex-col items-center justify-center transition-all cursor-pointer shadow-xs disabled:opacity-50 disabled:cursor-not-allowed"
             >
               <span>ĐẶT GIỮ HÀNG (CLICK & COLLECT)</span>
-              <span className="text-[11px] font-normal text-slate-500">
+              <span className="text-xs font-normal text-slate-500">
                 {!isVariantAvailable
                   ? 'Không khả dụng cho phiên bản này'
                   : selectedBranch?.branchName
@@ -395,7 +395,7 @@ const ProductContent = ({ slug }) => {
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mt-1">
             <button
               onClick={handleAddToCartOnly}
-              disabled={!isVariantAvailable || isOutOfStockAllBranches}
+              disabled={!isVariantAvailable || isOutOfStockAllBranches || isInternalAccount}
               className="py-2.5 px-4 rounded-xl border border-blue-200 bg-blue-50/60 hover:bg-blue-100/70 text-blue-700 font-bold text-xs flex items-center justify-center gap-2 transition-all cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
             >
               <ShoppingCart className="w-4 h-4" />
@@ -463,11 +463,11 @@ const ProductContent = ({ slug }) => {
         </div>
       </div>
 
-      <div className="bg-white rounded-3xl border border-slate-200/80 p-6 sm:p-8 mb-16 shadow-xs">
-        <div className="flex items-center gap-6 border-b border-slate-200 pb-4 mb-6">
+      <div id="product-tabs" className="scroll-mt-40 bg-white rounded-3xl border border-slate-200/80 p-4 sm:p-8 mb-16 shadow-xs">
+        <div className="flex items-center gap-4 sm:gap-6 border-b border-slate-200 pb-4 mb-6 overflow-x-auto whitespace-nowrap">
           <button
             onClick={() => setActiveTab('specs')}
-            className={`text-sm font-bold pb-2 transition-colors cursor-pointer border-b-2 -mb-4.5 ${
+            className={`text-sm font-bold pb-2 transition-colors cursor-pointer border-b-2 -mb-4.5 shrink-0 ${
               activeTab === 'specs'
                 ? 'border-blue-600 text-blue-600'
                 : 'border-transparent text-slate-500 hover:text-slate-900'
@@ -477,7 +477,7 @@ const ProductContent = ({ slug }) => {
           </button>
           <button
             onClick={() => setActiveTab('desc')}
-            className={`text-sm font-bold pb-2 transition-colors cursor-pointer border-b-2 -mb-4.5 ${
+            className={`text-sm font-bold pb-2 transition-colors cursor-pointer border-b-2 -mb-4.5 shrink-0 ${
               activeTab === 'desc'
                 ? 'border-blue-600 text-blue-600'
                 : 'border-transparent text-slate-500 hover:text-slate-900'
@@ -487,19 +487,22 @@ const ProductContent = ({ slug }) => {
           </button>
           <button
             onClick={() => setActiveTab('reviews')}
-            className={`text-sm font-bold pb-2 transition-colors cursor-pointer border-b-2 -mb-4.5 ${
+            className={`text-sm font-bold pb-2 transition-colors cursor-pointer border-b-2 -mb-4.5 shrink-0 tabular-nums ${
               activeTab === 'reviews'
                 ? 'border-blue-600 text-blue-600'
                 : 'border-transparent text-slate-500 hover:text-slate-900'
             }`}
           >
-            Đánh giá khách hàng ({reviewSummary.totalReviews})
+            Đánh giá khách hàng ({reviewSummary.totalReviews}{reviewSummary.isDemo ? ' mẫu' : ''})
           </button>
         </div>
 
         {activeTab === 'specs' ? (
           <SpecsTable attributes={{
             ...product.attributes,
+            ...(selectedStorage && {
+              storage: selectedStorage + (product.attributes?.storage || '').replace(/^\d+\s*(?:GB|TB)/i, ''),
+            }),
             ...(selectedOptions['Dung lượng RAM'] && {
               ram: (product.attributes?.ram || '').replace(/^\d+\s*GB/i, selectedOptions['Dung lượng RAM']) || selectedOptions['Dung lượng RAM'],
             }),
@@ -512,59 +515,7 @@ const ProductContent = ({ slug }) => {
             <p>{product.description}</p>
           </div>
         ) : (
-          <div className="space-y-4">
-            {productReviews.length === 0 ? (
-              <p className="text-sm text-slate-500 py-6 text-center">
-                Chưa có đánh giá nào từ khách hàng đã mua sản phẩm này.
-              </p>
-            ) : (
-              productReviews.map((rv) => (
-                <div
-                  key={rv._id}
-                  className="p-4 rounded-2xl border border-slate-200 bg-slate-50/70 space-y-2"
-                >
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <div className="flex items-center gap-2">
-                      <span className="font-bold text-sm text-slate-900">{rv.customerName}</span>
-                      {rv.branchName && (
-                        <span className="text-[11px] px-2 py-0.5 rounded-full bg-blue-50 text-blue-700 border border-blue-200">
-                          Mua tại {rv.branchName}
-                        </span>
-                      )}
-                    </div>
-                    <span className="text-xs text-slate-400">
-                      {new Date(rv.createdAt).toLocaleDateString('vi-VN')}
-                    </span>
-                  </div>
-                  <div className="flex items-center gap-1 text-amber-500">
-                    {Array.from({ length: 5 }).map((_, idx) => (
-                      <Star
-                        key={idx}
-                        className={`w-3.5 h-3.5 ${
-                          idx < Number(rv.rating || 0)
-                            ? 'fill-amber-400 text-amber-400'
-                            : 'text-slate-300'
-                        }`}
-                      />
-                    ))}
-                  </div>
-                  {rv.comment && <p className="text-sm text-slate-700">{rv.comment}</p>}
-                  {Array.isArray(rv.tags) && rv.tags.length > 0 && (
-                    <div className="flex flex-wrap gap-1.5 pt-1">
-                      {rv.tags.map((tag) => (
-                        <span
-                          key={tag}
-                          className="text-[11px] px-2 py-0.5 rounded-md bg-white border border-slate-200 text-slate-600"
-                        >
-                          {tag}
-                        </span>
-                      ))}
-                    </div>
-                  )}
-                </div>
-              ))
-            )}
-          </div>
+          <ProductReviews feedback={feedback} key={feedback.session} />
         )}
       </div>
 

@@ -14,6 +14,11 @@ import {
 
 setupTestDB();
 
+const getVnDateStr = (offsetDays = 0) =>
+  new Date(Date.now() + offsetDays * 86400000).toLocaleDateString('en-CA', {
+    timeZone: 'Asia/Ho_Chi_Minh'
+  });
+
 describe('Branch Manager Wave 5: Lite Shift Roster & Attendance (UC-BM-09)', () => {
   let branchA;
   let branchB;
@@ -103,7 +108,7 @@ describe('Branch Manager Wave 5: Lite Shift Roster & Attendance (UC-BM-09)', () 
   });
 
   it('Quản lý xếp ca cho nhân viên cùng chi nhánh, Check-in/Check-out & Duyệt đổi ca', async () => {
-    const todayStr = new Date().toISOString().slice(0, 10);
+    const todayStr = getVnDateStr(0);
 
     // Chặn xếp nhân viên chi nhánh khác -> 403
     const crossAssign = await request(app)
@@ -161,7 +166,7 @@ describe('Branch Manager Wave 5: Lite Shift Roster & Attendance (UC-BM-09)', () 
     expect(outRes.body.data.schedule.attendanceStatus).toBe(ATTENDANCE_STATUS.COMPLETED);
 
     // Xếp thêm ca chiều ngày mai cho A1 -> A1 xin đổi cho A2 -> Manager duyệt đổi sang A2
-    const tomorrowStr = new Date(Date.now() + 86400000).toISOString().slice(0, 10);
+    const tomorrowStr = getVnDateStr(1);
     const assign2Res = await request(app)
       .post('/api/v1/roster')
       .set('Authorization', `Bearer ${managerAToken}`)
@@ -201,9 +206,9 @@ describe('Branch Manager Wave 5: Lite Shift Roster & Attendance (UC-BM-09)', () 
     expect(colRes.status).toBe(200);
     expect(colRes.body.data.colleagues.length).toBeGreaterThanOrEqual(3);
 
-    const day2Str = new Date(Date.now() + 2 * 86400000).toISOString().slice(0, 10);
-    const day3Str = new Date(Date.now() + 3 * 86400000).toISOString().slice(0, 10);
-    const day4Str = new Date(Date.now() + 4 * 86400000).toISOString().slice(0, 10);
+    const day2Str = getVnDateStr(2);
+    const day3Str = getVnDateStr(3);
+    const day4Str = getVnDateStr(4);
 
     // 1. SWAP_WITH_SHIFT: A1 (day2 AFTERNOON) <-> A2 (day2 MORNING)
     const sA1 = (

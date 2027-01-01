@@ -15,7 +15,15 @@ import {
 } from 'lucide-react';
 import { hqService } from '../../features/hq/services/hqService.js';
 import { branchService } from '../../features/branches/services/branchService.js';
-import DataTablePagination from '../../components/common/DataTablePagination.jsx';
+import {
+  Badge,
+  Button,
+  DataTablePagination,
+  EmptyState,
+  KpiCard,
+  Modal,
+  PageHeader
+} from '../../components/common/index.js';
 
 export const HqSupplyChainPage = () => {
   const navigate = useNavigate();
@@ -377,28 +385,26 @@ export const HqSupplyChainPage = () => {
   return (
     <div className="space-y-5 font-sans text-slate-100">
       {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div>
-          <div className="flex items-center gap-2 text-xs font-bold text-cyan-400 uppercase tracking-wider mb-1">
-            <Boxes className="w-4 h-4" />
-            <span>Điều Phối Tồn Kho Toàn Chuỗi</span>
-          </div>
-          <h1 className="text-2xl font-extrabold text-white">Điều Phối &amp; Dự Báo Nhập Hàng</h1>
-          <p className="text-xs text-slate-400 mt-1">
-            Cân đối tồn kho theo định mức Min/Max, luân chuyển hàng tồn chậm và lập kế hoạch đặt hàng từ nhà cung cấp.
-          </p>
-        </div>
-
-        <button
-          type="button"
-          onClick={() => activeTab === 'DEMAND' ? fetchForecast() : fetchAll()}
-          disabled={loading || forecastLoading}
-          className="px-4 py-2 bg-slate-800 hover:bg-slate-700 border border-slate-700 rounded-xl text-xs font-bold flex items-center gap-2 cursor-pointer w-fit"
-        >
-          <RefreshCw className={`w-3.5 h-3.5 ${loading || forecastLoading ? 'animate-spin' : ''}`} />
-          <span>{activeTab === 'DEMAND' ? 'Tính lại kế hoạch' : 'Quét lại chuỗi cung ứng'}</span>
-        </button>
-      </div>
+      <PageHeader
+        title="Điều Phối & Dự Báo Nhập Hàng"
+        subtitle="Cân đối tồn kho theo định mức Min/Max, luân chuyển hàng tồn chậm và lập kế hoạch đặt hàng từ nhà cung cấp."
+        badge="Điều Phối Tồn Kho Toàn Chuỗi"
+        badgeVariant="info"
+        actions={
+          <Button
+            type="button"
+            variant="secondary"
+            theme="dark"
+            size="sm"
+            loading={loading || forecastLoading}
+            disabled={loading || forecastLoading}
+            leftIcon={RefreshCw}
+            onClick={() => activeTab === 'DEMAND' ? fetchForecast() : fetchAll()}
+          >
+            {activeTab === 'DEMAND' ? 'Tính lại kế hoạch' : 'Quét lại chuỗi cung ứng'}
+          </Button>
+        }
+      />
 
       {toastMsg && (
         <div
@@ -579,264 +585,293 @@ export const HqSupplyChainPage = () => {
 
       {/* Tab 1: Auto-Replenishment */}
       {activeTab === 'REPLENISH' && (
-        <div className="bg-slate-900 border border-slate-800 rounded-2xl overflow-x-auto">
-          <table className="w-full text-left text-xs text-slate-300">
-            <thead>
-              <tr className="bg-slate-950 border-b border-slate-800 text-[11px] font-bold text-slate-400 uppercase">
-                <th className="py-3 px-4 w-10">
-                  <input
-                    type="checkbox"
-                    checked={
-                      fulfillableInFilter.length > 0 &&
-                      fulfillableInFilter.every((s) =>
-                        selectedRepKeys.includes(`rep-${s.destinationBranchId}-${s.productSkuId}`)
-                      )
-                    }
-                    onChange={(e) => {
-                      if (e.target.checked) {
-                        setSelectedRepKeys(
-                          fulfillableInFilter.map((s) => `rep-${s.destinationBranchId}-${s.productSkuId}`)
-                        );
-                      } else {
-                        setSelectedRepKeys([]);
+        <div className="bg-slate-900/80 border border-slate-800 rounded-2xl overflow-hidden shadow-xs">
+          <div className="overflow-x-auto scrollbar-thin">
+            <table className="w-full border-separate border-spacing-0 text-left text-xs text-slate-300">
+              <thead className="sticky top-0 z-10 bg-slate-950/95 backdrop-blur-sm">
+                <tr className="text-xs font-bold text-slate-400 uppercase tracking-wider">
+                  <th className="border-b border-slate-800 py-3.5 px-4 w-10 whitespace-nowrap">
+                    <input
+                      type="checkbox"
+                      checked={
+                        fulfillableInFilter.length > 0 &&
+                        fulfillableInFilter.every((s) =>
+                          selectedRepKeys.includes(`rep-${s.destinationBranchId}-${s.productSkuId}`)
+                        )
                       }
-                    }}
-                    className="rounded accent-blue-500 cursor-pointer"
-                    title="Chọn tất cả SKU đủ hàng tại HQ"
-                  />
-                </th>
-                <th className="py-3 px-4">Chi nhánh cần bổ sung</th>
-                <th className="py-3 px-4">Sản phẩm / SKU</th>
-                <th className="py-3 px-4 text-right">Tồn chi nhánh / Min / Max</th>
-                <th className="py-3 px-4 text-right">Khả dụng HQ</th>
-                <th className="py-3 px-4 text-right">Đề xuất xuất</th>
-                <th className="py-3 px-4 text-right">Thao tác</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-800/60">
-              {paginatedReplenishments.length === 0 ? (
-                <tr>
-                  <td colSpan="7" className="py-8 text-center text-slate-500">
-                    Không có chi nhánh nào tụt dưới ngưỡng Min Stock phù hợp bộ lọc.
-                  </td>
+                      onChange={(e) => {
+                        if (e.target.checked) {
+                          setSelectedRepKeys(
+                            fulfillableInFilter.map((s) => `rep-${s.destinationBranchId}-${s.productSkuId}`)
+                          );
+                        } else {
+                          setSelectedRepKeys([]);
+                        }
+                      }}
+                      className="rounded accent-blue-500 cursor-pointer"
+                      title="Chọn tất cả SKU đủ hàng tại HQ"
+                    />
+                  </th>
+                  <th className="border-b border-slate-800 py-3.5 px-4 whitespace-nowrap">Chi nhánh cần bổ sung</th>
+                  <th className="border-b border-slate-800 py-3.5 px-4 whitespace-nowrap">Sản phẩm / SKU</th>
+                  <th className="border-b border-slate-800 py-3.5 px-4 text-right whitespace-nowrap">Tồn CN / Min / Max</th>
+                  <th className="border-b border-slate-800 py-3.5 px-4 text-right whitespace-nowrap">Khả dụng HQ</th>
+                  <th className="border-b border-slate-800 py-3.5 px-4 text-right whitespace-nowrap">Đề xuất xuất</th>
+                  <th className="border-b border-slate-800 py-3.5 px-4 text-right whitespace-nowrap">Thao tác</th>
                 </tr>
-              ) : (
-                paginatedReplenishments.map((sug) => {
-                  const k = `rep-${sug.destinationBranchId}-${sug.productSkuId}`;
-                  const isChecked = selectedRepKeys.includes(k);
-                  return (
-                    <tr key={k} className="hover:bg-slate-800/30">
-                      <td className="py-3 px-4">
-                        <input
-                          type="checkbox"
-                          disabled={!sug.canFulfillFromHq}
-                          checked={isChecked}
-                          onChange={(e) => {
-                            if (e.target.checked) {
-                              setSelectedRepKeys((prev) => [...prev, k]);
-                            } else {
-                              setSelectedRepKeys((prev) => prev.filter((item) => item !== k));
-                            }
-                          }}
-                          className="rounded accent-blue-500 cursor-pointer disabled:opacity-30 disabled:cursor-not-allowed"
-                        />
-                      </td>
-                      <td className="py-3 px-4">
-                        <div className="font-bold text-white">{sug.destinationBranchName}</div>
-                        <div className="text-[10px] font-mono text-cyan-400">{sug.destinationBranchCode}</div>
-                      </td>
-                      <td className="py-3 px-4">
-                        <div className="font-semibold text-slate-100">{sug.productName}</div>
-                        <div className="text-[10px] font-mono text-amber-300">{sug.sku}</div>
-                      </td>
-                      <td className="py-3 px-4 text-right font-mono">
-                        <span className="text-rose-400 font-bold">{sug.currentStock}</span>
-                        {sug.inTransitQty > 0 && (
-                          <span className="text-cyan-400 text-[10px] ml-1">(+{sug.inTransitQty} đi)</span>
-                        )}{' '}
-                        / {sug.minStock} / {sug.maxStock || '--'}
-                      </td>
-                      <td className="py-3 px-4 text-right font-mono text-emerald-400 font-bold">
-                        {sug.hqAvailable}
-                      </td>
-                      <td className="py-3 px-4 text-right font-mono font-bold text-cyan-300">
-                        {sug.recommendedQty} máy
-                      </td>
-                      <td className="py-3 px-4 text-right">
-                        {sug.canFulfillFromHq ? (
-                          <button
-                            type="button"
-                            disabled={busyKey === k}
-                            onClick={() => handleReplenish(sug)}
-                            className="px-3 py-1.5 bg-blue-600 hover:bg-blue-500 disabled:bg-slate-800 text-white rounded-lg text-[11px] font-bold cursor-pointer"
-                          >
-                            {busyKey === k ? 'Đang xuất...' : '1-Click Chuyển Từ HQ'}
-                          </button>
-                        ) : (
-                          <button
-                            type="button"
-                            onClick={() =>
-                              navigate('/portal/hq/procurement', {
-                                state: {
-                                  prefillItems: [
-                                    {
-                                      productId: sug.productId,
-                                      productSkuId: sug.productSkuId,
-                                      recommendedOrderQty: Math.max(5, sug.neededQty || 5),
-                                      costPrice: sug.costPrice || 0
-                                    }
-                                  ]
-                                }
-                              })
-                            }
-                            className="px-3 py-1.5 bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/40 text-amber-300 rounded-lg text-[11px] font-bold inline-flex items-center gap-1 cursor-pointer"
-                          >
-                            <ShoppingCart className="w-3 h-3" />
-                            <span>Đặt mua NCC</span>
-                          </button>
-                        )}
-                      </td>
-                    </tr>
-                  );
-                })
-              )}
-            </tbody>
-          </table>
+              </thead>
+              <tbody className="divide-y divide-slate-800/60">
+                {paginatedReplenishments.length === 0 ? (
+                  <tr>
+                    <td colSpan="7" className="p-4">
+                      <EmptyState
+                        icon={Boxes}
+                        title="Tồn kho cân đối"
+                        description="Không có chi nhánh nào tụt dưới ngưỡng Min Stock phù hợp bộ lọc."
+                        theme="dark"
+                      />
+                    </td>
+                  </tr>
+                ) : (
+                  paginatedReplenishments.map((sug) => {
+                    const k = `rep-${sug.destinationBranchId}-${sug.productSkuId}`;
+                    const isChecked = selectedRepKeys.includes(k);
+                    return (
+                      <tr key={k} className="hover:bg-slate-800/40 transition-colors">
+                        <td className="py-3.5 px-4 whitespace-nowrap">
+                          <input
+                            type="checkbox"
+                            disabled={!sug.canFulfillFromHq}
+                            checked={isChecked}
+                            onChange={(e) => {
+                              if (e.target.checked) {
+                                setSelectedRepKeys((prev) => [...prev, k]);
+                              } else {
+                                setSelectedRepKeys((prev) => prev.filter((item) => item !== k));
+                              }
+                            }}
+                            className="rounded accent-blue-500 cursor-pointer disabled:opacity-30 disabled:cursor-not-allowed"
+                          />
+                        </td>
+                        <td className="py-3.5 px-4 whitespace-nowrap">
+                          <div className="font-bold text-white">{sug.destinationBranchName}</div>
+                          <div className="text-xs font-mono text-cyan-400">{sug.destinationBranchCode}</div>
+                        </td>
+                        <td className="py-3.5 px-4">
+                          <div className="font-semibold text-slate-100 truncate max-w-[220px]" title={sug.productName}>{sug.productName}</div>
+                          <div className="text-xs font-mono text-amber-300 whitespace-nowrap">{sug.sku}</div>
+                        </td>
+                        <td className="py-3.5 px-4 text-right font-mono whitespace-nowrap tabular-nums">
+                          <span className="text-rose-400 font-bold">{sug.currentStock}</span>
+                          {sug.inTransitQty > 0 && (
+                            <span className="text-cyan-400 text-xs ml-1">(+{sug.inTransitQty} đi)</span>
+                          )}{' '}
+                          / {sug.minStock} / {sug.maxStock || '--'}
+                        </td>
+                        <td className="py-3.5 px-4 text-right font-mono text-emerald-400 font-bold whitespace-nowrap tabular-nums">
+                          {sug.hqAvailable}
+                        </td>
+                        <td className="py-3.5 px-4 text-right font-mono font-bold text-cyan-300 whitespace-nowrap tabular-nums">
+                          {sug.recommendedQty} máy
+                        </td>
+                        <td className="py-3.5 px-4 text-right whitespace-nowrap">
+                          {sug.canFulfillFromHq ? (
+                            <Button
+                              type="button"
+                              variant="primary"
+                              theme="dark"
+                              size="sm"
+                              disabled={busyKey === k}
+                              onClick={() => handleReplenish(sug)}
+                            >
+                              {busyKey === k ? 'Đang xuất...' : '1-Click Chuyển Từ HQ'}
+                            </Button>
+                          ) : (
+                            <Button
+                              type="button"
+                              variant="secondary"
+                              theme="dark"
+                              size="sm"
+                              leftIcon={ShoppingCart}
+                              onClick={() =>
+                                navigate('/portal/hq/procurement', {
+                                  state: {
+                                    prefillItems: [
+                                      {
+                                        productId: sug.productId,
+                                        productSkuId: sug.productSkuId,
+                                        recommendedOrderQty: Math.max(5, sug.neededQty || 5),
+                                        costPrice: sug.costPrice || 0
+                                      }
+                                    ]
+                                  }
+                                })
+                              }
+                              className="!border-amber-500/40 !bg-amber-500/15 !text-amber-300"
+                            >
+                              Đặt mua NCC
+                            </Button>
+                          )}
+                        </td>
+                      </tr>
+                    );
+                  })
+                )}
+              </tbody>
+            </table>
+          </div>
         </div>
       )}
 
       {/* Tab 2: Dead Stock Balancing */}
       {activeTab === 'DEAD_STOCK' && (
-        <div className="bg-slate-900 border border-slate-800 rounded-2xl overflow-x-auto">
-          <table className="w-full text-left text-xs text-slate-300">
-            <thead>
-              <tr className="bg-slate-950 border-b border-slate-800 text-[11px] font-bold text-slate-400 uppercase">
-                <th className="py-3 px-4">Sản phẩm / SKU</th>
-                <th className="py-3 px-4">Chi nhánh thừa (tồn &gt;30 ngày)</th>
-                <th className="py-3 px-4">Chi nhánh thiếu / bán chạy</th>
-                <th className="py-3 px-4 text-right">Số lượng tồn lâu</th>
-                <th className="py-3 px-4 text-right">Đề xuất điều chuyển</th>
-                <th className="py-3 px-4 text-right">Thao tác</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-800/60">
-              {paginatedDeadStocks.length === 0 ? (
-                <tr>
-                  <td colSpan="6" className="py-8 text-center text-slate-500">
-                    Chưa phát hiện cặp chi nhánh cần luân chuyển hàng tồn chậm &gt; 30 ngày phù hợp bộ lọc.
-                  </td>
+        <div className="bg-slate-900/80 border border-slate-800 rounded-2xl overflow-hidden shadow-xs">
+          <div className="overflow-x-auto scrollbar-thin">
+            <table className="w-full border-separate border-spacing-0 text-left text-xs text-slate-300">
+              <thead className="sticky top-0 z-10 bg-slate-950/95 backdrop-blur-sm">
+                <tr className="text-xs font-bold text-slate-400 uppercase tracking-wider">
+                  <th className="border-b border-slate-800 py-3.5 px-4 whitespace-nowrap">Sản phẩm / SKU</th>
+                  <th className="border-b border-slate-800 py-3.5 px-4 whitespace-nowrap">Chi nhánh thừa (tồn &gt;30 ngày)</th>
+                  <th className="border-b border-slate-800 py-3.5 px-4 whitespace-nowrap">Chi nhánh thiếu / bán chạy</th>
+                  <th className="border-b border-slate-800 py-3.5 px-4 text-right whitespace-nowrap">Số lượng tồn lâu</th>
+                  <th className="border-b border-slate-800 py-3.5 px-4 text-right whitespace-nowrap">Đề xuất điều chuyển</th>
+                  <th className="border-b border-slate-800 py-3.5 px-4 text-right whitespace-nowrap">Thao tác</th>
                 </tr>
-              ) : (
-                paginatedDeadStocks.map((pair) => {
-                  const k = `reb-${pair.sourceBranchId}-${pair.destinationBranchId}-${pair.productSkuId}`;
-                  return (
-                    <tr key={k} className="hover:bg-slate-800/30">
-                      <td className="py-3 px-4">
-                        <div className="font-bold text-white">{pair.productName}</div>
-                        <div className="text-[10px] font-mono text-cyan-400">{pair.sku}</div>
-                      </td>
-                      <td className="py-3 px-4">
-                        <div className="font-semibold text-amber-300">{pair.sourceBranchCode}</div>
-                        <div className="text-[10px] text-slate-400">Bán 30d: {pair.salesAtSource30d} máy</div>
-                      </td>
-                      <td className="py-3 px-4">
-                        <div className="font-semibold text-emerald-400">{pair.destinationBranchCode}</div>
-                        <div className="text-[10px] text-slate-400">
-                          Tồn: {pair.destQty} • Min: {pair.destMinStock} • Bán 30d: {pair.salesAtTarget30d}
-                        </div>
-                      </td>
-                      <td className="py-3 px-4 text-right font-mono text-rose-400 font-bold">
-                        {pair.agedCount} máy
-                      </td>
-                      <td className="py-3 px-4 text-right font-mono text-cyan-300 font-bold">
-                        {pair.recommendedQty} máy
-                      </td>
-                      <td className="py-3 px-4 text-right">
-                        <button
-                          type="button"
-                          disabled={busyKey === k}
-                          onClick={() => handleRebalance(pair)}
-                          className="px-3 py-1.5 bg-amber-600 hover:bg-amber-500 disabled:bg-slate-800 text-white rounded-lg text-[11px] font-bold cursor-pointer"
-                        >
-                          {busyKey === k ? 'Đang chuyển...' : 'Điều chuyển chéo'}
-                        </button>
-                      </td>
-                    </tr>
-                  );
-                })
-              )}
-            </tbody>
-          </table>
+              </thead>
+              <tbody className="divide-y divide-slate-800/60">
+                {paginatedDeadStocks.length === 0 ? (
+                  <tr>
+                    <td colSpan="6" className="p-4">
+                      <EmptyState
+                        icon={ArrowLeftRight}
+                        title="Không có cặp luân chuyển"
+                        description="Chưa phát hiện cặp chi nhánh cần luân chuyển hàng tồn chậm > 30 ngày phù hợp bộ lọc."
+                        theme="dark"
+                      />
+                    </td>
+                  </tr>
+                ) : (
+                  paginatedDeadStocks.map((pair) => {
+                    const k = `reb-${pair.sourceBranchId}-${pair.destinationBranchId}-${pair.productSkuId}`;
+                    return (
+                      <tr key={k} className="hover:bg-slate-800/40 transition-colors">
+                        <td className="py-3.5 px-4">
+                          <div className="font-bold text-white truncate max-w-[220px]" title={pair.productName}>{pair.productName}</div>
+                          <div className="text-xs font-mono text-cyan-400 whitespace-nowrap">{pair.sku}</div>
+                        </td>
+                        <td className="py-3.5 px-4 whitespace-nowrap tabular-nums">
+                          <div className="font-semibold text-amber-300">{pair.sourceBranchCode}</div>
+                          <div className="text-xs text-slate-400">Bán 30d: {pair.salesAtSource30d} máy</div>
+                        </td>
+                        <td className="py-3.5 px-4 whitespace-nowrap tabular-nums">
+                          <div className="font-semibold text-emerald-400">{pair.destinationBranchCode}</div>
+                          <div className="text-xs text-slate-400">
+                            Tồn: {pair.destQty} • Min: {pair.destMinStock} • Bán 30d: {pair.salesAtTarget30d}
+                          </div>
+                        </td>
+                        <td className="py-3.5 px-4 text-right font-mono text-rose-400 font-bold whitespace-nowrap tabular-nums">
+                          {pair.agedCount} máy
+                        </td>
+                        <td className="py-3.5 px-4 text-right font-mono text-cyan-300 font-bold whitespace-nowrap tabular-nums">
+                          {pair.recommendedQty} máy
+                        </td>
+                        <td className="py-3.5 px-4 text-right whitespace-nowrap">
+                          <Button
+                            type="button"
+                            variant="primary"
+                            theme="dark"
+                            size="sm"
+                            disabled={busyKey === k}
+                            onClick={() => handleRebalance(pair)}
+                            className="!bg-amber-600 hover:!bg-amber-500 !border-amber-500"
+                          >
+                            {busyKey === k ? 'Đang chuyển...' : 'Điều chuyển chéo'}
+                          </Button>
+                        </td>
+                      </tr>
+                    );
+                  })
+                )}
+              </tbody>
+            </table>
+          </div>
         </div>
       )}
 
       {/* Tab 3: Configure Min/Max Thresholds */}
       {activeTab === 'THRESHOLDS' && (
-        <div className="bg-slate-900 border border-slate-800 rounded-2xl overflow-x-auto">
-          <table className="w-full text-left text-xs text-slate-300">
-            <thead>
-              <tr className="bg-slate-950 border-b border-slate-800 text-[11px] font-bold text-slate-400 uppercase">
-                <th className="py-2.5 px-4">Chi nhánh</th>
-                <th className="py-2.5 px-4">Sản phẩm / SKU</th>
-                <th className="py-2.5 px-4 text-right">Tồn hiện tại</th>
-                <th className="py-2.5 px-4 text-right w-32">Min Stock</th>
-                <th className="py-2.5 px-4 text-right w-32">Max Stock</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-800/60">
-              {paginatedThresholds.length === 0 ? (
-                <tr>
-                  <td colSpan="5" className="py-8 text-center text-slate-500">
-                    Không có dòng định mức tồn kho nào phù hợp bộ lọc.
-                  </td>
+        <div className="bg-slate-900/80 border border-slate-800 rounded-2xl overflow-hidden shadow-xs">
+          <div className="overflow-x-auto scrollbar-thin">
+            <table className="w-full border-separate border-spacing-0 text-left text-xs text-slate-300">
+              <thead className="sticky top-0 z-10 bg-slate-950/95 backdrop-blur-sm">
+                <tr className="text-xs font-bold text-slate-400 uppercase tracking-wider">
+                  <th className="border-b border-slate-800 py-3 px-4 whitespace-nowrap">Chi nhánh</th>
+                  <th className="border-b border-slate-800 py-3 px-4 whitespace-nowrap">Sản phẩm / SKU</th>
+                  <th className="border-b border-slate-800 py-3 px-4 text-right whitespace-nowrap">Tồn hiện tại</th>
+                  <th className="border-b border-slate-800 py-3 px-4 text-right w-32 whitespace-nowrap">Min Stock</th>
+                  <th className="border-b border-slate-800 py-3 px-4 text-right w-32 whitespace-nowrap">Max Stock</th>
                 </tr>
-              ) : (
-                paginatedThresholds.map((row) => {
-                  const k = `${row.branchId}-${row.productSkuId}`;
-                  const edited = editedMap[k];
-                  const minVal = edited ? edited.minStock : row.minStock;
-                  const maxVal = edited ? edited.maxStock : row.maxStock;
-                  const isInvalid = Number(maxVal) > 0 && Number(maxVal) < Number(minVal);
-                  return (
-                    <tr key={k} className="hover:bg-slate-800/30">
-                      <td className="py-2.5 px-4 font-mono text-cyan-400">{row.branchCode}</td>
-                      <td className="py-2.5 px-4">
-                        <div className="font-semibold text-white">{row.productName}</div>
-                        <div className="text-[10px] font-mono text-slate-400">{row.sku}</div>
-                      </td>
-                      <td className="py-2.5 px-4 text-right font-mono font-bold">
-                        <span className={minVal > 0 && row.quantity < minVal ? 'text-rose-400' : 'text-emerald-400'}>
-                          {row.quantity}
-                        </span>
-                      </td>
-                      <td className="py-2.5 px-4 text-right">
-                        <input
-                          type="number"
-                          min="0"
-                          value={minVal}
-                          onChange={(e) => handleThresholdEdit(row, 'minStock', e.target.value)}
-                          className={`w-24 px-2 py-1 bg-slate-950 border rounded-lg font-mono text-right ${
-                            isInvalid ? 'border-rose-500 text-rose-300' : 'border-slate-700'
-                          }`}
-                        />
-                      </td>
-                      <td className="py-2.5 px-4 text-right">
-                        <input
-                          type="number"
-                          min="0"
-                          value={maxVal}
-                          onChange={(e) => handleThresholdEdit(row, 'maxStock', e.target.value)}
-                          className={`w-24 px-2 py-1 bg-slate-950 border rounded-lg font-mono text-right ${
-                            isInvalid ? 'border-rose-500 text-rose-300' : 'border-slate-700'
-                          }`}
-                        />
-                      </td>
-                    </tr>
-                  );
-                })
-              )}
-            </tbody>
-          </table>
+              </thead>
+              <tbody className="divide-y divide-slate-800/60">
+                {paginatedThresholds.length === 0 ? (
+                  <tr>
+                    <td colSpan="5" className="p-4">
+                      <EmptyState
+                        icon={SlidersHorizontal}
+                        title="Không có định mức"
+                        description="Không có dòng định mức tồn kho nào phù hợp bộ lọc."
+                        theme="dark"
+                      />
+                    </td>
+                  </tr>
+                ) : (
+                  paginatedThresholds.map((row) => {
+                    const k = `${row.branchId}-${row.productSkuId}`;
+                    const edited = editedMap[k];
+                    const minVal = edited ? edited.minStock : row.minStock;
+                    const maxVal = edited ? edited.maxStock : row.maxStock;
+                    const isInvalid = Number(maxVal) > 0 && Number(maxVal) < Number(minVal);
+                    return (
+                      <tr key={k} className="hover:bg-slate-800/40 transition-colors">
+                        <td className="py-3 px-4 font-mono text-cyan-400 whitespace-nowrap">{row.branchCode}</td>
+                        <td className="py-3 px-4">
+                          <div className="font-semibold text-white truncate max-w-[260px]" title={row.productName}>{row.productName}</div>
+                          <div className="text-xs font-mono text-slate-400 whitespace-nowrap">{row.sku}</div>
+                        </td>
+                        <td className="py-3 px-4 text-right font-mono font-bold whitespace-nowrap tabular-nums">
+                          <span className={minVal > 0 && row.quantity < minVal ? 'text-rose-400' : 'text-emerald-400'}>
+                            {row.quantity}
+                          </span>
+                        </td>
+                        <td className="py-3 px-4 text-right whitespace-nowrap tabular-nums">
+                          <input
+                            type="number"
+                            min="0"
+                            value={minVal}
+                            onChange={(e) => handleThresholdEdit(row, 'minStock', e.target.value)}
+                            className={`w-24 px-2 py-1 bg-slate-950 border rounded-lg font-mono text-right ${
+                              isInvalid ? 'border-rose-500 text-rose-300' : 'border-slate-700'
+                            }`}
+                          />
+                        </td>
+                        <td className="py-3 px-4 text-right whitespace-nowrap tabular-nums">
+                          <input
+                            type="number"
+                            min="0"
+                            value={maxVal}
+                            onChange={(e) => handleThresholdEdit(row, 'maxStock', e.target.value)}
+                            className={`w-24 px-2 py-1 bg-slate-950 border rounded-lg font-mono text-right ${
+                              isInvalid ? 'border-rose-500 text-rose-300' : 'border-slate-700'
+                            }`}
+                          />
+                        </td>
+                      </tr>
+                    );
+                  })
+                )}
+              </tbody>
+            </table>
+          </div>
         </div>
       )}
 
@@ -845,111 +880,157 @@ export const HqSupplyChainPage = () => {
           <section className="rounded-2xl border border-slate-800 bg-slate-900 p-4">
             <div className="mb-3">
               <h2 className="text-sm font-bold text-white">Nhu cầu mua từ nhà cung cấp</h2>
-              <p className="mt-1 text-[11px] text-slate-400">
+              <p className="mt-1 text-xs text-slate-400">
                 Tồn chi nhánh được giữ tới mức mục tiêu; hàng dư nội bộ, điều chuyển đang đi và PO đã đặt được tính trước. PO nháp không được xem là hàng đang về.
               </p>
             </div>
             <div className="flex flex-wrap items-end gap-3">
-              <label className="grid gap-1 text-[11px] text-slate-400">
+              <label className="grid gap-1 text-xs text-slate-400">
                 Lịch sử bán
                 <select value={daysWindow} onChange={(event) => setDaysWindow(Number(event.target.value))} className="rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-xs text-white [color-scheme:dark]">
                   <option value={14}>14 ngày</option><option value={30}>30 ngày</option><option value={60}>60 ngày</option>
                 </select>
               </label>
-              <label className="grid gap-1 text-[11px] text-slate-400">
+              <label className="grid gap-1 text-xs text-slate-400">
                 Mục tiêu tồn chi nhánh
                 <select value={targetCoverDays} onChange={(event) => setTargetCoverDays(Number(event.target.value))} className="rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-xs text-white [color-scheme:dark]">
                   <option value={14}>14 ngày</option><option value={21}>21 ngày</option><option value={30}>30 ngày</option>
                 </select>
               </label>
-              <label className="grid gap-1 text-[11px] text-slate-400">
+              <label className="grid gap-1 text-xs text-slate-400">
                 Thời gian giao dự kiến
                 <select value={leadTimeDays} onChange={(event) => setLeadTimeDays(Number(event.target.value))} className="rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-xs text-white [color-scheme:dark]">
                   <option value={7}>7 ngày</option><option value={14}>14 ngày</option><option value={21}>21 ngày</option><option value={30}>30 ngày</option>
                 </select>
               </label>
-              <label className="grid gap-1 text-[11px] text-slate-400">
+              <label className="grid gap-1 text-xs text-slate-400">
                 Dự trữ an toàn tại HQ
                 <select value={safetyDays} onChange={(event) => setSafetyDays(Number(event.target.value))} className="rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-xs text-white [color-scheme:dark]">
                   <option value={0}>0 ngày</option><option value={7}>7 ngày</option><option value={14}>14 ngày</option>
                 </select>
               </label>
-              <button type="button" onClick={fetchForecast} disabled={forecastLoading} className="rounded-lg bg-slate-800 px-3.5 py-2 text-xs font-bold text-white hover:bg-slate-700 disabled:opacity-50">
+              <Button type="button" variant="secondary" theme="dark" size="sm" onClick={fetchForecast} disabled={forecastLoading}>
                 {forecastLoading ? 'Đang tính...' : 'Tính lại kế hoạch'}
-              </button>
+              </Button>
             </div>
           </section>
 
           {forecastError && <div className="rounded-xl border border-rose-500/40 bg-rose-950/50 p-3 text-xs text-rose-300">{forecastError}</div>}
 
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
-            {[
-              ['Nguy cơ thiếu trước khi hàng về', forecastData?.summary?.criticalCount ?? 0, 'text-rose-300 border-rose-500/30'],
-              ['Cần theo dõi', forecastData?.summary?.warningCount ?? 0, 'text-amber-300 border-amber-500/30'],
-              ['Thiếu ròng tại chi nhánh', forecastData?.summary?.branchShortageQty ?? 0, 'text-cyan-300 border-cyan-500/30'],
-              ['SKU cần mua từ nhà cung cấp', forecastData?.summary?.skusNeedingRestock ?? 0, 'text-emerald-300 border-emerald-500/30']
-            ].map(([label, value, colors]) => (
-              <div key={label} className={`rounded-2xl border bg-slate-900 p-4 ${colors}`}>
-                <div className="text-[10px] font-bold uppercase">{label}</div>
-                <div className="mt-1 text-2xl font-black">{forecastLoading ? '—' : value}</div>
-              </div>
-            ))}
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+            <KpiCard
+              title="Nguy cơ thiếu trước khi hàng về"
+              value={forecastLoading ? '—' : (forecastData?.summary?.criticalCount ?? 0)}
+              tone="danger"
+              icon={Zap}
+            />
+            <KpiCard
+              title="Cần theo dõi"
+              value={forecastLoading ? '—' : (forecastData?.summary?.warningCount ?? 0)}
+              tone="warning"
+              icon={TrendingUp}
+            />
+            <KpiCard
+              title="Thiếu ròng tại chi nhánh"
+              value={forecastLoading ? '—' : (forecastData?.summary?.branchShortageQty ?? 0)}
+              tone="info"
+              icon={Boxes}
+            />
+            <KpiCard
+              title="SKU cần mua từ NCC"
+              value={forecastLoading ? '—' : (forecastData?.summary?.skusNeedingRestock ?? 0)}
+              tone="success"
+              icon={PackagePlus}
+            />
           </div>
 
-          <div className="overflow-x-auto rounded-2xl border border-slate-800 bg-slate-900">
-            <table className="w-full min-w-[1120px] text-left text-xs text-slate-300">
-              <thead className="border-b border-slate-800 bg-slate-950 text-[10px] font-bold uppercase text-slate-400">
-                <tr>
-                  <th className="px-3 py-3 text-center">
-                    <input type="checkbox" checked={restockableForecastItems.length > 0 && restockableForecastItems.every((item) => forecastSelection.includes(String(item.productSkuId)))} onChange={(event) => {
-                      const visibleIds = restockableForecastItems.map((item) => String(item.productSkuId));
-                      setForecastSelection((current) => event.target.checked
-                        ? [...new Set([...current, ...visibleIds])]
-                        : current.filter((id) => !visibleIds.includes(id)));
-                    }} aria-label="Chọn tất cả SKU cần mua trong kết quả lọc" />
-                  </th>
-                  <th className="px-3 py-3">Sản phẩm / SKU</th>
-                  <th className="px-3 py-3 text-right">Bán ({daysWindow} ngày)</th>
-                  <th className="px-3 py-3 text-right">Tốc độ / ngày</th>
-                  <th className="px-3 py-3 text-right">Tồn hiện tại</th>
-                  <th className="px-3 py-3 text-right">Đang điều chuyển</th>
-                  <th className="px-3 py-3 text-right">PO đã đặt đang về</th>
-                  <th className="px-3 py-3 text-right">Mục tiêu toàn chuỗi</th>
-                  <th className="px-3 py-3 text-right">Đủ bán theo pipeline</th>
-                  <th className="px-3 py-3 text-right">Chi nhánh thiếu / dư</th>
-                  <th className="px-3 py-3 text-right">Đề xuất mua</th>
-                  <th className="px-3 py-3">Mức độ</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-800/60">
-                {forecastLoading ? (
-                  <tr><td colSpan={12} className="px-4 py-10 text-center text-slate-500">Đang tính nhu cầu theo tồn kho, đơn bán và hàng đang về…</td></tr>
-                ) : paginatedForecastItems.length === 0 ? (
-                  <tr><td colSpan={12} className="px-4 py-10 text-center text-slate-500">Không có SKU phù hợp với bộ lọc hiện tại.</td></tr>
-                ) : paginatedForecastItems.map((item) => (
-                  <tr key={item.productSkuId} className="hover:bg-slate-800/40">
-                    <td className="px-3 py-3 text-center">
-                      <input type="checkbox" disabled={item.recommendedOrderQty <= 0} checked={forecastSelection.includes(String(item.productSkuId))} onChange={(event) => setForecastSelection((current) => event.target.checked
-                        ? [...new Set([...current, String(item.productSkuId)])]
-                        : current.filter((id) => id !== String(item.productSkuId)))} aria-label={`Chọn ${item.sku} để tạo PO`} />
-                    </td>
-                    <td className="px-3 py-3"><div className="font-semibold text-white">{item.productName}</div><div className="font-mono text-[10px] text-cyan-300">{item.sku} · {item.brand}</div></td>
-                    <td className="px-3 py-3 text-right font-mono">{item.soldQtyWindow}</td>
-                    <td className="px-3 py-3 text-right font-mono text-cyan-300">{item.dailyRunRate}</td>
-                    <td className="px-3 py-3 text-right font-mono">{item.availableStock}</td>
-                    <td className="px-3 py-3 text-right font-mono text-cyan-300">{item.incomingTransferQty}</td>
-                    <td className="px-3 py-3 text-right font-mono text-amber-300">{item.incomingPoQty}</td>
-                    <td className="px-3 py-3 text-right font-mono">{item.targetStock}</td>
-                    <td className="px-3 py-3 text-right font-mono">{item.daysOfCover >= 999 ? '999+' : `${item.daysOfCover} ngày`}</td>
-                    <td className="px-3 py-3 text-right font-mono"><div>{item.branchShortageCount} thiếu · {item.branchSurplusQty} dư</div><div className="text-[10px] text-slate-500">thiếu ròng {item.branchShortageAfterSurplus}</div></td>
-                    <td className="px-3 py-3 text-right font-mono font-bold text-emerald-300">{item.recommendedOrderQty > 0 ? `${item.recommendedOrderQty} chiếc` : 'Không cần'}</td>
-                    <td className="px-3 py-3"><span className={`rounded-full border px-2 py-0.5 text-[10px] font-bold ${item.urgency === 'CRITICAL' ? 'border-rose-500/40 bg-rose-500/10 text-rose-300' : item.urgency === 'WARNING' ? 'border-amber-500/40 bg-amber-500/10 text-amber-300' : item.urgency === 'PLANNING' ? 'border-cyan-500/40 bg-cyan-500/10 text-cyan-300' : 'border-emerald-500/40 bg-emerald-500/10 text-emerald-300'}`}>{item.urgency === 'CRITICAL' ? 'Nguy cấp' : item.urgency === 'WARNING' ? 'Cần theo dõi' : item.urgency === 'PLANNING' ? 'Lên kế hoạch' : 'Ổn định'}</span></td>
+          <div className="rounded-2xl border border-slate-800 bg-slate-900/80 overflow-hidden shadow-xs">
+            <div className="overflow-x-auto scrollbar-thin">
+              <table className="w-full min-w-[1120px] border-separate border-spacing-0 text-left text-xs text-slate-300">
+                <thead className="sticky top-0 z-10 bg-slate-950/95 backdrop-blur-sm text-xs font-bold uppercase text-slate-400">
+                  <tr>
+                    <th className="border-b border-slate-800 px-3 py-3.5 text-center whitespace-nowrap">
+                      <input type="checkbox" checked={restockableForecastItems.length > 0 && restockableForecastItems.every((item) => forecastSelection.includes(String(item.productSkuId)))} onChange={(event) => {
+                        const visibleIds = restockableForecastItems.map((item) => String(item.productSkuId));
+                        setForecastSelection((current) => event.target.checked
+                          ? [...new Set([...current, ...visibleIds])]
+                          : current.filter((id) => !visibleIds.includes(id)));
+                      }} aria-label="Chọn tất cả SKU cần mua trong kết quả lọc" />
+                    </th>
+                    <th className="border-b border-slate-800 px-3 py-3.5 whitespace-nowrap">Sản phẩm / SKU</th>
+                    <th className="border-b border-slate-800 px-3 py-3.5 text-right whitespace-nowrap">Bán ({daysWindow} ngày)</th>
+                    <th className="border-b border-slate-800 px-3 py-3.5 text-right whitespace-nowrap">Tốc độ / ngày</th>
+                    <th className="border-b border-slate-800 px-3 py-3.5 text-right whitespace-nowrap">Tồn hiện tại</th>
+                    <th className="border-b border-slate-800 px-3 py-3.5 text-right whitespace-nowrap">Đang điều chuyển</th>
+                    <th className="border-b border-slate-800 px-3 py-3.5 text-right whitespace-nowrap">PO đã đặt đang về</th>
+                    <th className="border-b border-slate-800 px-3 py-3.5 text-right whitespace-nowrap">Mục tiêu toàn chuỗi</th>
+                    <th className="border-b border-slate-800 px-3 py-3.5 text-right whitespace-nowrap">Đủ bán theo pipeline</th>
+                    <th className="border-b border-slate-800 px-3 py-3.5 text-right whitespace-nowrap">Chi nhánh thiếu / dư</th>
+                    <th className="border-b border-slate-800 px-3 py-3.5 text-right whitespace-nowrap">Đề xuất mua</th>
+                    <th className="border-b border-slate-800 px-3 py-3.5 whitespace-nowrap">Mức độ</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
+                </thead>
+                <tbody className="divide-y divide-slate-800/60">
+                  {forecastLoading ? (
+                    <tr><td colSpan={12} className="px-4 py-10 text-center text-slate-400">Đang tính nhu cầu theo tồn kho, đơn bán và hàng đang về…</td></tr>
+                  ) : paginatedForecastItems.length === 0 ? (
+                    <tr>
+                      <td colSpan={12} className="p-4">
+                        <EmptyState
+                          icon={TrendingUp}
+                          title="Không có dữ liệu dự báo"
+                          description="Không có SKU phù hợp với bộ lọc hiện tại."
+                          theme="dark"
+                        />
+                      </td>
+                    </tr>
+                  ) : paginatedForecastItems.map((item) => (
+                    <tr key={item.productSkuId} className="hover:bg-slate-800/40 transition-colors">
+                      <td className="px-3 py-3 text-center whitespace-nowrap">
+                        <input type="checkbox" disabled={item.recommendedOrderQty <= 0} checked={forecastSelection.includes(String(item.productSkuId))} onChange={(event) => setForecastSelection((current) => event.target.checked
+                          ? [...new Set([...current, String(item.productSkuId)])]
+                          : current.filter((id) => id !== String(item.productSkuId)))} aria-label={`Chọn ${item.sku} để tạo PO`} />
+                      </td>
+                      <td className="px-3 py-3"><div className="font-semibold text-white truncate max-w-[200px]" title={item.productName}>{item.productName}</div><div className="font-mono text-xs text-cyan-300 whitespace-nowrap">{item.sku} · {item.brand}</div></td>
+                      <td className="px-3 py-3 text-right font-mono whitespace-nowrap tabular-nums">{item.soldQtyWindow}</td>
+                      <td className="px-3 py-3 text-right font-mono text-cyan-300 whitespace-nowrap tabular-nums">{item.dailyRunRate}</td>
+                      <td className="px-3 py-3 text-right font-mono whitespace-nowrap tabular-nums">{item.availableStock}</td>
+                      <td className="px-3 py-3 text-right font-mono text-cyan-300 whitespace-nowrap tabular-nums">{item.incomingTransferQty}</td>
+                      <td className="px-3 py-3 text-right font-mono text-amber-300 whitespace-nowrap tabular-nums">{item.incomingPoQty}</td>
+                      <td className="px-3 py-3 text-right font-mono whitespace-nowrap tabular-nums">{item.targetStock}</td>
+                      <td className="px-3 py-3 text-right font-mono whitespace-nowrap tabular-nums">{item.daysOfCover >= 999 ? '999+' : `${item.daysOfCover} ngày`}</td>
+                      <td className="px-3 py-3 text-right font-mono whitespace-nowrap tabular-nums"><div>{item.branchShortageCount} thiếu · {item.branchSurplusQty} dư</div><div className="text-xs text-slate-400">thiếu ròng {item.branchShortageAfterSurplus}</div></td>
+                      <td className="px-3 py-3 text-right font-mono font-bold text-emerald-300 whitespace-nowrap tabular-nums">{item.recommendedOrderQty > 0 ? `${item.recommendedOrderQty} chiếc` : 'Không cần'}</td>
+                      <td className="px-3 py-3 whitespace-nowrap">
+                        <Badge
+                          variant={
+                            item.urgency === 'CRITICAL'
+                              ? 'danger'
+                              : item.urgency === 'WARNING'
+                              ? 'warning'
+                              : item.urgency === 'PLANNING'
+                              ? 'info'
+                              : 'success'
+                          }
+                          theme="dark"
+                          size="sm"
+                        >
+                          {item.urgency === 'CRITICAL'
+                            ? 'Nguy cấp'
+                            : item.urgency === 'WARNING'
+                            ? 'Cần theo dõi'
+                            : item.urgency === 'PLANNING'
+                            ? 'Lên kế hoạch'
+                            : 'Ổn định'}
+                        </Badge>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
           </div>
-          <p className="text-[11px] text-slate-500">Số lượng mua là đề xuất sau khi giữ tồn mục tiêu tại chi nhánh và trừ PO đã xác nhận/điều chuyển đang đi. Kiểm tra các chi nhánh dư hàng trong tab Luân chuyển trước khi xác nhận PO.</p>
+          <p className="text-xs text-slate-400">Số lượng mua là đề xuất sau khi giữ tồn mục tiêu tại chi nhánh và trừ PO đã xác nhận/điều chuyển đang đi. Kiểm tra các chi nhánh dư hàng trong tab Luân chuyển trước khi xác nhận PO.</p>
         </div>
       )}
 
@@ -964,7 +1045,7 @@ export const HqSupplyChainPage = () => {
           setCurrentPage(1);
         }}
         variant="dark"
-        itemLabel={
+        itemName={
           activeTab === 'REPLENISH'
             ? 'đề xuất cấp hàng'
             : activeTab === 'DEAD_STOCK'
@@ -976,25 +1057,15 @@ export const HqSupplyChainPage = () => {
       />
 
       {/* Preview & Confirm Transfer Modal */}
-      {confirmTransfer && (
-        <div
-          onMouseDown={(e) => {
-            if (e.target === e.currentTarget) setConfirmTransfer(null);
-          }}
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-sm"
-        >
-          <div className="bg-slate-900 border border-slate-700 rounded-2xl w-full max-w-lg p-5 space-y-4 shadow-2xl">
-            <div className="flex items-center justify-between border-b border-slate-800 pb-3">
-              <h3 className="font-bold text-sm text-white">{confirmTransfer.title}</h3>
-              <button
-                type="button"
-                onClick={() => setConfirmTransfer(null)}
-                className="text-slate-400 hover:text-white text-xs font-bold cursor-pointer"
-              >
-                ✕
-              </button>
-            </div>
-
+      <Modal
+        isOpen={Boolean(confirmTransfer)}
+        onClose={() => setConfirmTransfer(null)}
+        title={confirmTransfer?.title || ''}
+        size="md"
+        theme="dark"
+      >
+        {confirmTransfer && (
+          <div className="space-y-4">
             <div className="p-3 rounded-xl bg-slate-950 border border-slate-800 text-xs space-y-1.5">
               <div className="flex justify-between">
                 <span className="text-slate-400">Kho nguồn:</span>
@@ -1006,42 +1077,47 @@ export const HqSupplyChainPage = () => {
               </div>
             </div>
 
-            <div className="max-h-56 overflow-y-auto divide-y divide-slate-800 bg-slate-950 border border-slate-800 rounded-xl text-xs">
+            <div className="max-h-56 overflow-y-auto scrollbar-thin divide-y divide-slate-800 bg-slate-950 border border-slate-800 rounded-xl text-xs">
               {confirmTransfer.items.map((it, idx) => (
                 <div key={idx} className="px-3 py-2 flex items-center justify-between gap-2">
-                  <div>
-                    <div className="font-semibold text-slate-100">{it.productName}</div>
-                    <div className="text-[10px] font-mono text-cyan-400">{it.sku}</div>
+                  <div className="min-w-0">
+                    <div className="font-semibold text-slate-100 truncate">{it.productName}</div>
+                    <div className="text-xs font-mono text-cyan-400">{it.sku}</div>
                   </div>
-                  <span className="font-mono font-bold text-white shrink-0">{it.quantity} máy</span>
+                  <span className="font-mono font-bold text-white shrink-0 whitespace-nowrap tabular-nums">{it.quantity} máy</span>
                 </div>
               ))}
             </div>
 
-            <p className="text-[11px] text-cyan-300 bg-cyan-950/40 border border-cyan-500/30 rounded-xl p-2.5">
+            <p className="text-xs text-cyan-300 bg-cyan-950/40 border border-cyan-500/30 rounded-xl p-2.5">
               Hệ thống sẽ tạo lệnh chờ soạn hàng (<strong className="font-mono">PENDING_PICK</strong>). Thủ kho / Quản lý tại kho nguồn sẽ quét đúng mã Serial thực tế trước khi xuất hàng đi (<strong className="font-mono">IN_TRANSIT</strong>).
             </p>
 
             <div className="flex justify-end gap-2 pt-2 border-t border-slate-800">
-              <button
+              <Button
                 type="button"
+                variant="secondary"
+                theme="dark"
+                size="sm"
                 onClick={() => setConfirmTransfer(null)}
-                className="px-4 py-1.5 bg-slate-800 hover:bg-slate-700 rounded-xl text-xs font-bold text-slate-200 cursor-pointer"
               >
                 Hủy
-              </button>
-              <button
+              </Button>
+              <Button
                 type="button"
+                variant="primary"
+                theme="dark"
+                size="sm"
+                loading={busyKey === 'confirm-modal'}
                 disabled={busyKey === 'confirm-modal'}
                 onClick={executeConfirmedTransfer}
-                className="px-4 py-1.5 bg-blue-600 hover:bg-blue-500 disabled:opacity-50 rounded-xl text-xs font-bold text-white cursor-pointer"
               >
-                {busyKey === 'confirm-modal' ? 'Đang tạo lệnh...' : 'Xác nhận tạo lệnh xuất'}
-              </button>
+                Xác nhận tạo lệnh xuất
+              </Button>
             </div>
           </div>
-        </div>
-      )}
+        )}
+      </Modal>
     </div>
   );
 };

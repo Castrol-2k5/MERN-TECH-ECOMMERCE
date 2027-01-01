@@ -1,12 +1,12 @@
 import { useState, useEffect, useCallback } from 'react';
 
-const STORAGE_KEY = 'techone_pos_display_prefs_v1';
+const STORAGE_KEY = 'techone_pos_display_prefs_v2';
 
 export const DEFAULT_POS_DISPLAY_PREFS = {
   showVariantAttrs: true,
-  showBrandCategory: true,
-  showUnit: true,
-  showSpecs: true,
+  showBrandCategory: false,
+  showUnit: false,
+  showSpecs: false,
   showSerialBadge: true
 };
 
@@ -49,5 +49,15 @@ export const usePosDisplayPrefs = () => {
     window.dispatchEvent(new Event('techone-pos-display-updated'));
   }, []);
 
-  return { prefs, togglePref };
+  const resetPrefs = useCallback(() => {
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(DEFAULT_POS_DISPLAY_PREFS));
+    } catch {
+      // Ignore storage errors
+    }
+    setPrefs(DEFAULT_POS_DISPLAY_PREFS);
+    window.dispatchEvent(new Event('techone-pos-display-updated'));
+  }, []);
+
+  return { prefs, togglePref, resetPrefs };
 };

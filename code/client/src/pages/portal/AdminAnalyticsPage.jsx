@@ -15,6 +15,7 @@ import {
   emptyAnalyticsOverview
 } from '../../features/analytics/services/analyticsService.js';
 import { hqService } from '../../features/hq/services/hqService.js';
+import { KpiCard, PageHeader } from '../../components/common/index.js';
 
 const currentMonthKey = () => {
   const now = new Date();
@@ -161,27 +162,14 @@ export const AdminAnalyticsPage = () => {
   ];
 
   return (
-    <div className="space-y-5 select-none font-sans text-slate-100">
+    <div className="space-y-5 font-sans text-slate-100">
       {/* Top Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div>
-          <div className="flex items-center gap-2 text-xs font-semibold text-blue-400 uppercase tracking-wider mb-1">
-            <BarChart3 className="w-4 h-4" />
-            <span>Báo Cáo Tài Chính Toàn Chuỗi</span>
-          </div>
-          <div className="flex flex-wrap items-center gap-2.5 mt-0.5">
-            <h1 className="text-xl font-black text-slate-100 tracking-tight">
-              Báo Cáo Doanh Thu &amp; Lãi Lỗ
-            </h1>
-            <span className="px-2.5 py-0.5 bg-amber-500/15 text-amber-300 border border-amber-500/30 rounded-full text-[11px] font-bold">
-              Dữ liệu thực tế • P&amp;L ước tính
-            </span>
-          </div>
-          <p className="text-xs text-slate-400 mt-0.5">
-            Theo dõi doanh thu, giá vốn, chi phí vận hành và lợi nhuận theo từng chi nhánh hoặc toàn chuỗi
-          </p>
-        </div>
-      </div>
+      <PageHeader
+        title="Báo Cáo Doanh Thu & Lãi Lỗ"
+        subtitle="Theo dõi doanh thu, giá vốn, chi phí vận hành và lợi nhuận theo từng chi nhánh hoặc toàn chuỗi."
+        badge="Dữ liệu thực tế • P&L ước tính"
+        badgeVariant="warning"
+      />
 
       {errorMsg && (
         <div className="p-3 rounded-xl bg-rose-950/80 border border-rose-500/50 text-rose-300 text-xs font-semibold">
@@ -238,12 +226,15 @@ export const AdminAnalyticsPage = () => {
             </div>
           </div>
 
-          <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
-            {summaryMetrics.map((metric) => (
-              <div key={metric.label} className="rounded-2xl border border-slate-800 bg-slate-900 p-4">
-                <div className="text-[11px] uppercase text-slate-400">{metric.label}</div>
-                <div className="mt-1 text-xl font-black text-white">{isLoading || !pnlData ? '—' : `${Number(metric.value || 0).toLocaleString('vi-VN')} ₫`}</div>
-              </div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 xl:grid-cols-4">
+            {summaryMetrics.map((metric, idx) => (
+              <KpiCard
+                key={metric.label}
+                title={metric.label}
+                value={isLoading || !pnlData ? '—' : `${Number(metric.value || 0).toLocaleString('vi-VN')} ₫`}
+                icon={BarChart3}
+                tone={['info', 'success', 'warning', 'purple'][idx % 4]}
+              />
             ))}
           </div>
 
@@ -269,7 +260,7 @@ export const AdminAnalyticsPage = () => {
             loading={isLoading || !pnlData}
             onSelectRow={setSelectedPnlBranch}
           />
-          <p className="text-[11px] text-slate-500">P&L dùng OPEX đã duyệt và phiếu OUT POS được phân loại là chi phí; không ghi lại cùng khoản chi ở cả hai nguồn.</p>
+          <p className="text-xs text-slate-400">P&amp;L dùng OPEX đã duyệt và phiếu OUT POS được phân loại là chi phí; không ghi lại cùng khoản chi ở cả hai nguồn.</p>
       </>
 
       {selectedPnlBranch && (

@@ -43,19 +43,19 @@ export const DataTablePagination = ({
   const pages = getPageNumbers();
 
   const containerClasses = isDark
-    ? 'bg-slate-900 border-t border-slate-800 text-slate-300'
-    : 'bg-white border-t border-slate-100 text-slate-600';
+    ? 'bg-slate-950/60 border-t border-slate-800 text-slate-300'
+    : 'bg-white border-t border-slate-200 text-slate-600';
 
   const btnBase = isDark
-    ? 'border-slate-800 bg-slate-950 text-slate-300 hover:bg-slate-800 hover:text-white disabled:opacity-30 disabled:hover:bg-slate-950 disabled:hover:text-slate-300'
-    : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50 disabled:opacity-30 disabled:hover:bg-white disabled:hover:text-slate-700';
+    ? 'border-slate-800 bg-slate-900 text-slate-300 hover:bg-slate-800 hover:text-white disabled:opacity-35 disabled:cursor-not-allowed'
+    : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50 disabled:opacity-35 disabled:cursor-not-allowed';
 
   const activeBtnClass = isDark
     ? 'bg-blue-600 border-blue-500 text-white font-bold shadow-xs'
     : 'bg-blue-600 border-blue-600 text-white font-bold shadow-xs';
 
   return (
-    <div className={`p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4 text-xs select-none ${containerClasses}`}>
+    <div className={`px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs select-none tabular-nums ${containerClasses}`}>
       {/* Left: Records summary & Page Size Selector */}
       <div className="flex flex-wrap items-center gap-3">
         <span>
@@ -65,17 +65,18 @@ export const DataTablePagination = ({
         </span>
 
         {onPageSizeChange && (
-          <div className="flex items-center gap-1.5 pl-2 border-l border-slate-700/50">
-            <span className="text-[11px] opacity-70">Số dòng:</span>
+          <div className="flex items-center gap-1.5 pl-2.5 border-l border-slate-700/40">
+            <span className={isDark ? 'text-slate-400' : 'text-slate-500'}>Số dòng:</span>
             <select
+              aria-label="Số dòng mỗi trang"
               value={pageSize}
               onChange={(e) => {
                 onPageSizeChange(Number(e.target.value));
                 if (onPageChange) onPageChange(1); // Reset to page 1
               }}
-              className={`px-2 py-1 rounded-lg border text-xs font-semibold focus:outline-none cursor-pointer ${
+              className={`h-8 px-2.5 rounded-lg border text-xs font-semibold focus:outline-none cursor-pointer ${
                 isDark
-                  ? 'bg-slate-950 border-slate-700 text-slate-200 hover:border-slate-600'
+                  ? 'bg-slate-900 border-slate-700 text-slate-200 hover:border-slate-600'
                   : 'bg-slate-50 border-slate-200 text-slate-800 hover:border-slate-300'
               }`}
             >
@@ -96,8 +97,9 @@ export const DataTablePagination = ({
           type="button"
           onClick={() => currentPage > 1 && onPageChange(1)}
           disabled={currentPage <= 1}
-          className={`p-1.5 rounded-lg border transition-all cursor-pointer ${btnBase}`}
+          className={`h-8 w-8 inline-flex items-center justify-center rounded-lg border transition-all cursor-pointer ${btnBase}`}
           title="Trang đầu"
+          aria-label="Trang đầu"
         >
           <ChevronsLeft className="w-4 h-4" />
         </button>
@@ -107,8 +109,9 @@ export const DataTablePagination = ({
           type="button"
           onClick={() => currentPage > 1 && onPageChange(currentPage - 1)}
           disabled={currentPage <= 1}
-          className={`p-1.5 rounded-lg border transition-all cursor-pointer ${btnBase}`}
+          className={`h-8 w-8 inline-flex items-center justify-center rounded-lg border transition-all cursor-pointer ${btnBase}`}
           title="Trang trước"
+          aria-label="Trang trước"
         >
           <ChevronLeft className="w-4 h-4" />
         </button>
@@ -120,7 +123,7 @@ export const DataTablePagination = ({
               return (
                 <span
                   key={`ellipsis-${idx}`}
-                  className="w-8 h-8 flex items-center justify-center text-slate-500 font-bold"
+                  className="w-8 h-8 flex items-center justify-center text-slate-400 font-bold"
                 >
                   …
                 </span>
@@ -132,6 +135,7 @@ export const DataTablePagination = ({
                 key={`page-btn-${p}`}
                 type="button"
                 onClick={() => onPageChange(p)}
+                aria-current={isActive ? 'page' : undefined}
                 className={`w-8 h-8 rounded-lg border text-xs transition-all cursor-pointer ${
                   isActive ? activeBtnClass : btnBase
                 }`}
@@ -147,8 +151,9 @@ export const DataTablePagination = ({
           type="button"
           onClick={() => currentPage < totalPages && onPageChange(currentPage + 1)}
           disabled={currentPage >= totalPages}
-          className={`p-1.5 rounded-lg border transition-all cursor-pointer ${btnBase}`}
+          className={`h-8 w-8 inline-flex items-center justify-center rounded-lg border transition-all cursor-pointer ${btnBase}`}
           title="Trang sau"
+          aria-label="Trang sau"
         >
           <ChevronRight className="w-4 h-4" />
         </button>
@@ -158,8 +163,9 @@ export const DataTablePagination = ({
           type="button"
           onClick={() => currentPage < totalPages && onPageChange(totalPages)}
           disabled={currentPage >= totalPages}
-          className={`p-1.5 rounded-lg border transition-all cursor-pointer ${btnBase}`}
+          className={`h-8 w-8 inline-flex items-center justify-center rounded-lg border transition-all cursor-pointer ${btnBase}`}
           title="Trang cuối"
+          aria-label="Trang cuối"
         >
           <ChevronsRight className="w-4 h-4" />
         </button>

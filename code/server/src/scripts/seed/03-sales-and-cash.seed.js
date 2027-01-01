@@ -20,7 +20,8 @@ import {
 import { BranchInventory } from '../../modules/inventory/inventory.model.js';
 import { Serial, SERIAL_STATUS } from '../../modules/serials/serial.model.js';
 import { Delivery, DELIVERY_STATUS, COD_STATUS } from '../../modules/delivery/delivery.model.js';
-import { Promotion, PromotionRedemption } from '../../modules/promotions/promotion.model.js';
+import { LoyaltyService } from '../../modules/loyalty/loyalty.service.js';
+import { PromotionRedemption } from '../../modules/promotions/promotion.model.js';
 import { LoyaltyAccount } from '../../modules/loyalty/loyalty.model.js';
 import { BranchCashDeposit } from '../../modules/accounting/branchCashDeposit.model.js';
 
@@ -33,7 +34,7 @@ const atOffset = (daysAgo, hour = 10, minute = 0) => {
 
 const hoursAgo = (hours) => new Date(Date.now() - hours * 60 * 60 * 1000);
 
-export async function seedSalesAndCash({ branches, users, skuIndex, promotions, loyaltyRewards }) {
+export async function seedSalesAndCash({ branches, users, skuIndex, promotions, loyaltyProgram, loyaltyRewards }) {
   console.log('💳 [Tầng 3] Seeding POS Shifts, 30-day Orders & Inter-Branch Settlements...');
 
   const orders = [];
@@ -996,90 +997,15 @@ export async function seedSalesAndCash({ branches, users, skuIndex, promotions, 
   }
 
   // Tạo 1 voucher đổi điểm thành viên sẵn sàng sử dụng cho customer@gmail.com
-  const reward200k = loyaltyRewards?.[0];
-  let memberVoucherPromo = null;
-  if (reward200k) {
-    memberVoucherPromo = await Promotion.create({
-      name: reward200k.name,
-      trigger: 'CODE',
-      code: 'LTY-SEED-200K',
-      status: 'ACTIVE',
-      discountType: 'FIXED',
-      discountValue: reward200k.discountAmount,
-      minOrderAmount: reward200k.minOrderAmount,
-      maxUses: 1,
-      maxUsesPerCustomer: 1,
-      startsAt: atOffset(2, 9, 0),
-      endsAt: new Date(Date.now() + 28 * 86400000),
-      channels: ['ONLINE', 'POS'],
-      ownerCustomerId: users.customer._id
-    });
+  const customers = [users.customer, users.cusQ1, users.cusTBinh, users.cusHN, users.cusNoGeo].filter(Boolean);
+  for (const customer of customers) {
+    await LoyaltyService.reconcile(customer._id, loyaltyProgram);
   }
-
-  const loyaltyAccounts = [];
-  const seedLoyaltyForUser = async (userDoc, { includeRedeem = false } = {}) => {
-    const completedOrders = orders
-      .map((o) => o.doc)
-      .filter((o) => String(o.customerId) === String(userDoc._id) && o.orderStatus === ORDER_STATUS.COMPLETED)
-      .sort((a, b) => new Date(a.createdAt) - new Date(b.createdAt));
-
-    let runningBalance = 0;
-    const accruals = {};
-    const entries = [];
-    for (const ord of completedOrders) {
-      const pts = Math.floor(Number(ord.totalAmount || 0) / 10000);
-      if (pts <= 0) continue;
-      runningBalance += pts;
-      accruals[String(ord._id)] = { points: pts, amount: ord.totalAmount };
-      entries.push({
-        type: 'EARN',
-        points: pts,
-        balanceAfter: runningBalance,
-        createdAt: ord.completedAt || ord.createdAt,
-        orderId: ord._id,
-        orderCode: ord.orderCode,
-        branchId: ord.branchId,
-        reason: `Tích điểm từ đơn hàng ${ord.orderCode}`
-      });
-    }
-
-    if (includeRedeem && reward200k && memberVoucherPromo && runningBalance >= reward200k.pointsCost) {
-      runningBalance -= reward200k.pointsCost;
-      entries.push({
-        type: 'REDEEM',
-        points: -reward200k.pointsCost,
-        balanceAfter: runningBalance,
-        createdAt: atOffset(2, 9, 0),
-        reason: `Đổi phần thưởng: ${reward200k.name}`,
-        requestId: 'SEED-REDEEM-001',
-        rewardId: reward200k._id,
-        rewardName: reward200k.name,
-        voucherCode: memberVoucherPromo.code,
-        minOrderAmount: reward200k.minOrderAmount,
-        discountAmount: reward200k.discountAmount,
-        voucherExpiresAt: memberVoucherPromo.endsAt,
-        voucherPublishedAt: atOffset(2, 9, 0)
-      });
-    }
-
-    if (entries.length > 0) {
-      loyaltyAccounts.push(
-        await LoyaltyAccount.create({
-          _id: userDoc._id,
-          balance: runningBalance,
-          version: entries.length,
-          accruals,
-          entries,
-          reconciledAt: new Date()
-        })
-      );
-    }
-  };
-
-  await seedLoyaltyForUser(users.customer, { includeRedeem: true });
-  await seedLoyaltyForUser(users.cusQ1);
-  await seedLoyaltyForUser(users.cusTBinh);
-  await seedLoyaltyForUser(users.cusHN);
+  const reward = loyaltyRewards.find(item => item.discountAmount === 100000);
+  if (await LoyaltyAccount.exists({ _id: users.customer._id, balance: { $gte: reward.pointsCost } })) {
+    await LoyaltyService.redeem(users.customer._id, { rewardId: String(reward._id), requestId: 'SEED-REDEEM-001' });
+  }
+  const loyaltyAccounts = await LoyaltyAccount.find({}).lean();
 
   console.log(
     `✓ [Tầng 3] ${shifts.length} ca POS, ${orders.length} đơn hàng, ${settlements.length} đối soát, ${deliveries.length} vận đơn, ${cashDeposits.length} phiếu nộp két SAFE->BANK, ${loyaltyAccounts.length} ví Loyalty.`

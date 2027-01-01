@@ -7,6 +7,8 @@ export default function PromotionField({ couponCode, setCouponCode, quote, loadi
   const [draft, setDraft] = useState({ value: '', basedOn: '' });
   const value = draft.basedOn === couponCode ? draft.value : couponCode;
   const candidate = value.trim().toUpperCase();
+  const offer = quote?.applied;
+  const reward = offer?.reward;
 
   const apply = () => {
     if (!checkoutDisabled && !loading && candidate) setCouponCode(candidate);
@@ -47,7 +49,12 @@ export default function PromotionField({ couponCode, setCouponCode, quote, loadi
       <div aria-live="polite" className="text-sm">
         {loading && <p className={dark ? 'text-slate-300' : 'text-slate-600'}>Đang kiểm tra ưu đãi…</p>}
         {error && <p className={dark ? 'text-rose-300' : 'text-rose-700'}>{error}</p>}
-        {quote?.applied && <p className={dark ? 'text-emerald-300' : 'text-emerald-700'}>{quote.applied.name} · Giảm {currency.format(quote.discountAmount)}</p>}
+        {offer && (
+          <div className={dark ? 'text-emerald-300' : 'text-emerald-700'}>
+            <p>{offer.name} · Giảm {currency.format(quote.discountAmount - (reward?.amount ?? 0))}</p>
+            {reward && <p className="mt-1">Voucher đổi điểm · Giảm thêm {currency.format(reward.amount)}</p>}
+          </div>
+        )}
         {quote?.couponMessage && <p className={dark ? 'text-slate-300' : 'text-slate-600'}>{quote.couponMessage}</p>}
       </div>
     </div>

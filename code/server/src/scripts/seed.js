@@ -1,3 +1,5 @@
+import { ProductReview } from '../modules/reviews/productReview.model.js';
+import { seedProductReviews } from './seed/productReviews.js';
 import mongoose from 'mongoose';
 import dotenv from 'dotenv';
 import path from 'path';
@@ -80,6 +82,7 @@ export async function seedDatabase({ connect = true, disconnect = true } = {}) {
     BranchExpense.deleteMany({}),
     Cart.deleteMany({}),
     OrderReview.deleteMany({}),
+    ProductReview.deleteMany({}),
     Delivery.deleteMany({}),
     Promotion.deleteMany({}),
     PromotionRedemption.deleteMany({}),
@@ -115,6 +118,7 @@ export async function seedDatabase({ connect = true, disconnect = true } = {}) {
     BranchExpense.syncIndexes(),
     Cart.syncIndexes(),
     OrderReview.syncIndexes(),
+    ProductReview.syncIndexes(),
     Delivery.syncIndexes(),
     Promotion.syncIndexes(),
     PromotionRedemption.syncIndexes(),
@@ -126,7 +130,8 @@ export async function seedDatabase({ connect = true, disconnect = true } = {}) {
   ]);
 
   // Pipeline 6 tầng dữ liệu chuẩn hóa (Master -> Supply Chain -> Sales & Cash -> Ops/Finance/HR -> Aftersales/Audit -> Verify)
-  const { branches, users, products, skuIndex, vendors, promotions, loyaltyRewards } = await seedMasterData();
+  const { branches, users, products, skuIndex, vendors, promotions, loyaltyProgram, loyaltyRewards } = await seedMasterData();
+  await seedProductReviews(products);
   const { purchaseOrders, transfers } = await seedSupplyChain({ branches, users, skuIndex, vendors });
   const {
     shifts,
@@ -141,6 +146,7 @@ export async function seedDatabase({ connect = true, disconnect = true } = {}) {
     users,
     skuIndex,
     promotions,
+    loyaltyProgram,
     loyaltyRewards
   });
   const { expenses, approvals, transferRequests, rmaOutbound, stocktake, schedules } =
@@ -152,7 +158,7 @@ export async function seedDatabase({ connect = true, disconnect = true } = {}) {
     orders
   });
 
-  await verifySeedIntegrity();
+  const integrity = await verifySeedIntegrity();
 
   console.log('\n======================================================');
   console.log('🎉 SEEDING 6 TẦNG HOÀN TẤT & ĐẠT CHUẨN 16/16 BẤT BIẾN!');
@@ -173,6 +179,7 @@ export async function seedDatabase({ connect = true, disconnect = true } = {}) {
   if (disconnect) {
     await mongoose.disconnect();
   }
+  return integrity;
 }
 
 const isCliRun =

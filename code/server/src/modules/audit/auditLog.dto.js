@@ -9,6 +9,7 @@ const dateOnly = z.string()
   }, 'Ngày không hợp lệ');
 
 export const getAuditLogsQuerySchema = z.object({
+  view: z.enum(['activity']).optional(),
   page: z.coerce.number().int().min(1).optional().default(1),
   limit: z.coerce.number().int().min(1).max(100).optional().default(20),
   action: z.enum(Object.values(AUDIT_ACTIONS)).optional(),
@@ -26,5 +27,6 @@ export const getAuditLogsQuerySchema = z.object({
 });
 
 export const getAuditLogStatsQuerySchema = z.object({
+  view: z.enum(['activity']).optional(),
   branchId: z.string().trim().regex(/^[a-f\d]{24}$/i, 'Mã chi nhánh không hợp lệ').optional()
 });

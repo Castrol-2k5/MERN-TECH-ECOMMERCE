@@ -1,6 +1,7 @@
 import { User, USER_ROLES } from './user.model.js';
 import { Order } from '../orders/order.model.js';
 import { WarrantyTicket } from '../warranty/warranty.model.js';
+import { LoyaltyAccount } from '../loyalty/loyalty.model.js';
 import { AppError } from '../../utils/appError.js';
 import { VN_PHONE_REGEX } from '../../utils/validators.js';
 
@@ -36,7 +37,7 @@ export class CustomerLookupService {
       ? { $or: [{ customerId: user._id }, { 'customerInfo.phone': { $in: phoneVariants } }] }
       : { 'customerInfo.phone': { $in: phoneVariants } };
 
-    const [recentOrders, completedAgg, warrantyTickets] = await Promise.all([
+    const [recentOrders, completedAgg, warrantyTickets, loyaltyAccount] = await Promise.all([
       Order.find(orderQuery)
         .select('orderCode orderType totalAmount orderStatus createdAt items.productName items.sku customerInfo')
         .sort({ createdAt: -1 })
@@ -60,7 +61,10 @@ export class CustomerLookupService {
         .select('ticketCode serialNumber status createdAt')
         .sort({ createdAt: -1 })
         .limit(5)
-        .lean()
+        .lean(),
+      user
+        ? LoyaltyAccount.findById(user._id).select('balance').lean()
+        : Promise.resolve(null)
     ]);
 
     const defaultAddress =
@@ -76,6 +80,7 @@ export class CustomerLookupService {
 
     const found = Boolean(user || recentOrders.length > 0 || warrantyTickets.length > 0);
     const stats = completedAgg[0] || { totalOrdersCount: 0, totalSpent: 0 };
+    const loyaltyBalance = user ? Number(loyaltyAccount?.balance || 0) : 0;
 
     return {
       found,
@@ -85,6 +90,7 @@ export class CustomerLookupService {
             phone: user?.phone || normalizedLocal,
             address: defaultAddress,
             isRegisteredAccount: Boolean(user),
+            loyaltyBalance: user ? loyaltyBalance : null,
             memberSince: user?.createdAt || recentOrders[recentOrders.length - 1]?.createdAt || null
           }
         : null,
@@ -92,7 +98,8 @@ export class CustomerLookupService {
         totalCompletedOrders: stats.totalOrdersCount || 0,
         totalSpent: stats.totalSpent || 0,
         recentOrdersCount: recentOrders.length,
-        warrantyCount: warrantyTickets.length
+        warrantyCount: warrantyTickets.length,
+        loyaltyBalance
       },
       recentOrders: recentOrders.map((o) => ({
         orderCode: o.orderCode,
